@@ -19,6 +19,26 @@ what's actually running on Track B until that PR happens.
 
 <!-- Entries below, newest first, added as work lands. -->
 
+## B2 + B3 — Conversation loop and guardrail tests (2026-09-03)
+
+**What changed:** `agent/conversation.py` implements the actual turn loop — in-memory
+`call_id -> Turn[]`, `start_call()`, `handle_message()` (system prompt is cached, every
+Anthropic SDK error type falls back to an apologetic reply instead of crashing the call),
+`end_call()`. `demo.py`'s three endpoints are wired to it for real now. `tests/test_agent.py`
+covers the loop with a fake client (no API key needed) plus the five cross-question checks
+from `EXPECTED_CROSS_QUESTIONS` in `context_pack.py`, gated behind a real `ANTHROPIC_API_KEY`
+and skipped without one.
+
+**Why:** This is the whole B2/B3 stories from EPIC.md §6 — the loop, and proof it holds up
+under the guardrail cases before building the report generator on top of it.
+
+**What's the same:** Endpoints and `contracts.py` unchanged. `/api/call/end` still returns a
+placeholder `CallReport` (real values land in B4, `agent/report.py`).
+
+**Anything you need to know:** Nothing on your side changes. If you want to run the whole
+thing end-to-end once `voice/` exists: `cp .env.example .env`, fill in a real key, `pip
+install -r requirements.txt`, `uvicorn demo:app --reload`.
+
 ## B1 — Context pack & guardrails (2026-09-03)
 
 **What changed:** Added `agent/context_pack.py` — the facts and rules that make the AI sound like a
