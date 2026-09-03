@@ -19,6 +19,26 @@ what's actually running on Track B until that PR happens.
 
 <!-- Entries below, newest first, added as work lands. -->
 
+## B4 — Summary report generator (2026-09-03)
+
+**What changed:** `agent/report.py` — `generate_report(turns)` takes the full transcript and
+returns a real `CallReport` via one extra model call that force-calls a `record_call_report`
+tool, so the shape always matches `contracts.py` exactly (no free-text parsing to get wrong).
+`/api/call/end` in `demo.py` now calls this instead of returning the placeholder.
+
+**Why:** This is Track B's last story for the current build (EPIC.md §6 B4) — the report is
+the one artefact this whole demo produces.
+
+**Behaviour on the edges (B4.3):** a call that ends with no caller turns (just the greeting)
+never calls the model — it gets a plain "no details were exchanged" report locally. If the
+model call itself fails, or the model replies without calling the tool, the report still
+comes back valid with `recommended_next_action` telling a human to read the raw transcript,
+same never-crash posture as B2.4 in `conversation.py`.
+
+**Anything you need to know:** `/api/call/end`'s response shape hasn't changed — still exactly
+`{ "report": CallReport }` — so your A3 report screen doesn't need any changes now that it's
+real data instead of the placeholder.
+
 ## B2 + B3 — Conversation loop and guardrail tests (2026-09-03)
 
 **What changed:** `agent/conversation.py` implements the actual turn loop — in-memory

@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from agent import conversation
+from agent import conversation, report
 
 load_dotenv()
 
@@ -57,19 +57,7 @@ def call_end(body: CallIn) -> dict:
     except conversation.UnknownCallError:
         raise HTTPException(status_code=404, detail="unknown call_id")
 
-    # PLACEHOLDER until B4 (`agent/report.py`) lands. The shape is the real `CallReport`
-    # from contracts.py so A3 can build the report screen against it now; only the values
-    # are stubbed, and no model call happens here yet.
-    report = {
-        "caller_name": None,
-        "caller_contact": None,
-        "reason_for_call": "Report generation lands in B4 -- transcript captured.",
-        "key_details": [t["text"] for t in turns if t["role"] == "caller"],
-        "guardrail_flags": [],
-        "recommended_next_action": "Awaiting B4 (agent/report.py).",
-        "call_duration_turns": len(turns),
-    }
-    return {"report": report}
+    return {"report": report.generate_report(turns)}
 
 
 # --- Track A: the browser UI (NIKHIL) ----------------------------------------
