@@ -1,0 +1,6 @@
+# SHARED — append only, never reorder (EPIC.md §4.4).
+fastapi
+uvicorn
+anthropic
+python-dotenv
+pytest
