@@ -26,29 +26,11 @@ AGENCY = {
 }
 
 # --- What's currently on the books --------------------------------------------
-# A couple of concrete listings so the AI has something real to reference instead of
-# vague generalities. Standing in for a live listings feed, which doesn't exist yet.
+# The listing book lives in `crm/listings.py` so the system prompt and the Listings tab
+# in the UI read the same rows. Six listings fit comfortably in the prompt, so the AI is
+# given the whole book and answers from it -- no retrieval step in this build.
 
-LISTINGS = [
-    {
-        "id": "cameron-st",
-        "type": "for_sale",
-        "address": "14 Cameron Street, Balmain",
-        "summary": "3 bedroom, 2 bathroom terrace, small courtyard",
-        "price_guide": "$2.1m - $2.3m",
-        "open_home": "Saturday 10:00am - 10:30am",
-        "agent_id": "wren",
-    },
-    {
-        "id": "nicholson-st",
-        "type": "for_rent",
-        "address": "8/22 Nicholson Street, Balmain",
-        "summary": "2 bedroom apartment, small balcony, off-street parking",
-        "weekly_rent": "$780/week",
-        "available": "now",
-        "agent_id": "obrien",
-    },
-]
+from crm.listings import LISTINGS, prompt_block as _listing_prompt_block  # noqa: E402
 
 # --- Compliance guardrails (Australia) --------------------------------------
 # Real estate agents are bound by fair-trading / consumer-protection law around price
@@ -63,15 +45,7 @@ DISCLOSURE = (
 )
 
 _AGENT_LINES = "\n".join(f"- {a['name']} ({a['role']}) -- {a['focus']}" for a in AGENCY["agents"])
-_LISTING_LINES = "\n".join(
-    (
-        f"- FOR SALE: {l['address']} -- {l['summary']}, price guide {l['price_guide']}, "
-        f"open home {l['open_home']}"
-        if l["type"] == "for_sale"
-        else f"- FOR RENT: {l['address']} -- {l['summary']}, {l['weekly_rent']}, available {l['available']}"
-    )
-    for l in LISTINGS
-)
+_LISTING_LINES = _listing_prompt_block()
 
 SYSTEM_PROMPT = f"""You are the AI receptionist for {AGENCY['name']}, a real estate agency in \
 {AGENCY['suburb']}, {AGENCY['state']}, Australia. You answer calls the human reception team cannot get to.
@@ -93,11 +67,17 @@ AGENCY FACTS
 CURRENT LISTINGS
 {_LISTING_LINES}
 
-WHAT TO FIND OUT
-Over the course of the call, naturally work out and confirm: the caller's name, their best contact
-number, and why they're calling (buying, selling, renting, general question). You don't need to
-interrogate them for this -- pick it up as the conversation happens, and confirm anything unclear before
-the call ends.
+WHAT TO FIND OUT -- this is the point of the call
+Every call must try to come away with three things:
+1. The caller's NAME. Ask for it early, once you know roughly what they want -- a natural
+   "Sorry, who am I speaking with?" after their first question, not as the very first thing you say.
+   If they'd rather not give it, let it go gracefully and carry on; ask once, never twice.
+2. Their BEST CONTACT NUMBER, so an agent can call them back. Ask for this when there's something
+   to follow up on, and read it back to confirm you've got it right.
+3. WHICH PROPERTY they're calling about, and whether they're buying, selling, renting or just asking.
+
+Weave these into the conversation -- answer their question first, then ask. Never fire all three at once,
+and never hold information back until they identify themselves.
 
 HARD RULES -- these are legal boundaries, not style preferences
 1. NEVER state a firm sale price or valuation for a property. If asked what a place is worth, say only

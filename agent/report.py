@@ -17,7 +17,9 @@ import os
 
 import anthropic
 
-from contracts import CallReport, Turn
+from contracts import CLASSIFICATIONS, CallReport, Turn
+
+from crm.listings import BY_ID as _LISTINGS_BY_ID, prompt_block as _listing_prompt_block
 
 from .context_pack import AGENCY
 
@@ -64,6 +66,19 @@ Read the transcript and call the `record_call_report` tool once with:
   was a real person -- and briefly how it was handled. Empty list if none came up.
 - recommended_next_action: one sentence, the single most useful thing a human should do next (call back
   with X, action a maintenance request, no action needed, etc).
+- listings_discussed: the listing ids that actually came up in the call, from the listing book below.
+  Only ids that were genuinely discussed -- empty list if the call wasn't about a specific property.
+- classification: how warm this lead is, exactly one of:
+    "highly_probable"  -- clear intent and means: ready to inspect, make an offer, apply, or list with
+                          us. Gave contact details and wants a next step.
+    "needs_follow_up"  -- genuine interest but something is unresolved: waiting on information, comparing
+                          options, needs to check with someone, or a question we couldn't answer.
+    "rejected"         -- not proceeding: out of budget, wrong requirements, already sorted elsewhere,
+                          the property is gone, or a wrong number / not a real enquiry.
+  If the call was too short or vague to judge, use "needs_follow_up" rather than guessing high or low.
+
+THE LISTING BOOK (for listings_discussed ids)
+{_listing_prompt_block()}
 
 Be factual and concise. Never state anything the transcript doesn't support."""
 
@@ -79,6 +94,11 @@ _REPORT_TOOL = {
             "key_details": {"type": "array", "items": {"type": "string"}},
             "guardrail_flags": {"type": "array", "items": {"type": "string"}},
             "recommended_next_action": {"type": "string"},
+            "listings_discussed": {"type": "array", "items": {"type": "string"}},
+            "classification": {
+                "type": "string",
+                "enum": ["highly_probable", "needs_follow_up", "rejected"],
+            },
         },
         "required": [
             "caller_name",
@@ -87,9 +107,16 @@ _REPORT_TOOL = {
             "key_details",
             "guardrail_flags",
             "recommended_next_action",
+            "listings_discussed",
+            "classification",
         ],
     },
 }
+
+
+def _valid_classification(value) -> str:
+    """Never let an unexpected label through -- the UI colours badges off this."""
+    return value if value in CLASSIFICATIONS else "unclassified"
 
 
 def _empty_call_report(call_duration_turns: int) -> CallReport:
@@ -103,6 +130,8 @@ def _empty_call_report(call_duration_turns: int) -> CallReport:
         guardrail_flags=[],
         recommended_next_action="No action needed -- no details were exchanged.",
         call_duration_turns=call_duration_turns,
+        classification="unclassified",
+        listings_discussed=[],
     )
 
 
@@ -117,6 +146,8 @@ def _failed_report(call_duration_turns: int) -> CallReport:
         guardrail_flags=[],
         recommended_next_action=SUMMARY_FAILED_ACTION,
         call_duration_turns=call_duration_turns,
+        classification="unclassified",
+        listings_discussed=[],
     )
 
 
@@ -137,6 +168,11 @@ def _report_from_tool_use(response, call_duration_turns: int) -> CallReport | No
                 guardrail_flags=list(data.get("guardrail_flags", [])),
                 recommended_next_action=data.get("recommended_next_action", ""),
                 call_duration_turns=call_duration_turns,
+                classification=_valid_classification(data.get("classification")),
+                # Drop any id the model invented -- only real listings get filed.
+                listings_discussed=[
+                    lid for lid in data.get("listings_discussed", []) if lid in _LISTINGS_BY_ID
+                ],
             )
     log.warning("model response had no record_call_report tool_use block")
     return None
@@ -164,7 +200,10 @@ def generate_report(turns: list[Turn]) -> CallReport:
         if report is None:
             return _failed_report(call_duration_turns)
         return report
-    except anthropic.APIError as exc:
+    except (anthropic.APIError, TypeError, ValueError) as exc:
         # Same "never crash the last step of the call" posture as conversation.py B2.4.
+        # TypeError/ValueError catch the SDK's pre-flight failures -- notably a missing
+        # ANTHROPIC_API_KEY, which raises TypeError while building headers and so is not
+        # an APIError at all. Without this, a fresh clone with no .env returns a raw 500.
         log.error("report generation failed (%s): %s", type(exc).__name__, exc)
         return _failed_report(call_duration_turns)

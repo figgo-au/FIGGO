@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareTide — AI Receptionist Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e2e5ea;
+    --text: #1c1f26;
+    --muted: #6b7280;
+    --accent: #2f6fed;
+    --accent-dark: #1e4fbd;
+    --ai-bubble: #eef2ff;
+    --caller-bubble: #2f6fed;
+    --danger: #d64545;
+    --ok: #1f9d55;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .status { font-size: 13px; color: var(--muted); }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:not(:disabled):hover { opacity: .88; }
+  #startBtn { background: var(--ok); color: #fff; }
+  #endBtn { background: var(--danger); color: #fff; }
+  #micBtn { background: var(--accent); color: #fff; }
+  #micBtn.listening { background: var(--danger); }
+  #newCallBtn { background: var(--muted); color: #fff; }
+
+  #transcript {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    min-height: 320px;
+    max-height: 480px;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .turn { display: flex; }
+  .turn.ai { justify-content: flex-start; }
+  .turn.caller { justify-content: flex-end; }
+  .bubble {
+    max-width: 75%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .turn.ai .bubble { background: var(--ai-bubble); color: var(--text); border-bottom-left-radius: 4px; }
+  .turn.caller .bubble { background: var(--caller-bubble); color: #fff; border-bottom-right-radius: 4px; }
+  .placeholder { color: var(--muted); font-size: 14px; text-align: center; margin: auto; }
+
+  .input-row {
+    display: flex;
+    gap: 8px;
+  }
+  #textInput {
+    flex: 1;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  #sendBtn { background: var(--accent-dark); color: #fff; }
+
+  #listeningIndicator {
+    font-size: 13px;
+    color: var(--danger);
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  #listeningIndicator.active { display: flex; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--danger);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  #meta { font-size: 12px; color: var(--muted); }
+
+  #reportPanel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: none;
+  }
+  #reportPanel.visible { display: block; }
+  #reportPanel h2 { margin: 0 0 12px; font-size: 16px; }
+  #reportPanel dt { font-weight: 600; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  #reportPanel dd { margin: 2px 0 0; font-size: 14px; }
+  #reportPanel ul { margin: 4px 0 0; padding-left: 18px; }
+  #reportPanel .flag { color: var(--danger); }
+
+  /* --- tabs --- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+  .tab {
+    padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer;
+    border: none; background: none; color: var(--muted);
+    border-bottom: 2px solid transparent; border-radius: 0;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .panel { display: none; }
+  .panel.active { display: flex; flex-direction: column; gap: 16px; }
+
+  /* --- listings --- */
+  .listing-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; cursor: pointer; transition: border-color .15s;
+  }
+  .listing-card:hover { border-color: var(--accent); }
+  .listing-card.open { border-color: var(--accent); }
+  .listing-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .listing-addr { font-weight: 600; font-size: 15px; }
+  .listing-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .listing-price { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .pill {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em;
+    padding: 3px 8px; border-radius: 999px; text-transform: uppercase;
+  }
+  .pill.for_sale { background: #e6f0ff; color: #1e4fbd; }
+  .pill.for_rent { background: #eaf7ee; color: #1f7a44; }
+  .pill.under_offer { background: #fff3e0; color: #a65b00; }
+  .listing-meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* --- call timeline --- */
+  .calls { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .call-row {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 9px 0; border-bottom: 1px solid #f0f2f5; font-size: 13px;
+  }
+  .call-row:last-child { border-bottom: none; }
+  .dir {
+    font-size: 15px; line-height: 1.3; width: 16px; flex-shrink: 0;
+  }
+  .dir.incoming { color: var(--ok); }
+  .dir.outgoing { color: var(--accent); }
+  .call-body { flex: 1; }
+  .call-who { font-weight: 600; }
+  .call-when { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .badge.highly_probable { background: #e3f6e9; color: #157a41; }
+  .badge.needs_follow_up { background: #fff4d6; color: #8a6100; }
+  .badge.rejected { background: #fde8e8; color: #a32020; }
+  .badge.unclassified { background: #eceff3; color: #5a6472; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CareTide — AI Receptionist Demo</h1>
+  <span class="status" id="statusLabel">Not connected</span>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" data-panel="callPanel">Call</button>
+    <button class="tab" data-panel="listingsPanel">Listings</button>
+  </div>
+
+<div class="panel active" id="callPanel">
+  <div class="controls">
+    <button id="startBtn">Start call</button>
+    <button id="micBtn" disabled>🎤 Start talking</button>
+    <button id="endBtn" disabled>End call</button>
+    <button id="newCallBtn" style="display:none">New call</button>
+  </div>
+
+  <div id="listeningIndicator"><span class="dot"></span> Listening…</div>
+  <div id="micError" style="display:none; font-size:13px; color:#d64545;"></div>
+
+  <div id="transcript">
+    <div class="placeholder" id="transcriptPlaceholder">Click "Start call" to begin.</div>
+  </div>
+
+  <div class="input-row">
+    <input id="textInput" type="text" placeholder="Type what the caller says…" disabled>
+    <button id="sendBtn" disabled>Send</button>
+  </div>
+
+  <div id="meta"></div>
+
+  <div id="reportPanel">
+    <h2>Call summary report</h2>
+    <dl id="reportBody"></dl>
+  </div>
+</div>
+
+<div class="panel" id="listingsPanel">
+  <div id="listingsList"></div>
+</div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- state ----
+  let callId = null;
+  let turnCount = 0;
+
+  // ---- elements ----
+  const startBtn = document.getElementById("startBtn");
+  const endBtn = document.getElementById("endBtn");
+  const newCallBtn = document.getElementById("newCallBtn");
+  const micBtn = document.getElementById("micBtn");
+  const textInput = document.getElementById("textInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const transcript = document.getElementById("transcript");
+  const transcriptPlaceholder = document.getElementById("transcriptPlaceholder");
+  const statusLabel = document.getElementById("statusLabel");
+  const listeningIndicator = document.getElementById("listeningIndicator");
+  const micError = document.getElementById("micError");
+  const meta = document.getElementById("meta");
+  const reportPanel = document.getElementById("reportPanel");
+  const reportBody = document.getElementById("reportBody");
+
+  // ---- A1: rendering helpers ----
+
+  function addBubble(role, text) {
+    if (transcriptPlaceholder) transcriptPlaceholder.remove();
+    const row = document.createElement("div");
+    row.className = "turn " + (role === "ai" ? "ai" : "caller");
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = text;
+    row.appendChild(bubble);
+    transcript.appendChild(row);
+    transcript.scrollTop = transcript.scrollHeight;
+    turnCount++;
+    meta.textContent = turnCount + " turn" + (turnCount === 1 ? "" : "s") + " so far";
+  }
+
+  function setCallActive(active) {
+    startBtn.disabled = active;
+    endBtn.disabled = !active;
+    micBtn.disabled = !active || !speechSupported;
+    textInput.disabled = !active;
+    sendBtn.disabled = !active;
+    statusLabel.textContent = active ? "Call in progress" : "Not connected";
+  }
+
+  // ---- A1: call lifecycle ----
+
+  async function startCall() {
+    reportPanel.classList.remove("visible");
+    newCallBtn.style.display = "none";
+    transcript.innerHTML = "";
+    turnCount = 0;
+
+    const res = await fetch("/api/call/start", { method: "POST" });
+    const data = await res.json();
+    callId = data.call_id;
+
+    setCallActive(true);
+    addBubble("ai", data.greeting);
+    speak(data.greeting);
+  }
+
+  async function sendMessage(text) {
+    if (!text || !callId) return;
+    addBubble("caller", text);
+    textInput.value = "";
+
+    const res = await fetch("/api/call/message", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: callId, text: text }),
+    });
+    const data = await res.json();
+    addBubble("ai", data.reply);
+    speak(data.reply);
+  }
+
+  async function endCall() {
+    if (!callId) return;
+    const res = await fetch("/api/call/end", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: callId }),
+    });
+    const data = await res.json();
+    renderReport(data.report);
+
+    setCallActive(false);
+    newCallBtn.style.display = "inline-block";
+    callId = null;
+
+    // The call has just been filed against its listings -- refresh so the
+    // Listings tab shows it rather than stale counts from page load.
+    loadListings();
+  }
+
+  function renderReport(report) {
+    reportBody.innerHTML = "";
+
+    const cls = report.classification || "unclassified";
+    const badge = document.createElement("div");
+    badge.style.marginBottom = "12px";
+    badge.innerHTML = '<span class="badge ' + cls + '">' +
+      (CLASSIFICATION_LABELS[cls] || cls) + "</span>";
+    reportBody.appendChild(badge);
+    const rows = [
+      ["Caller name", report.caller_name || "(not given)"],
+      ["Caller contact", report.caller_contact || "(not given)"],
+      ["Reason for call", report.reason_for_call],
+      ["Key details", report.key_details],
+      ["Guardrail flags", report.guardrail_flags],
+      ["Recommended next action", report.recommended_next_action],
+      ["Listings discussed", (report.listings_discussed || [])],
+      ["Call length", report.call_duration_turns + " turns"],
+    ];
+    for (const [label, value] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      reportBody.appendChild(dt);
+
+      const dd = document.createElement("dd");
+      if (Array.isArray(value)) {
+        if (value.length === 0) {
+          dd.textContent = "None";
+        } else {
+          const ul = document.createElement("ul");
+          for (const item of value) {
+            const li = document.createElement("li");
+            li.textContent = item;
+            if (label === "Guardrail flags") li.className = "flag";
+            ul.appendChild(li);
+          }
+          dd.appendChild(ul);
+        }
+      } else {
+        dd.textContent = value;
+      }
+      reportBody.appendChild(dd);
+    }
+    reportPanel.classList.add("visible");
+  }
+
+  function resetForNewCall() {
+    reportPanel.classList.remove("visible");
+    newCallBtn.style.display = "none";
+    transcript.innerHTML = '<div class="placeholder">Click "Start call" to begin.</div>';
+    meta.textContent = "";
+  }
+
+  // ---- A1: typed input wiring ----
+
+  sendBtn.addEventListener("click", () => sendMessage(textInput.value.trim()));
+  textInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendMessage(textInput.value.trim());
+  });
+  startBtn.addEventListener("click", startCall);
+  endBtn.addEventListener("click", endCall);
+  newCallBtn.addEventListener("click", resetForNewCall);
+
+  // ---- A2: speech in (SpeechRecognition) ----
+
+  const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speechSupported = !!SpeechRecognitionImpl;
+  let recognizer = null;
+  let isListening = false;
+  let stoppedManually = false;
+
+  if (speechSupported) {
+    recognizer = new SpeechRecognitionImpl();
+    recognizer.lang = "en-AU";
+    recognizer.interimResults = false;
+    recognizer.maxAlternatives = 1;
+
+    recognizer.onresult = (event) => {
+      const said = event.results[0][0].transcript;
+      textInput.value = said;
+      sendMessage(said.trim());
+    };
+
+    // Fires after each utterance ends (silence detected) or on manual stop().
+    // Either way, drop back to the idle "Start talking" state.
+    recognizer.onend = () => setListeningUI(false);
+
+    recognizer.onerror = (event) => {
+      setListeningUI(false);
+      console.error("SpeechRecognition error:", event.error);
+      const explanation = explainSpeechError(event.error);
+      if (explanation) showMicError(explanation);
+    };
+  } else {
+    micBtn.textContent = "🎤 (not supported in this browser — use Chrome)";
+    micBtn.disabled = true;
+  }
+
+  function setListeningUI(listening) {
+    isListening = listening;
+    micBtn.classList.toggle("listening", listening);
+    listeningIndicator.classList.toggle("active", listening);
+    micBtn.textContent = listening ? "⏹ Stop talking" : "🎤 Start talking";
+  }
+
+  function showMicError(message) {
+    micError.textContent = message;
+    micError.style.display = "block";
+  }
+
+  function explainSpeechError(code) {
+    switch (code) {
+      case "not-allowed":
+      case "service-not-allowed":
+        return "Microphone access was blocked. Click the 🔒/ⓘ icon in the address bar, " +
+               "allow the microphone for this page, then try again.";
+      case "no-speech":
+        return "No speech was detected — it stopped listening. Click \"Start talking\" and " +
+               "speak within a couple of seconds.";
+      case "audio-capture":
+        return "No microphone was found. Check a mic is connected and not in use by another app.";
+      case "network":
+        return "Speech recognition needs an internet connection (Chrome sends audio to " +
+               "Google's servers to transcribe it) — check you're online.";
+      case "aborted":
+        return ""; // user-initiated stop, not a real error — stay silent
+      default:
+        return "Speech recognition stopped unexpectedly (" + code + "). Try again, or type instead.";
+    }
+  }
+
+  function toggleListening() {
+    if (!speechSupported || !callId) return;
+    micError.style.display = "none";
+    if (isListening) {
+      recognizer.stop();   // triggers onend -> setListeningUI(false)
+    } else {
+      setListeningUI(true);
+      recognizer.start();
+    }
+  }
+
+  // click to start, click again to stop — no holding required
+  micBtn.addEventListener("click", toggleListening);
+
+  // ---- A2: speech out (speechSynthesis) ----
+
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel(); // don't overlap replies
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-AU";
+    utter.rate = 1.0;
+    window.speechSynthesis.speak(utter);
+  }
+
+  // ---- Listings tab ----
+
+  const CLASSIFICATION_LABELS = {
+    highly_probable: "Highly probable",
+    needs_follow_up: "Needs follow-up",
+    rejected: "Rejected",
+    unclassified: "Unclassified",
+  };
+
+  const listingsList = document.getElementById("listingsList");
+  let openListingId = null;
+
+  function relativeTime(iso) {
+    const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 60) return mins + "m ago";
+    const hrs = Math.round(mins / 60);
+    if (hrs < 24) return hrs + "h ago";
+    return Math.round(hrs / 24) + "d ago";
+  }
+
+  function priceOf(l) {
+    return l.type === "for_sale" ? l.price_guide : l.weekly_rent;
+  }
+
+  async function loadListings() {
+    const res = await fetch("/api/listings");
+    const data = await res.json();
+    listingsList.innerHTML = "";
+
+    for (const l of data.listings) {
+      const card = document.createElement("div");
+      card.className = "listing-card" + (openListingId === l.id ? " open" : "");
+
+      const statusPill = l.status !== "available"
+        ? '<span class="pill under_offer">' + l.status.replace("_", " ") + "</span>"
+        : "";
+
+      card.innerHTML =
+        '<div class="listing-head">' +
+          "<div>" +
+            '<div class="listing-addr">' + l.address + "</div>" +
+            '<div class="listing-sub">' + l.beds + " bed &middot; " + l.baths + " bath &middot; " +
+              l.parking + " car &mdash; " + l.summary + "</div>" +
+          "</div>" +
+          '<div style="text-align:right">' +
+            '<div class="listing-price">' + priceOf(l) + "</div>" +
+            '<div style="margin-top:6px">' +
+              '<span class="pill ' + l.type + '">' +
+                (l.type === "for_sale" ? "For sale" : "For rent") + "</span> " + statusPill +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+        '<div class="listing-meta">' + l.call_count + " call" + (l.call_count === 1 ? "" : "s") +
+          (l.hot_count ? " &middot; " + l.hot_count + " highly probable" : "") +
+          " &middot; click to " + (openListingId === l.id ? "collapse" : "see call history") +
+        "</div>";
+
+      const callsBox = document.createElement("div");
+      callsBox.className = "calls";
+      callsBox.style.display = openListingId === l.id ? "block" : "none";
+      card.appendChild(callsBox);
+
+      card.addEventListener("click", async () => {
+        openListingId = openListingId === l.id ? null : l.id;
+        await loadListings();
+      });
+
+      listingsList.appendChild(card);
+
+      if (openListingId === l.id) await renderCalls(callsBox, l.id);
+    }
+  }
+
+  async function renderCalls(box, listingId) {
+    const res = await fetch("/api/listings/" + listingId);
+    const data = await res.json();
+    box.innerHTML = "";
+
+    if (!data.calls.length) {
+      box.innerHTML = '<div class="empty">No calls logged against this listing yet.</div>';
+      return;
+    }
+
+    for (const c of data.calls) {
+      const who = c.contact
+        ? (c.contact.name || "Unknown caller") + (c.contact.phone ? " &middot; " + c.contact.phone : "")
+        : "Anonymous caller";
+
+      const row = document.createElement("div");
+      row.className = "call-row";
+      row.innerHTML =
+        '<div class="dir ' + c.direction + '" title="' + c.direction + '">' +
+          (c.direction === "incoming" ? "↙" : "↗") + "</div>" +
+        '<div class="call-body">' +
+          '<div class="call-who">' + who + "</div>" +
+          "<div>" + c.summary + "</div>" +
+          '<div class="call-when">' + c.direction + " &middot; " + relativeTime(c.at) + "</div>" +
+        "</div>" +
+        '<span class="badge ' + c.classification + '">' +
+          (CLASSIFICATION_LABELS[c.classification] || c.classification) + "</span>";
+      box.appendChild(row);
+    }
+  }
+
+  // ---- tab switching ----
+
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      tab.classList.add("active");
+      document.getElementById(tab.dataset.panel).classList.add("active");
+      if (tab.dataset.panel === "listingsPanel") loadListings();
+    });
+  });
+
+})();
+</script>
+
+</body>
+</html>

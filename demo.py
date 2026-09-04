@@ -2,7 +2,7 @@
 
 Every endpoint here is a two-line adapter: parse the request, call into the module that
 owns the behaviour, hand back the shape in `contracts.py`. If logic starts accumulating in
-this file, it belongs in `agent/` or `voice/` instead.
+this file, it belongs in `agent/`, `crm/` or `voice/` instead.
 
 Run it with:  uvicorn demo:app --reload
 """
@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from agent import conversation, report
+from crm import listings, store
 
 load_dotenv()
 
@@ -52,12 +53,74 @@ def call_message(body: MessageIn) -> dict:
 
 @app.post("/api/call/end")
 def call_end(body: CallIn) -> dict:
+    """End the call, summarise it, and file it against the listings it was about.
+
+    The filing is what turns a one-off conversation into CRM history: the caller becomes a
+    contact (if they gave a name or number), and the call lands on the timeline of every
+    listing the model says came up.
+    """
     try:
         turns = conversation.end_call(body.call_id)
     except conversation.UnknownCallError:
         raise HTTPException(status_code=404, detail="unknown call_id")
 
-    return {"report": report.generate_report(turns)}
+    call_report = report.generate_report(turns)
+
+    contact = store.upsert_contact(
+        name=call_report["caller_name"],
+        phone=call_report["caller_contact"],
+    )
+    record = store.record_call(
+        call_id=body.call_id,
+        contact_id=contact["id"] if contact else None,
+        listing_ids=call_report["listings_discussed"],
+        classification=call_report["classification"],
+        summary=call_report["reason_for_call"],
+        report=call_report,
+        direction="incoming",
+    )
+
+    return {"report": call_report, "call_record": store.hydrate(record)}
+
+
+# --- CRM: listings, contacts, call history -----------------------------------
+
+
+@app.get("/api/listings")
+def get_listings() -> dict:
+    """The listing book, each row carrying a count of the calls filed against it."""
+    rows = []
+    for listing in listings.all_listings():
+        calls = store.calls_for_listing(listing["id"])
+        rows.append(
+            {
+                **listing,
+                "call_count": len(calls),
+                "hot_count": sum(1 for c in calls if c["classification"] == "highly_probable"),
+            }
+        )
+    return {"listings": rows}
+
+
+@app.get("/api/listings/{listing_id}")
+def get_listing(listing_id: str) -> dict:
+    listing = listings.get(listing_id)
+    if listing is None:
+        raise HTTPException(status_code=404, detail="unknown listing")
+    calls = [store.hydrate(c) for c in store.calls_for_listing(listing_id)]
+    return {"listing": listing, "calls": calls}
+
+
+@app.get("/api/contacts")
+def get_contacts() -> dict:
+    return {"contacts": store.all_contacts()}
+
+
+@app.post("/api/reset")
+def reset() -> dict:
+    """Reseed the CRM between demo runs."""
+    store.reset()
+    return {"ok": True, "calls": len(store.all_calls())}
 
 
 # --- Track A: the browser UI (NIKHIL) ----------------------------------------
@@ -65,7 +128,7 @@ def call_end(body: CallIn) -> dict:
 
 @app.get("/")
 def index():
-    """Serves `voice/static/index.html` once Nikhil's A1 lands."""
+    """Serves `voice/static/index.html`."""
     if VOICE_INDEX.exists():
         return FileResponse(VOICE_INDEX)
     return PlainTextResponse(

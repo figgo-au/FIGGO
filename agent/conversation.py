@@ -174,8 +174,12 @@ def handle_message(call_id: str, text: str) -> tuple[str, list[Turn]]:
     except anthropic.APIConnectionError as exc:
         log.warning("could not reach the api: %s", exc)
         reply = FALLBACK_REPLY
-    except anthropic.APIError as exc:
+    except (anthropic.APIError, TypeError, ValueError) as exc:
         # Last resort. Dropping a live call is never the better option.
+        # TypeError/ValueError are the SDK's pre-flight failures, which never become an
+        # APIError: most importantly a missing ANTHROPIC_API_KEY, which raises TypeError
+        # while building request headers. Without these, a fresh clone with no .env
+        # returns a raw 500 on the first caller turn instead of this apology.
         log.exception("unexpected api failure: %s", exc)
         reply = FALLBACK_REPLY
 
