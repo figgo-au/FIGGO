@@ -1,13 +1,18 @@
 # EPIC — AI Receptionist CRM
 
-**Version:** 3.0 · **Updated:** 2026-09-01 · **Repo:** `crm-ai`
+**Version:** 3.1 · **Updated:** 2026-09-02 · **Repo:** `crm-ai`
 
 **Team:** Nikhil (Track A — Voice) · Kalam (Track B — Brain & Report)
 
+**⚠ Vertical shifted 2026-09-02: real estate agency (was dental clinic).** All architecture, the
+contract, and the story breakdown below are unchanged — only the business context in B1 changes.
+Any dental-specific example still in this doc (clinic hours, HICAPS, practitioners) is stale detail
+from the earlier vertical; ignore the specifics, keep the shape.
+
 **⚠ Current build target is §3 only.** Everything in §1–§2 is the long-term vision so both of us and
 anyone reading this remembers *why* we're doing it. But the stories in §6 build **one small thing**:
-a phone call with an AI dental receptionist that ends in a summary report. No CRM, no booking, no
-dashboard, no follow-up. That comes later, once this works.
+a phone call with an AI real estate receptionist that ends in a summary report. No CRM, no booking,
+no dashboard, no follow-up. That comes later, once this works.
 
 ---
 
