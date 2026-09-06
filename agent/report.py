@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 import os
 
-import anthropic
-
 from contracts import CLASSIFICATIONS, CallReport, Turn
+
+from . import llm
 
 from crm.listings import BY_ID as _LISTINGS_BY_ID, prompt_block as _listing_prompt_block
 
@@ -25,9 +25,6 @@ from .context_pack import AGENCY
 
 log = logging.getLogger(__name__)
 
-MODEL = os.getenv("CARETIDE_MODEL", "claude-opus-5")
-EFFORT = os.getenv("CARETIDE_EFFORT", "low")
-MAX_TOKENS = 1024
 
 # Shown in `recommended_next_action` when the model call itself fails (B4.3-adjacent: this
 # is the transcript-exists-but-summarising-failed case, not the empty-call case below).
@@ -35,20 +32,9 @@ SUMMARY_FAILED_ACTION = (
     "Report generation failed -- a person should read the transcript directly and follow up."
 )
 
-_client: anthropic.Anthropic | None = None
-
-
 def set_client(client) -> None:
-    """Inject the Anthropic client (or a fake, in tests). Mirrors `conversation.set_client`."""
-    global _client
-    _client = client
-
-
-def _get_client() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic()
-    return _client
+    """Inject a fake LLM client in tests. Mirrors `conversation.set_client`."""
+    llm.set_client(client)
 
 
 REPORT_SYSTEM_PROMPT = f"""You are producing an internal call-handover report for the reception team at \
@@ -82,10 +68,7 @@ THE LISTING BOOK (for listings_discussed ids)
 
 Be factual and concise. Never state anything the transcript doesn't support."""
 
-_REPORT_TOOL = {
-    "name": "record_call_report",
-    "description": "Record the structured summary of a finished call.",
-    "input_schema": {
+_REPORT_SCHEMA = {
         "type": "object",
         "properties": {
             "caller_name": {"type": ["string", "null"]},
@@ -109,8 +92,7 @@ _REPORT_TOOL = {
             "recommended_next_action",
             "listings_discussed",
             "classification",
-        ],
-    },
+    ],
 }
 
 
@@ -156,26 +138,26 @@ def _transcript_text(turns: list[Turn]) -> str:
     return "\n".join(f"{speaker[t['role']]}: {t['text']}" for t in turns)
 
 
-def _report_from_tool_use(response, call_duration_turns: int) -> CallReport | None:
-    for block in response.content:
-        if block.type == "tool_use" and block.name == "record_call_report":
-            data = block.input
-            return CallReport(
-                caller_name=data.get("caller_name"),
-                caller_contact=data.get("caller_contact"),
-                reason_for_call=data.get("reason_for_call", ""),
-                key_details=list(data.get("key_details", [])),
-                guardrail_flags=list(data.get("guardrail_flags", [])),
-                recommended_next_action=data.get("recommended_next_action", ""),
-                call_duration_turns=call_duration_turns,
-                classification=_valid_classification(data.get("classification")),
-                # Drop any id the model invented -- only real listings get filed.
-                listings_discussed=[
-                    lid for lid in data.get("listings_discussed", []) if lid in _LISTINGS_BY_ID
-                ],
-            )
-    log.warning("model response had no record_call_report tool_use block")
-    return None
+def _report_from_data(data: dict, call_duration_turns: int) -> CallReport:
+    """Map the model's JSON onto `CallReport`, defensively.
+
+    The provider is told the schema, but a returned listing id is still only a claim --
+    anything not in the real listing book is dropped rather than filed against a property
+    that doesn't exist.
+    """
+    return CallReport(
+        caller_name=data.get("caller_name"),
+        caller_contact=data.get("caller_contact"),
+        reason_for_call=data.get("reason_for_call", ""),
+        key_details=list(data.get("key_details", [])),
+        guardrail_flags=list(data.get("guardrail_flags", [])),
+        recommended_next_action=data.get("recommended_next_action", ""),
+        call_duration_turns=call_duration_turns,
+        classification=_valid_classification(data.get("classification")),
+        listings_discussed=[
+            lid for lid in data.get("listings_discussed", []) if lid in _LISTINGS_BY_ID
+        ],
+    )
 
 
 def generate_report(turns: list[Turn]) -> CallReport:
@@ -187,23 +169,12 @@ def generate_report(turns: list[Turn]) -> CallReport:
         return _empty_call_report(call_duration_turns)
 
     try:
-        response = _get_client().messages.create(
-            model=MODEL,
-            max_tokens=MAX_TOKENS,
-            output_config={"effort": EFFORT},
-            system=REPORT_SYSTEM_PROMPT,
-            tools=[_REPORT_TOOL],
-            tool_choice={"type": "tool", "name": "record_call_report"},
-            messages=[{"role": "user", "content": _transcript_text(turns)}],
-        )
-        report = _report_from_tool_use(response, call_duration_turns)
-        if report is None:
-            return _failed_report(call_duration_turns)
-        return report
-    except (anthropic.APIError, TypeError, ValueError) as exc:
+        data = llm.structured(REPORT_SYSTEM_PROMPT, _transcript_text(turns), _REPORT_SCHEMA)
+        return _report_from_data(data, call_duration_turns)
+    except llm.LLMError as exc:
         # Same "never crash the last step of the call" posture as conversation.py B2.4.
-        # TypeError/ValueError catch the SDK's pre-flight failures -- notably a missing
-        # ANTHROPIC_API_KEY, which raises TypeError while building headers and so is not
-        # an APIError at all. Without this, a fresh clone with no .env returns a raw 500.
-        log.error("report generation failed (%s): %s", type(exc).__name__, exc)
+        # Every provider failure -- bad key, zero quota, network, malformed JSON -- arrives
+        # here as one exception type, so the reception team gets an honest "couldn't
+        # summarise this one" instead of a 500 on the last step of the call.
+        log.error("report generation failed: %s", exc)
         return _failed_report(call_duration_turns)

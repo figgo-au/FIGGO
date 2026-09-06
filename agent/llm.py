@@ -1,0 +1,230 @@
+"""Provider-agnostic LLM access.
+
+`conversation.py` and `report.py` talk to this module, never to a vendor SDK directly, so
+swapping providers is an env var rather than a rewrite:
+
+    CARETIDE_PROVIDER=gemini      (default)
+    CARETIDE_PROVIDER=anthropic
+
+Two calls cover everything this build needs:
+
+    chat(system, messages)                  -> str    the receptionist's next line
+    structured(system, user_text, schema)   -> dict   the end-of-call report
+
+Every provider failure is normalised into `LLMError`, so callers keep the one
+never-crash-the-call except clause they already had instead of importing a vendor's
+exception tree.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+
+log = logging.getLogger(__name__)
+
+
+class LLMError(Exception):
+    """Any provider-side failure: auth, quota, network, malformed response."""
+
+
+def provider() -> str:
+    return os.getenv("CARETIDE_PROVIDER", "gemini").strip().lower()
+
+
+# --- Schema translation -------------------------------------------------------
+
+
+def _to_gemini_schema(schema: dict) -> dict:
+    """JSON Schema -> the subset Gemini's `response_schema` accepts.
+
+    The only real incompatibility in our schema is nullable fields: JSON Schema writes
+    them as a type union, Gemini wants a scalar type plus `nullable: true`. Everything
+    else passes through untouched.
+    """
+    if not isinstance(schema, dict):
+        return schema
+
+    out: dict = {}
+    for key, value in schema.items():
+        if key == "type" and isinstance(value, list):
+            non_null = [t for t in value if t != "null"]
+            out["type"] = non_null[0] if non_null else "string"
+            if "null" in value:
+                out["nullable"] = True
+        elif key == "properties" and isinstance(value, dict):
+            out["properties"] = {k: _to_gemini_schema(v) for k, v in value.items()}
+        elif key == "items":
+            out["items"] = _to_gemini_schema(value)
+        else:
+            out[key] = value
+    return out
+
+
+# --- Gemini -------------------------------------------------------------------
+
+_gemini_client = None
+
+
+def _gemini():
+    global _gemini_client
+    if _gemini_client is None:
+        try:
+            from google import genai
+        except ImportError as exc:  # pragma: no cover - dependency is in requirements
+            raise LLMError("google-genai is not installed") from exc
+
+        key = os.getenv("GEMINI_API_KEY")
+        if not key:
+            raise LLMError("GEMINI_API_KEY is not set")
+        _gemini_client = genai.Client(api_key=key)
+    return _gemini_client
+
+
+def _gemini_model() -> str:
+    return os.getenv("CARETIDE_GEMINI_MODEL", "gemini-2.5-flash")
+
+
+def _gemini_chat(system: str, messages: list[dict]) -> str:
+    from google.genai import types
+
+    # Gemini calls the assistant turn "model"; our callers use the OpenAI-ish "assistant".
+    contents = [
+        types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[types.Part(text=m["content"])],
+        )
+        for m in messages
+    ]
+    resp = _gemini().models.generate_content(
+        model=_gemini_model(),
+        contents=contents,
+        config=types.GenerateContentConfig(system_instruction=system),
+    )
+    text = (resp.text or "").strip()
+    if not text:
+        raise LLMError("gemini returned an empty response")
+    return text
+
+
+def _gemini_structured(system: str, user_text: str, schema: dict) -> dict:
+    from google.genai import types
+
+    resp = _gemini().models.generate_content(
+        model=_gemini_model(),
+        contents=user_text,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            response_schema=_to_gemini_schema(schema),
+        ),
+    )
+    raw = (resp.text or "").strip()
+    if not raw:
+        raise LLMError("gemini returned an empty structured response")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise LLMError("gemini returned invalid JSON: " + raw[:200]) from exc
+
+
+# --- Anthropic ----------------------------------------------------------------
+
+_anthropic_client = None
+
+
+def _anthropic():
+    global _anthropic_client
+    if _anthropic_client is None:
+        import anthropic
+
+        _anthropic_client = anthropic.Anthropic()
+    return _anthropic_client
+
+
+def _anthropic_model() -> str:
+    return os.getenv("CARETIDE_MODEL", "claude-sonnet-5")
+
+
+def _anthropic_effort() -> str:
+    """Kalam's latency dial: low effort keeps thinking on but replies quick (B2)."""
+    return os.getenv("CARETIDE_EFFORT", "low")
+
+
+def _anthropic_chat(system: str, messages: list[dict]) -> str:
+    resp = _anthropic().messages.create(
+        model=_anthropic_model(),
+        max_tokens=2048,
+        output_config={"effort": _anthropic_effort()},
+        # The system prompt is the one stable prefix in the request, so it's the only
+        # thing worth caching -- history after it changes every turn.
+        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        messages=messages,
+    )
+    for block in resp.content:
+        if block.type == "text" and block.text.strip():
+            return block.text.strip()
+    raise LLMError("anthropic returned no text block")
+
+
+def _anthropic_structured(system: str, user_text: str, schema: dict) -> dict:
+    tool = {
+        "name": "record_call_report",
+        "description": "Record the structured summary of a finished call.",
+        "input_schema": schema,
+    }
+    resp = _anthropic().messages.create(
+        model=_anthropic_model(),
+        max_tokens=1024,
+        output_config={"effort": _anthropic_effort()},
+        system=system,
+        tools=[tool],
+        tool_choice={"type": "tool", "name": "record_call_report"},
+        messages=[{"role": "user", "content": user_text}],
+    )
+    for block in resp.content:
+        if block.type == "tool_use" and block.name == "record_call_report":
+            return dict(block.input)
+    raise LLMError("anthropic returned no record_call_report tool_use block")
+
+
+# --- Public API ---------------------------------------------------------------
+
+# Pre-flight SDK failures (a missing key raises TypeError from inside the header
+# builder, never an APIError) have to be caught here or they escape as raw 500s.
+_WRAPPED = (Exception,)
+
+
+def chat(system: str, messages: list[dict]) -> str:
+    """One conversational turn. `messages` is [{"role": "user"|"assistant", "content": str}]."""
+    fn = _gemini_chat if provider() == "gemini" else _anthropic_chat
+    try:
+        return fn(system, messages)
+    except LLMError:
+        raise
+    except _WRAPPED as exc:
+        log.warning("chat failed (%s): %s", type(exc).__name__, exc)
+        raise LLMError(str(exc)) from exc
+
+
+def structured(system: str, user_text: str, schema: dict) -> dict:
+    """Force a JSON object matching `schema` out of the model."""
+    fn = _gemini_structured if provider() == "gemini" else _anthropic_structured
+    try:
+        return fn(system, user_text, schema)
+    except LLMError:
+        raise
+    except _WRAPPED as exc:
+        log.warning("structured call failed (%s): %s", type(exc).__name__, exc)
+        raise LLMError(str(exc)) from exc
+
+
+def set_client(client, which: str | None = None) -> None:
+    """Inject a fake client for tests."""
+    global _gemini_client, _anthropic_client
+    target = (which or provider()).lower()
+    if target == "gemini":
+        _gemini_client = client
+    else:
+        _anthropic_client = client
