@@ -132,6 +132,12 @@ class MemoryStore:
                     row["hot_count"] += 1
         return stats
 
+    def hydrated_calls_for_listing(self, listing_id):
+        return [
+            {**call, "contact": self.get_contact(call["contact_id"]) if call["contact_id"] else None}
+            for call in self.calls_for_listing(listing_id)
+        ]
+
     def clear(self):
         self._contacts.clear()
         self._calls.clear()
@@ -281,6 +287,32 @@ class PgStore:
                 for row in cur.fetchall()
             }
 
+    def hydrated_calls_for_listing(self, listing_id):
+        """A listing's timeline with each caller already inlined -- one query, not N+1.
+
+        Fetching the calls and then a contact per call meant a round trip per row. On a
+        connection with real latency that is the difference between a page that opens and
+        one that visibly loads.
+        """
+        call_cols = ", ".join(f"c.{c.strip()}" for c in self._CALL_COLS.split(","))
+        contact_cols = ", ".join(f"ct.{c.strip()}" for c in self._CONTACT_COLS.split(","))
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {call_cols}, {contact_cols}"
+                " FROM calls c LEFT JOIN contacts ct ON ct.id = c.contact_id"
+                " WHERE c.listing_ids @> ARRAY[%s]::text[]"
+                " ORDER BY c.at DESC",
+                (listing_id,),
+            )
+            split = len(self._CALL_COLS.split(","))
+            rows = []
+            for row in cur.fetchall():
+                call = self._call_row(row[:split])
+                # LEFT JOIN gives all-NULL contact columns when the caller was anonymous.
+                contact = self._contact_row(row[split:]) if row[split] is not None else None
+                rows.append({**call, "contact": contact})
+            return rows
+
     def clear(self):
         with db.connect() as conn, conn.cursor() as cur:
             # calls first -- it references contacts.
@@ -388,9 +420,18 @@ def call_stats_by_listing() -> dict[str, dict[str, int]]:
 
 
 def hydrate(record: CallRecord) -> dict:
-    """A call record with its contact inlined, for the UI."""
+    """A call record with its contact inlined, for the UI.
+
+    Fine for a single record. For a whole timeline use `hydrated_calls_for_listing()`,
+    which does the same job in one query instead of one per call.
+    """
     contact = get_contact(record["contact_id"]) if record["contact_id"] else None
     return {**record, "contact": contact}
+
+
+def hydrated_calls_for_listing(listing_id: str) -> list[dict]:
+    """A listing's timeline, newest first, with each caller inlined. One query."""
+    return get_backend().hydrated_calls_for_listing(listing_id)
 
 
 # --- Seed ---------------------------------------------------------------------

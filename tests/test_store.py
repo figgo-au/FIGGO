@@ -191,6 +191,46 @@ def test_call_stats_omits_listings_with_no_calls(empty_store):
     assert stats["cameron-st"]["hot_count"] == 0
 
 
+def test_hydrated_timeline_inlines_each_caller(empty_store):
+    a = empty_store.upsert_contact("Priya Raman", "+61412884201")
+    b = empty_store.upsert_contact("Tom Whitfield", "+61438119070")
+    empty_store.record_call(call_id="1", contact_id=a["id"], listing_ids=["cameron-st"],
+                            classification="highly_probable", summary="first")
+    empty_store.record_call(call_id="2", contact_id=b["id"], listing_ids=["cameron-st"],
+                            classification="needs_follow_up", summary="second")
+
+    timeline = empty_store.hydrated_calls_for_listing("cameron-st")
+
+    assert {c["contact"]["name"] for c in timeline} == {"Priya Raman", "Tom Whitfield"}
+
+
+def test_hydrated_timeline_handles_an_anonymous_caller(empty_store):
+    """The LEFT JOIN returns all-NULL contact columns here -- it must not build a ghost."""
+    empty_store.record_call(call_id="anon", contact_id=None, listing_ids=["cameron-st"],
+                            classification="unclassified", summary="never gave a name")
+
+    timeline = empty_store.hydrated_calls_for_listing("cameron-st")
+
+    assert len(timeline) == 1
+    assert timeline[0]["contact"] is None
+
+
+def test_hydrated_timeline_matches_hydrating_one_at_a_time(empty_store):
+    """The fast path must return exactly what the per-record path returned."""
+    empty_store.reset()
+
+    fast = empty_store.hydrated_calls_for_listing("cameron-st")
+    slow = [empty_store.hydrate(c) for c in empty_store.calls_for_listing("cameron-st")]
+
+    assert [c["id"] for c in fast] == [c["id"] for c in slow]
+    assert [(c["contact"] or {}).get("name") for c in fast] == \
+           [(c["contact"] or {}).get("name") for c in slow]
+
+
+def test_hydrated_timeline_is_empty_for_a_listing_with_no_calls(empty_store):
+    assert empty_store.hydrated_calls_for_listing("nothing-here") == []
+
+
 def test_call_stats_agrees_with_calls_for_listing(empty_store):
     """The fast path and the slow path must not drift apart."""
     empty_store.reset()

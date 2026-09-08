@@ -111,8 +111,8 @@ def get_listing(listing_id: str) -> dict:
     listing = listings.get(listing_id)
     if listing is None:
         raise HTTPException(status_code=404, detail="unknown listing")
-    calls = [store.hydrate(c) for c in store.calls_for_listing(listing_id)]
-    return {"listing": listing, "calls": calls}
+    # One query with the caller joined in, rather than the calls plus one query per row.
+    return {"listing": listing, "calls": store.hydrated_calls_for_listing(listing_id)}
 
 
 @app.get("/api/contacts")
