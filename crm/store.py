@@ -10,11 +10,16 @@ still runs, and the test suite needs no Postgres. Every public function below ke
 signature it had when the store was memory-only, so `demo.py` and the agent modules did
 not have to change when Postgres arrived.
 
-Seeding is deliberate about which backend it is talking to. The in-memory store is
-reseeded on import, because a demo that opens with an empty Listings tab looks broken.
-Postgres is seeded only when the tables are genuinely empty -- wiping a real database on
-every server start would be a catastrophe rather than a convenience. `/api/reset` stays
-the explicit, deliberate way back to a clean demo state.
+The backend is chosen on first *use*, never at import. `demo.py` imports this module
+before it calls `load_dotenv()`, so at import time DATABASE_URL does not exist yet --
+deciding early meant every request quietly hit an in-memory store while a perfectly good
+database sat idle, and the app looked like it worked because the seed data matched.
+
+Seeding follows the same logic. The in-memory store is seeded the moment it is created,
+because a demo that opens with an empty Listings tab looks broken. Postgres is never
+seeded automatically: it persists, so it needs seeding exactly once at setup, and wiping
+a real database on every server start would be a catastrophe rather than a convenience.
+`reset()`, behind `POST /api/reset`, is the deliberate way back to a clean demo state.
 
 Tasks: Backend-1 (KAN-4) - Backend-2 (KAN-5) - Backend-4 (KAN-7) - Backend-5 (KAN-6)
 """
@@ -268,7 +273,14 @@ _backend = None
 
 
 def get_backend():
-    """The active store. Postgres when DATABASE_URL is set, otherwise in-memory."""
+    """The active store. Postgres when DATABASE_URL is set, otherwise in-memory.
+
+    Chosen on first *use*, never at import. That matters: `demo.py` imports this module
+    before it calls `load_dotenv()`, so at import time DATABASE_URL does not exist yet.
+    Deciding here rather than at import means the app reads the environment only once it
+    is actually populated -- otherwise every request silently hit an in-memory store
+    while a perfectly good database sat idle.
+    """
     global _backend
     if _backend is None:
         if db.is_enabled():
@@ -277,6 +289,8 @@ def get_backend():
         else:
             log.info("store: in-memory (no DATABASE_URL)")
             _backend = MemoryStore()
+            # Assign first, then seed: _seed() calls back through this function.
+            _seed()
     return _backend
 
 
@@ -352,21 +366,18 @@ def reset(seed: bool = True) -> None:
 
 
 def init() -> None:
-    """Startup seeding. Deliberately does nothing when Postgres is the backend.
+    """Seed an empty in-memory store. Deliberately never touches Postgres.
 
-    In memory, the process just started with nothing, so seeding is both safe and
-    necessary -- an empty Listings tab looks broken.
-
-    Postgres is left alone for two reasons. It persists, so it only ever needs seeding
-    once, at setup; and this function runs on *import*, so touching the database here
-    would put a network round-trip in front of every import, including every test run.
-    Seed a fresh database explicitly with `reset()` or `POST /api/reset`.
+    The in-memory store is seeded automatically by `get_backend()`, so this is only
+    needed by tests that install a backend by hand. Postgres is left alone because it
+    persists -- it needs seeding exactly once, at setup, via `reset()` or
+    `POST /api/reset`, not on every process start.
     """
     try:
         backend = get_backend()
         if isinstance(backend, MemoryStore) and backend.is_empty():
             _seed()
-    except Exception as exc:  # an unreachable database must not break import
+    except Exception as exc:
         log.error("store init skipped: %s", exc)
 
 
@@ -417,6 +428,3 @@ def _seed() -> None:
             direction=direction,
             at=_ago(hours=hours),
         )
-
-
-init()
