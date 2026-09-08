@@ -162,10 +162,37 @@ Today the AI can only talk. This epic gives it the ability to *act*.
 > **Framing:** RAG is not separate from the agentic work — it is one of the agent's tools.
 > The AI doesn't "have RAG"; it has a `search_listings` tool that uses retrieval underneath.
 
-### Agentic-1: Vector search setup (pgvector) `START HERE`
-Embeddings stored in Postgres via `pgvector`. **Do not buy a separate vector database** —
-Pinecone or Weaviate would cost ~$70/month and add a system to run, for no benefit at this size.
-**Done when:** you can embed text and get back nearest matches. **Needs:** Backend-1.
+### Agentic-1: Vector search setup (pgvector) — DONE (KAN-16)
+Embeddings and semantic search, built against a seam so it drops onto Backend-1's Postgres
+without changing calling code.
+
+- `crm/embeddings.py` — text to vectors. `CARETIDE_EMBEDDER=local|voyage|openai`.
+  **Default is `local`** (fastembed/ONNX, ~50MB, no API key) because Anthropic does not sell
+  an embeddings API — embeddings are a separate purchase, and retrieval work should not wait
+  on procurement.
+- `crm/vectors.py` — `MemoryVectorStore` and `PgVectorStore` behind one interface.
+  Set `DATABASE_URL` and it switches to pgvector; unset, it runs in memory.
+- `crm/migrations/001_vector_store.sql` — schema, HNSW index, ready to apply.
+- Namespaces (`listings`, `company_knowledge`) keep corpora apart; `agency_id` scoping is
+  already in place for Backend-12.
+- 21 tests. Verified: "family home near the water" correctly returns the Birchgrove
+  waterfront listing, which shares no keywords with the query.
+
+**⚠ Retrieval-quality finding — read before Agentic-2 and Agentic-3.**
+The small local model ranks confidently on *topical* queries (~0.22–0.28 similarity margin)
+but barely separates *indirect* phrasing over short documents. Measured: "can I speak to the
+person in charge" ranked the commission document above the one naming the principal, by
+under 0.01 — noise, not signal. `test_indirect_phrasing_separates_weakly_on_short_documents`
+pins this so it stays visible.
+
+Mitigations when it bites, cheapest first:
+1. Index richer text per document — one-line documents carry very little signal.
+2. Add keyword/BM25 scoring alongside vectors (hybrid search).
+3. Move to a larger embedding model (bge-base, or hosted Voyage).
+
+**Handover to Backend:** apply the migration once Postgres exists, then set `DATABASE_URL`.
+No application code changes. The vector column is `vector(384)` and is tied to the embedding
+model — changing embedder means altering that column and re-embedding.
 
 ### Agentic-2: Listings search tool (RAG)
 Replace the fixed listing list in the system prompt with a real tool the AI calls:

@@ -5,3 +5,5 @@ anthropic
 python-dotenv
 pytest
 google-genai
+fastembed
+# psycopg[binary]   # uncomment when DATABASE_URL / pgvector lands (Backend-1)
