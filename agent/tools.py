@@ -192,13 +192,55 @@ def _run_update_listing_interest(listing_id: str = "", status: str = "",
     return ToolOutcome(f"Recorded: {listing_id} {status}" + (f" ({note})" if note else "") + ".")
 
 
+# --- search_company_info ------------------------------------------------------
+
+SEARCH_COMPANY_INFO = {
+    "name": "search_company_info",
+    "description": (
+        "Look up how the agency works: fees and commission, marketing costs, the selling "
+        "process, campaign timelines, auction versus private treaty, making an offer, "
+        "deposits and settlement, cooling-off, building and pest, rental applications, "
+        "pets, property management, areas covered. "
+        "Call this whenever a caller asks a question about the agency or the process rather "
+        "than about a specific property. Do not answer such questions from memory -- you "
+        "will get the detail subtly wrong, and fees and legal timeframes are not things to "
+        "be approximate about."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "question": {
+                "type": "string",
+                "description": "The caller's question, in their own words.",
+            }
+        },
+        "required": ["question"],
+    },
+}
+
+
+def _run_search_company_info(question: str = "") -> ToolOutcome:
+    from crm import knowledge as knowledge_module
+
+    entries = search.search_knowledge(question)
+    if not entries:
+        return ToolOutcome(
+            "NO MATCH. Nothing in the agency knowledge base answers that. Say you'd rather "
+            "have the agent answer it properly than guess, and offer to take their details "
+            "for a call back. Do not improvise an answer."
+        )
+    separator = "\n\n"
+    return ToolOutcome(separator.join(knowledge_module.display(e) for e in entries))
+
+
 # --- Registry -----------------------------------------------------------------
 
-TOOL_SPECS = [SEARCH_LISTINGS, LOOKUP_LISTING, UPDATE_LISTING_INTEREST]
+TOOL_SPECS = [SEARCH_LISTINGS, LOOKUP_LISTING, SEARCH_COMPANY_INFO, UPDATE_LISTING_INTEREST]
 
 _IMPLEMENTATIONS = {
     "search_listings": _run_search_listings,
     "lookup_listing": _run_lookup_listing,
+    "search_company_info": _run_search_company_info,
     "update_listing_interest": _run_update_listing_interest,
 }
 

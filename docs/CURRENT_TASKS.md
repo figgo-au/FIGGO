@@ -252,11 +252,40 @@ cached, and per-turn content there would break the cache on every request.
 Feeds Agentic-9 (match alerts) and Agentic-12 (personalisation) directly: rejected reasons
 are exactly the criteria those need.
 
-### Agentic-3: Company fundamentals knowledge base
-An indexed store of agency facts the AI can quote accurately — commission structure, sale
-process, suburbs covered, team bios, marketing packages, typical timelines.
-**Done when:** the AI correctly answers "what's your commission?" from the knowledge base rather
-than guessing. **Needs:** Agentic-1.
+### Agentic-3: Company fundamentals knowledge base — DONE (KAN-18)
+23 entries covering commission, marketing costs, the sale process, campaign timelines,
+auction vs private treaty, contracts, offers, deposits, cooling-off, building and pest,
+rental applications, pets, property management, areas covered.
+
+**Not everything is retrieved.** Hours, address, phone, team names stay in the system
+prompt: a retrieval miss on "what's your number" would leave the AI with nothing, or worse,
+a neighbouring chunk to improvise from. Only the long tail goes through `search_company_info`.
+
+**Fees:** the AI may quote the published commission range but must add that the exact figure
+depends on the property and is confirmed in writing by the agent. It may never negotiate a
+rate or quote a figure the tool did not return.
+
+**Retrieval accuracy — this needed real work.** Vector search alone got 3 of 6 sample
+questions wrong: "do I need a building inspection" returned the open-homes entry, and "how
+much are your fees" returned landlord management fees to a seller. Two fixes, both from the
+KAN-16 mitigation list:
+1. **Title keyword boost** (`TITLE_BOOST = 0.35`) alongside vector similarity — mitigation 2.
+2. **Titles rewritten in callers' words.** "Selling commission" became "Selling commission
+   rate: what percentage we charge to sell your home". Titles are the strongest retrieval
+   signal and must carry the words people actually say.
+
+Result: **14/14 top-1** on the accuracy suite, up from 3/6 wrong. The suite is now a
+regression test.
+
+**Off-topic rejection.** Measured separation on this corpus: on-topic questions score
+0.73–1.13, off-topic 0.49–0.62. `MIN_KNOWLEDGE_SCORE = 0.68` sits in the gap. Errors are
+deliberately asymmetric — a missed on-topic question makes the AI defer to a human, which is
+graceful; a false positive has it answering a flight-booking question with the complaints policy.
+
+**Backend seam:** `crm/knowledge.py` stands in for an `agency_knowledge` table
+(id, agency_id, category, title, content, updated_at). Only `all_entries()` changes when
+that lands. **Worth a Backend ticket** — agencies must be able to edit their own FAQs the
+same way they edit listings, or we hand-edit Python every time a client changes a fee.
 
 ### Agentic-4: Book a property inspection
 Tool that adds the caller to a specific open home. Returns confirmation the AI can read aloud.

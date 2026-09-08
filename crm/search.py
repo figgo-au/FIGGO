@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-from . import embeddings, listings, vectors
+from . import embeddings, knowledge, listings, vectors
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ DEFAULT_LIMIT = 3
 MAX_LIMIT = 10
 
 _indexed = False
+_knowledge_indexed = False
 
 
 @dataclass
@@ -207,3 +208,101 @@ def find_by_name(text: str) -> dict | None:
         if street and street in low:
             return row
     return None
+
+
+# --- Company knowledge --------------------------------------------------------
+
+
+def ensure_knowledge_indexed(force: bool = False) -> int:
+    """Index the agency knowledge base. Idempotent."""
+    global _knowledge_indexed
+    if _knowledge_indexed and not force:
+        return 0
+
+    docs = [
+        {
+            "doc_id": e["id"],
+            "content": knowledge.embedding_text(e),
+            "metadata": {"category": e["category"], "title": e["title"]},
+        }
+        for e in knowledge.all_entries()
+    ]
+    count = vectors.get_store().upsert_many(vectors.NS_COMPANY, docs)
+    _knowledge_indexed = True
+    log.info("indexed %d knowledge entries", count)
+    return count
+
+
+def reset_knowledge_index() -> None:
+    global _knowledge_indexed
+    _knowledge_indexed = False
+
+
+# Below this combined score the match is noise rather than an answer. Returning a weak chunk
+# is worse than returning nothing: the model will answer from it and sound confidently wrong.
+#
+# Measured on this corpus (vector similarity + title boost):
+#     on-topic questions   0.73 - 1.13   ("can I have a pet" was the weakest at 0.73)
+#     off-topic questions  0.49 - 0.62   ("can you help me book a flight" the strongest)
+# 0.68 sits in that gap. The errors are deliberately asymmetric: a missed on-topic question
+# makes the AI defer to a human, which is graceful, while a false positive has it answering
+# a flight-booking question with the complaints policy.
+MIN_KNOWLEDGE_SCORE = 0.68
+
+# How much weight keyword overlap with the entry title carries, against vector similarity.
+# Vectors alone were measurably wrong on this corpus -- "do I need a building inspection"
+# ranked "open homes" and "routine inspections" above "building and pest inspections", and
+# "how much are your fees" put landlord management fees above selling commission. Titles are
+# short and topical, so overlap with them is a strong, cheap signal. This is mitigation 2
+# from the KAN-16 retrieval finding.
+TITLE_BOOST = 0.35
+
+_STOPWORDS = {
+    "a", "an", "and", "are", "at", "be", "can", "do", "does", "for", "from", "have", "how",
+    "i", "in", "is", "it", "long", "much", "my", "need", "of", "on", "or", "the", "to",
+    "we", "what", "when", "who", "will", "with", "you", "your", "me",
+}
+
+
+def _keywords(text: str) -> set[str]:
+    words = "".join(c.lower() if c.isalnum() else " " for c in text).split()
+    return {w for w in words if w not in _STOPWORDS and len(w) > 2}
+
+
+def _title_overlap(query: str, entry: dict) -> float:
+    """Fraction of the query's meaningful words that appear in the entry's title."""
+    q = _keywords(query)
+    if not q:
+        return 0.0
+    return len(q & _keywords(entry["title"])) / len(q)
+
+
+def search_knowledge(query: str, limit: int = 3) -> list[dict]:
+    """Find agency knowledge entries answering a question.
+
+    Hybrid: vector similarity for meaning, plus a keyword boost on the title for the domain
+    terms embeddings blur together ("building inspection" vs "routine inspection"). Returns
+    an empty list rather than a weak match -- the model is told to defer to a human rather
+    than answer from a chunk that only looked relevant.
+    """
+    try:
+        ensure_knowledge_indexed()
+        # Pull a wide net, then re-rank. Cheap: the corpus is small and already in memory.
+        hits = vectors.get_store().search(
+            vectors.NS_COMPANY, query, limit=len(knowledge.all_entries())
+        )
+
+        scored = []
+        for hit in hits:
+            entry = knowledge.get(hit.doc_id)
+            if entry is None:
+                continue
+            combined = hit.score + TITLE_BOOST * _title_overlap(query, entry)
+            if combined >= MIN_KNOWLEDGE_SCORE:
+                scored.append((combined, entry))
+
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [entry for _, entry in scored[:limit]]
+    except embeddings.EmbeddingError as exc:
+        log.warning("knowledge search unavailable: %s", exc)
+        return []
