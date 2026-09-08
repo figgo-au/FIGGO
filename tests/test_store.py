@@ -165,6 +165,42 @@ def test_an_anonymous_call_hydrates_without_a_contact(empty_store):
     assert empty_store.hydrate(record)["contact"] is None
 
 
+def test_call_stats_counts_calls_and_hot_leads_per_listing(empty_store):
+    empty_store.record_call(call_id="a", contact_id=None, listing_ids=["cameron-st"],
+                            classification="highly_probable", summary="hot")
+    empty_store.record_call(call_id="b", contact_id=None, listing_ids=["cameron-st"],
+                            classification="rejected", summary="cold")
+    empty_store.record_call(call_id="c", contact_id=None,
+                            listing_ids=["cameron-st", "wharf-rd"],
+                            classification="highly_probable", summary="both")
+
+    stats = empty_store.call_stats_by_listing()
+
+    assert stats["cameron-st"] == {"call_count": 3, "hot_count": 2}
+    assert stats["wharf-rd"] == {"call_count": 1, "hot_count": 1}
+
+
+def test_call_stats_omits_listings_with_no_calls(empty_store):
+    """Callers fill the gap themselves -- the query only returns listings that have calls."""
+    empty_store.record_call(call_id="a", contact_id=None, listing_ids=["cameron-st"],
+                            classification="rejected", summary="only one")
+
+    stats = empty_store.call_stats_by_listing()
+
+    assert "beattie-st" not in stats
+    assert stats["cameron-st"]["hot_count"] == 0
+
+
+def test_call_stats_agrees_with_calls_for_listing(empty_store):
+    """The fast path and the slow path must not drift apart."""
+    empty_store.reset()
+
+    stats = empty_store.call_stats_by_listing()
+
+    for listing_id, row in stats.items():
+        assert row["call_count"] == len(empty_store.calls_for_listing(listing_id))
+
+
 # --- Seeding safety (KAN-4) ---------------------------------------------------
 
 

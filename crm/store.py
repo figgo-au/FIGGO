@@ -122,6 +122,16 @@ class MemoryStore:
     def calls_for_listing(self, listing_id):
         return [c for c in self.all_calls() if listing_id in c["listing_ids"]]
 
+    def call_stats_by_listing(self):
+        stats: dict[str, dict[str, int]] = {}
+        for call in self._calls.values():
+            for listing_id in call["listing_ids"]:
+                row = stats.setdefault(listing_id, {"call_count": 0, "hot_count": 0})
+                row["call_count"] += 1
+                if call["classification"] == "highly_probable":
+                    row["hot_count"] += 1
+        return stats
+
     def clear(self):
         self._contacts.clear()
         self._calls.clear()
@@ -252,6 +262,25 @@ class PgStore:
             )
             return [self._call_row(r) for r in cur.fetchall()]
 
+    def call_stats_by_listing(self):
+        """Counts for every listing in one query, rather than one query per listing.
+
+        The listings page needs a call count and a hot-lead count per property. Asking
+        per listing meant 26 round trips and a 6-second page; a single grouped query is
+        one round trip regardless of how big the book grows.
+        """
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT listing_id, count(*) AS call_count,"
+                " count(*) FILTER (WHERE classification = 'highly_probable') AS hot_count"
+                " FROM calls, unnest(listing_ids) AS listing_id"
+                " GROUP BY listing_id"
+            )
+            return {
+                row[0]: {"call_count": int(row[1]), "hot_count": int(row[2])}
+                for row in cur.fetchall()
+            }
+
     def clear(self):
         with db.connect() as conn, conn.cursor() as cur:
             # calls first -- it references contacts.
@@ -346,6 +375,16 @@ def all_calls() -> list[CallRecord]:
 
 def calls_for_listing(listing_id: str) -> list[CallRecord]:
     return get_backend().calls_for_listing(listing_id)
+
+
+def call_stats_by_listing() -> dict[str, dict[str, int]]:
+    """`{listing_id: {"call_count": n, "hot_count": n}}` for every listing with calls.
+
+    One query for the whole book. Use this instead of calling `calls_for_listing()` in a
+    loop: the listing book is not fixed at six any more and grows as agencies add their
+    own, so a per-listing query turns the listings page into a stopwatch.
+    """
+    return get_backend().call_stats_by_listing()
 
 
 def hydrate(record: CallRecord) -> dict:
