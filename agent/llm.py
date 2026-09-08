@@ -108,6 +108,64 @@ def _gemini_chat(system: str, messages: list[dict]) -> str:
     return text
 
 
+def _gemini_chat_tools(system: str, messages: list[dict], tools: list[dict]):
+    """One turn that may return tool calls instead of text.
+
+    Returns (text, tool_calls) where tool_calls is [{id, name, input}, ...].
+    """
+    from google.genai import types
+
+    contents = []
+    for m in messages:
+        if m["role"] == "tool_result":
+            # Gemini models a tool result as a user-role function_response part.
+            contents.append(types.Content(role="user", parts=[
+                types.Part.from_function_response(
+                    name=m["name"], response={"result": m["content"]}
+                )
+            ]))
+        elif m["role"] == "assistant_tool_call":
+            contents.append(types.Content(role="model", parts=[
+                types.Part.from_function_call(name=c["name"], args=c["input"])
+                for c in m["calls"]
+            ]))
+        else:
+            contents.append(types.Content(
+                role="model" if m["role"] == "assistant" else "user",
+                parts=[types.Part(text=m["content"])],
+            ))
+
+    declarations = [
+        types.FunctionDeclaration(
+            name=t["name"],
+            description=t["description"],
+            parameters=_to_gemini_schema(t["input_schema"]),
+        )
+        for t in tools
+    ]
+
+    resp = _gemini().models.generate_content(
+        model=_gemini_model(),
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            tools=[types.Tool(function_declarations=declarations)],
+            # We drive the tool loop ourselves so every call is logged and validated;
+            # the SDK's automatic calling would hide it.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        ),
+    )
+
+    calls, text = [], ""
+    for part in (resp.candidates[0].content.parts or []):
+        if getattr(part, "function_call", None):
+            fc = part.function_call
+            calls.append({"id": fc.name, "name": fc.name, "input": dict(fc.args or {})})
+        elif getattr(part, "text", None):
+            text += part.text
+    return text.strip(), calls
+
+
 def _gemini_structured(system: str, user_text: str, schema: dict) -> dict:
     from google.genai import types
 
@@ -168,6 +226,41 @@ def _anthropic_chat(system: str, messages: list[dict]) -> str:
     raise LLMError("anthropic returned no text block")
 
 
+def _anthropic_chat_tools(system: str, messages: list[dict], tools: list[dict]):
+    """One turn that may return tool_use blocks instead of text."""
+    api_messages = []
+    for m in messages:
+        if m["role"] == "tool_result":
+            api_messages.append({"role": "user", "content": [{
+                "type": "tool_result", "tool_use_id": m["id"], "content": m["content"],
+            }]})
+        elif m["role"] == "assistant_tool_call":
+            api_messages.append({"role": "assistant", "content": [
+                {"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["input"]}
+                for c in m["calls"]
+            ]})
+        else:
+            api_messages.append({"role": m["role"], "content": m["content"]})
+
+    resp = _anthropic().messages.create(
+        model=_anthropic_model(),
+        max_tokens=2048,
+        output_config={"effort": _anthropic_effort()},
+        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        tools=[{"name": t["name"], "description": t["description"],
+                "input_schema": t["input_schema"]} for t in tools],
+        messages=api_messages,
+    )
+
+    calls, text = [], ""
+    for block in resp.content:
+        if block.type == "tool_use":
+            calls.append({"id": block.id, "name": block.name, "input": dict(block.input)})
+        elif block.type == "text":
+            text += block.text
+    return text.strip(), calls
+
+
 def _anthropic_structured(system: str, user_text: str, schema: dict) -> dict:
     tool = {
         "name": "record_call_report",
@@ -205,6 +298,23 @@ def chat(system: str, messages: list[dict]) -> str:
         raise
     except _WRAPPED as exc:
         log.warning("chat failed (%s): %s", type(exc).__name__, exc)
+        raise LLMError(str(exc)) from exc
+
+
+def chat_with_tools(system: str, messages: list[dict], tools: list[dict]):
+    """A turn the model may answer with text, tool calls, or both.
+
+    Returns `(text, tool_calls)`. The caller runs the tools and calls again with the
+    results appended -- the loop lives in `agent/conversation.py` so every tool call is
+    logged and validated rather than hidden inside an SDK.
+    """
+    fn = _gemini_chat_tools if provider() == "gemini" else _anthropic_chat_tools
+    try:
+        return fn(system, messages, tools)
+    except LLMError:
+        raise
+    except _WRAPPED as exc:
+        log.warning("tool turn failed (%s): %s", type(exc).__name__, exc)
         raise LLMError(str(exc)) from exc
 
 

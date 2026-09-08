@@ -191,11 +191,15 @@ def test_real_semantic_search_finds_the_waterfront_home():
 
     store = MemoryVectorStore()
     store.upsert_many(NS_LISTINGS, [
-        {"doc_id": l["id"], "content": f"{l['address']}. {l['summary']}",
+        {"doc_id": l["id"], "content": listings.embedding_text(l),
          "metadata": {"type": l["type"]}}
         for l in listings.all_listings()
     ])
 
+    # Indexed via `embedding_text`, exactly as production does. An earlier version of this
+    # test indexed a thinner "address. summary" string and ranked a lesser water-view
+    # property first -- direct evidence for mitigation 1 of the KAN-16 finding: richer
+    # document text is what buys the separation.
     assert store.search(NS_LISTINGS, "family home near the water")[0].doc_id == "wharf-rd"
 
 

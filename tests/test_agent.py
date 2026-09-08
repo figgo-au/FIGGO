@@ -46,9 +46,10 @@ class FakeMessages:
         self.raises = raises
         self.calls: list[dict] = []
 
-    def create(self, *, model, max_tokens, output_config, system, messages):
+    def create(self, *, model, max_tokens, output_config, system, messages, tools=None):
         self.calls.append(
-            {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
+            {"model": model, "max_tokens": max_tokens, "system": system,
+             "messages": messages, "tools": tools}
         )
         if self.raises is not None:
             raise self.raises

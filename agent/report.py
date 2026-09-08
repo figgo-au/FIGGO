@@ -19,7 +19,7 @@ from contracts import CLASSIFICATIONS, CallReport, Turn
 
 from . import llm
 
-from crm.listings import BY_ID as _LISTINGS_BY_ID, prompt_block as _listing_prompt_block
+from crm.listings import BY_ID as _LISTINGS_BY_ID, id_address_block as _listing_id_block
 
 from .context_pack import AGENCY
 
@@ -64,7 +64,7 @@ Read the transcript and call the `record_call_report` tool once with:
   If the call was too short or vague to judge, use "needs_follow_up" rather than guessing high or low.
 
 THE LISTING BOOK (for listings_discussed ids)
-{_listing_prompt_block()}
+{_listing_id_block()}
 
 Be factual and concise. Never state anything the transcript doesn't support."""
 

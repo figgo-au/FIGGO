@@ -194,12 +194,43 @@ Mitigations when it bites, cheapest first:
 No application code changes. The vector column is `vector(384)` and is tied to the embedding
 model — changing embedder means altering that column and re-embedding.
 
-### Agentic-2: Listings search tool (RAG)
-Replace the fixed listing list in the system prompt with a real tool the AI calls:
-`search_listings(suburb, min_price, max_price, beds, type)`. Lets the book grow past what fits
-in a prompt.
-**Done when:** the AI answers about a listing that was never in its prompt.
-**Needs:** Agentic-1, Backend-3.
+### Agentic-2: Listings search tool (RAG) — DONE (KAN-17)
+The AI no longer knows any listings. It calls tools.
+
+**Hybrid retrieval, not pure vector search.** Embeddings cannot compare numbers: "something
+around a million in Balmain" is semantically close to the $8.5m waterfront home, and pure
+vector search returns it. So budget, bedrooms, suburb and buy-vs-rent are **exact filters**
+a listing either passes or does not; semantic search only ever *reorders* what already
+qualified. Two tests pin this — a semantic query for "waterfront home with a jetty" on a
+$1.2m budget must not return the $8.5m house.
+
+- `crm/search.py` — filters then semantic ranking. Falls back to price order if embedding
+  is unavailable, so search still works without the model.
+- `agent/tools.py` — `search_listings` and `lookup_listing`, plus dispatch. Results come
+  back as plain text, not JSON.
+- `agent/llm.py` — **tool-calling added for both providers.** This was missing entirely;
+  `chat()` could only return a string. Every later Epic 2 task (booking, transfer, SMS)
+  now has the foundation it needs.
+- `agent/conversation.py` — the tool loop, capped at `MAX_TOOL_ROUNDS = 4` so a looping
+  model cannot leave a caller in silence.
+- Listing book expanded 6 → 26 across 7 Inner West suburbs, with **numeric price fields**
+  (`price_min`/`price_max`/`rent_pw`) beside the display strings. Filters only ever touch
+  the numbers; the AI quotes the display string verbatim.
+- Prompt no longer contains any listings. New hard rule: never state a property detail that
+  did not come from a tool call in this conversation.
+
+**Design decisions worth knowing:**
+- Default 3 results, with the total count ("7 fit, here are the closest 3") — nobody holds
+  six addresses in their head on a phone call.
+- Under-offer stock is returned but flagged, so the AI can say "that one's under offer, but
+  I've got two similar" rather than dead-ending the lead. Sold and leased are hidden from
+  browsing but findable by name.
+- A price filter without `listing_type` is **refused as ambiguous**: "$800" means a sale
+  price or a weekly rent depending on intent, and guessing would return rentals to a buyer.
+
+**Note for Backend-3:** `crm/search.py` filters a Python list today. When listings move to
+Postgres, `_passes()` becomes a WHERE clause and semantic ranking stays as-is — the numeric
+price columns are already the right shape for it.
 
 ### Agentic-3: Company fundamentals knowledge base
 An indexed store of agency facts the AI can quote accurately — commission structure, sale

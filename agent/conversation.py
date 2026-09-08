@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from contracts import Turn
 
-from . import llm
+from . import llm, tools
 
 from .context_pack import DISCLOSURE, SYSTEM_PROMPT
 
@@ -37,6 +37,11 @@ FALLBACK_REPLY = (
     "Sorry, I'm having a bit of trouble on my end. Could you say that again? "
     "If it drops out, our office number is (02) 9555 8100."
 )
+
+# Ceiling on tool calls per caller turn. A search, then a follow-up search after the
+# caller's criteria are relaxed, is normal; more than a handful means the model is looping,
+# and a caller is sitting in silence while it does.
+MAX_TOOL_ROUNDS = 4
 
 # --- State -------------------------------------------------------------------
 
@@ -98,6 +103,35 @@ def _to_api_messages(turns: list[Turn]) -> list[dict[str, str]]:
     return messages[first_caller:]
 
 
+def _run_turn(messages: list[dict]) -> str:
+    """Drive the model until it answers with words rather than another tool call.
+
+    The loop lives here rather than inside the SDK so every tool call is logged, argument
+    errors come back to the model as text it can recover from, and a model that keeps
+    calling tools is cut off instead of leaving the caller in silence.
+    """
+    working = list(messages)
+
+    for _ in range(MAX_TOOL_ROUNDS):
+        text, calls = llm.chat_with_tools(SYSTEM_PROMPT, working, tools.TOOL_SPECS)
+        if not calls:
+            return text or FALLBACK_REPLY
+
+        working.append({"role": "assistant_tool_call", "calls": calls})
+        for call in calls:
+            working.append({
+                "role": "tool_result",
+                "id": call["id"],
+                "name": call["name"],
+                "content": tools.dispatch(call["name"], call["input"]),
+            })
+
+    # Out of rounds. Ask once more with no tools so it has to speak to the caller.
+    log.warning("hit MAX_TOOL_ROUNDS, forcing a spoken reply")
+    plain = [m for m in working if m["role"] in ("user", "assistant")]
+    return llm.chat(SYSTEM_PROMPT, plain) or FALLBACK_REPLY
+
+
 def handle_message(call_id: str, text: str) -> tuple[str, list[Turn]]:
     """Append the caller's turn, get the AI's reply, append it, return both.
 
@@ -115,7 +149,7 @@ def handle_message(call_id: str, text: str) -> tuple[str, list[Turn]]:
     turns.append(_turn("caller", text))
 
     try:
-        reply = llm.chat(SYSTEM_PROMPT, _to_api_messages(turns))
+        reply = _run_turn(_to_api_messages(turns))
     except llm.LLMError as exc:
         # B2.4: no provider failure escapes this function. The caller's turn stays in the
         # transcript and the fallback is recorded as what was actually said, so the
