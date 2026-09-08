@@ -1,0 +1,105 @@
+"""Database connection and schema management.
+
+Postgres when `DATABASE_URL` is set, nothing at all when it isn't -- `crm/store.py` then
+falls back to its in-memory implementation. This mirrors what `crm/vectors.py` already
+does for embeddings, so a fresh clone with no database still runs, and the whole test
+suite works without one.
+
+    DATABASE_URL=postgresql://user:pass@host/dbname   -> Postgres
+    (unset)                                           -> in-memory
+
+Migrations are the numbered `.sql` files in `crm/migrations/`, applied in filename order
+and recorded in `schema_migrations` so each runs exactly once. They are written to be
+idempotent anyway, but the ledger means a non-idempotent one added later stays safe.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import pathlib
+
+log = logging.getLogger(__name__)
+
+MIGRATIONS_DIR = pathlib.Path(__file__).parent / "migrations"
+
+
+def dsn() -> str:
+    """The configured connection string, or "" when there is no database."""
+    return os.getenv("DATABASE_URL", "").strip()
+
+
+def is_enabled() -> bool:
+    """True when a database is configured. Callers use this to pick a backend."""
+    return bool(dsn())
+
+
+def connect():
+    """Open a connection. Caller is responsible for closing it -- use as a context manager.
+
+    Raises RuntimeError rather than ImportError so callers see one failure type whether
+    the driver is missing or the DSN is absent.
+    """
+    if not is_enabled():
+        raise RuntimeError("DATABASE_URL is not set")
+    try:
+        import psycopg
+    except ImportError as exc:  # pragma: no cover - driver is in requirements.txt
+        raise RuntimeError(
+            "psycopg is needed for the database: pip install 'psycopg[binary]'"
+        ) from exc
+    return psycopg.connect(dsn())
+
+
+def healthcheck() -> bool:
+    """Can we actually reach the database? Logs the reason when we can't."""
+    if not is_enabled():
+        return False
+    try:
+        with connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            return cur.fetchone()[0] == 1
+    except Exception as exc:
+        log.error("database unreachable: %s", exc)
+        return False
+
+
+def _applied(cur) -> set[str]:
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        " name text PRIMARY KEY,"
+        " applied_at timestamptz NOT NULL DEFAULT now())"
+    )
+    cur.execute("SELECT name FROM schema_migrations")
+    return {row[0] for row in cur.fetchall()}
+
+
+def apply_migrations() -> list[str]:
+    """Run any migration that hasn't been applied yet. Returns the names it ran.
+
+    Safe to call on every startup: already-applied files are skipped, and the whole run
+    is one transaction, so a failure part-way leaves the schema untouched.
+    """
+    if not is_enabled():
+        return []
+
+    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    ran: list[str] = []
+
+    with connect() as conn:
+        with conn.cursor() as cur:
+            done = _applied(cur)
+            for path in files:
+                if path.name in done:
+                    continue
+                log.info("applying migration %s", path.name)
+                cur.execute(path.read_text(encoding="utf-8"))
+                cur.execute(
+                    "INSERT INTO schema_migrations (name) VALUES (%s)"
+                    " ON CONFLICT (name) DO NOTHING",
+                    (path.name,),
+                )
+                ran.append(path.name)
+        conn.commit()
+
+    return ran

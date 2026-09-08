@@ -1,25 +1,35 @@
-"""In-memory CRM: contacts and the calls filed against each listing.
+"""Contacts and the calls filed against each listing.
 
-Same posture as `agent/conversation.py` — a process-local dict, no database. Restarting
-the server resets to the seeded history below, which is deliberate: it makes the demo
-repeatable, and reset-between-pitches is a feature rather than a limitation at this stage.
+Two interchangeable backends behind one module-level API:
 
-A real call gets filed here by `demo.py` when `/api/call/end` runs. The seeded rows are
-plausible history so a listing opened in the UI has a timeline from the first click,
-instead of looking broken until someone has made six test calls.
+    PgStore      Postgres. Activates when DATABASE_URL is set. Survives restarts.
+    MemoryStore  Process-local dicts. Used when there is no DATABASE_URL.
+
+Same split, and the same reasoning, as `crm/vectors.py`: a fresh clone with no database
+still runs, and the test suite needs no Postgres. Every public function below keeps the
+signature it had when the store was memory-only, so `demo.py` and the agent modules did
+not have to change when Postgres arrived.
+
+Seeding is deliberate about which backend it is talking to. The in-memory store is
+reseeded on import, because a demo that opens with an empty Listings tab looks broken.
+Postgres is seeded only when the tables are genuinely empty -- wiping a real database on
+every server start would be a catastrophe rather than a convenience. `/api/reset` stays
+the explicit, deliberate way back to a clean demo state.
+
+Tasks: Backend-1 (KAN-4) - Backend-2 (KAN-5) - Backend-4 (KAN-7) - Backend-5 (KAN-6)
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from contracts import CallRecord, Contact
 
-# --- State -------------------------------------------------------------------
+from . import db
 
-_contacts: dict[str, Contact] = {}
-_calls: dict[str, CallRecord] = {}
+log = logging.getLogger(__name__)
 
 
 def _now() -> str:
@@ -34,88 +44,294 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
-# --- Contacts ----------------------------------------------------------------
+def _merge_contact(existing: Contact, name: str | None, phone: str | None,
+                   email: str | None) -> Contact:
+    """Late-arriving detail fills a gap, but never overwrites what we already have.
 
-
-def upsert_contact(name: str | None, phone: str | None) -> Contact | None:
-    """File the caller.
-
-    The AI asks for a name during the call, but callers don't always give one, so a
-    contact is created from whatever is known. Matching is on phone first (the stable
-    identifier), then on an exact name match — enough for a demo, and the place a real
-    build would put proper identity resolution.
-
-    Returns None when the call yielded neither a name nor a number: an anonymous caller
-    who never identified themselves isn't a contact record, it's just a call.
+    A caller who gives their name on the second call should gain a name; one who gives a
+    different spelling on the third should not silently rewrite the first.
     """
-    if not name and not phone:
-        return None
+    if name and not existing["name"]:
+        existing["name"] = name
+    if phone and not existing["phone"]:
+        existing["phone"] = phone
+    if email and not existing.get("email"):
+        existing["email"] = email
+    return existing
 
-    existing = None
-    if phone:
-        existing = next((c for c in _contacts.values() if c["phone"] == phone), None)
-    if existing is None and name:
-        existing = next(
-            (c for c in _contacts.values() if c["name"] and c["name"].lower() == name.lower()),
-            None,
+
+# --- In-memory ----------------------------------------------------------------
+
+
+class MemoryStore:
+    """Dict-backed. Everything is lost on restart, which is the whole reason KAN-4 exists."""
+
+    def __init__(self) -> None:
+        self._contacts: dict[str, Contact] = {}
+        self._calls: dict[str, CallRecord] = {}
+
+    def upsert_contact(self, name, phone, email=None):
+        if not name and not phone and not email:
+            return None
+
+        existing = None
+        if phone:
+            existing = next((c for c in self._contacts.values() if c["phone"] == phone), None)
+        if existing is None and name:
+            existing = next(
+                (c for c in self._contacts.values()
+                 if c["name"] and c["name"].lower() == name.lower()),
+                None,
+            )
+
+        if existing:
+            _merge_contact(existing, name, phone, email)
+            existing["last_seen"] = _now()
+            return existing
+
+        now = _now()
+        contact = Contact(id=_new_id("ct"), name=name, phone=phone, email=email,
+                          first_seen=now, last_seen=now, agency_id=None)
+        self._contacts[contact["id"]] = contact
+        return contact
+
+    def all_contacts(self):
+        return sorted(self._contacts.values(), key=lambda c: c["first_seen"], reverse=True)
+
+    def get_contact(self, contact_id):
+        return self._contacts.get(contact_id)
+
+    def record_call(self, *, call_id, contact_id, listing_ids, classification, summary,
+                    report=None, direction="incoming", at=None):
+        record = CallRecord(
+            id=_new_id("cl"), call_id=call_id, contact_id=contact_id,
+            listing_ids=list(listing_ids), direction=direction, at=at or _now(),
+            classification=classification, summary=summary, report=report,
+        )
+        self._calls[record["id"]] = record
+        return record
+
+    def all_calls(self):
+        return sorted(self._calls.values(), key=lambda c: c["at"], reverse=True)
+
+    def calls_for_listing(self, listing_id):
+        return [c for c in self.all_calls() if listing_id in c["listing_ids"]]
+
+    def clear(self):
+        self._contacts.clear()
+        self._calls.clear()
+
+    def is_empty(self):
+        return not self._contacts and not self._calls
+
+
+# --- Postgres -----------------------------------------------------------------
+
+
+class PgStore:
+    """Postgres-backed. Schema lives in `crm/migrations/002_core_tables.sql`.
+
+    Timestamps cross the boundary as UTC ISO-8601 strings per EPIC.md 4.4 and are stored
+    as `timestamptz`; the end-of-call report is stored as `jsonb`.
+    """
+
+    _CONTACT_COLS = "id, name, phone, email, first_seen, last_seen, agency_id"
+    _CALL_COLS = ("id, call_id, contact_id, listing_ids, direction, at,"
+                  " classification, summary, report")
+
+    def __init__(self) -> None:
+        applied = db.apply_migrations()
+        if applied:
+            log.info("applied migrations: %s", ", ".join(applied))
+
+    @staticmethod
+    def _iso(value) -> str:
+        return value.isoformat() if isinstance(value, datetime) else str(value)
+
+    def _contact_row(self, row) -> Contact:
+        return Contact(
+            id=row[0], name=row[1], phone=row[2], email=row[3],
+            first_seen=self._iso(row[4]), last_seen=self._iso(row[5]), agency_id=row[6],
         )
 
-    if existing:
-        # Late-arriving detail fills a gap, but never overwrites something we already have.
-        if name and not existing["name"]:
-            existing["name"] = name
-        if phone and not existing["phone"]:
-            existing["phone"] = phone
-        return existing
+    def _call_row(self, row) -> CallRecord:
+        return CallRecord(
+            id=row[0], call_id=row[1], contact_id=row[2], listing_ids=list(row[3] or []),
+            direction=row[4], at=self._iso(row[5]), classification=row[6],
+            summary=row[7], report=row[8],
+        )
 
-    contact = Contact(id=_new_id("ct"), name=name, phone=phone, created_at=_now())
-    _contacts[contact["id"]] = contact
-    return contact
+    def upsert_contact(self, name, phone, email=None):
+        if not name and not phone and not email:
+            return None
+
+        with db.connect() as conn, conn.cursor() as cur:
+            found = None
+            if phone:
+                cur.execute(
+                    f"SELECT {self._CONTACT_COLS} FROM contacts WHERE phone = %s LIMIT 1",
+                    (phone,),
+                )
+                found = cur.fetchone()
+            if found is None and name:
+                cur.execute(
+                    f"SELECT {self._CONTACT_COLS} FROM contacts"
+                    " WHERE lower(name) = lower(%s) LIMIT 1",
+                    (name,),
+                )
+                found = cur.fetchone()
+
+            if found:
+                merged = _merge_contact(self._contact_row(found), name, phone, email)
+                cur.execute(
+                    "UPDATE contacts SET name = %s, phone = %s, email = %s,"
+                    " last_seen = now() WHERE id = %s"
+                    f" RETURNING {self._CONTACT_COLS}",
+                    (merged["name"], merged["phone"], merged["email"], merged["id"]),
+                )
+            else:
+                cur.execute(
+                    "INSERT INTO contacts (id, name, phone, email)"
+                    " VALUES (%s, %s, %s, %s)"
+                    f" RETURNING {self._CONTACT_COLS}",
+                    (_new_id("ct"), name, phone, email),
+                )
+            row = cur.fetchone()
+            conn.commit()
+            return self._contact_row(row)
+
+    def all_contacts(self):
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {self._CONTACT_COLS} FROM contacts ORDER BY first_seen DESC"
+            )
+            return [self._contact_row(r) for r in cur.fetchall()]
+
+    def get_contact(self, contact_id):
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {self._CONTACT_COLS} FROM contacts WHERE id = %s", (contact_id,)
+            )
+            row = cur.fetchone()
+            return self._contact_row(row) if row else None
+
+    def record_call(self, *, call_id, contact_id, listing_ids, classification, summary,
+                    report=None, direction="incoming", at=None):
+        from psycopg.types.json import Jsonb
+
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO calls (id, call_id, contact_id, listing_ids, direction,"
+                " at, classification, summary, report)"
+                " VALUES (%s, %s, %s, %s, %s, %s::timestamptz, %s, %s, %s)"
+                f" RETURNING {self._CALL_COLS}",
+                (_new_id("cl"), call_id, contact_id, list(listing_ids), direction,
+                 at or _now(), classification, summary,
+                 Jsonb(report) if report is not None else None),
+            )
+            row = cur.fetchone()
+            conn.commit()
+            return self._call_row(row)
+
+    def all_calls(self):
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(f"SELECT {self._CALL_COLS} FROM calls ORDER BY at DESC")
+            return [self._call_row(r) for r in cur.fetchall()]
+
+    def calls_for_listing(self, listing_id):
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {self._CALL_COLS} FROM calls"
+                " WHERE listing_ids @> ARRAY[%s]::text[] ORDER BY at DESC",
+                (listing_id,),
+            )
+            return [self._call_row(r) for r in cur.fetchall()]
+
+    def clear(self):
+        with db.connect() as conn, conn.cursor() as cur:
+            # calls first -- it references contacts.
+            cur.execute("DELETE FROM calls")
+            cur.execute("DELETE FROM contacts")
+            conn.commit()
+
+    def is_empty(self):
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM contacts")
+            no_contacts = int(cur.fetchone()[0]) == 0
+            cur.execute("SELECT count(*) FROM calls")
+            return no_contacts and int(cur.fetchone()[0]) == 0
+
+
+# --- Backend selection --------------------------------------------------------
+
+_backend = None
+
+
+def get_backend():
+    """The active store. Postgres when DATABASE_URL is set, otherwise in-memory."""
+    global _backend
+    if _backend is None:
+        if db.is_enabled():
+            log.info("store: postgres")
+            _backend = PgStore()
+        else:
+            log.info("store: in-memory (no DATABASE_URL)")
+            _backend = MemoryStore()
+    return _backend
+
+
+def set_backend(backend) -> None:
+    """Override the active backend. Used by tests."""
+    global _backend
+    _backend = backend
+
+
+def reset_backend() -> None:
+    """Forget the cached backend so the next call re-reads the environment."""
+    global _backend
+    _backend = None
+
+
+# --- Public API ---------------------------------------------------------------
+# Thin delegations. Signatures are unchanged from the memory-only version, which is why
+# `demo.py` and the agent modules needed no edits when Postgres landed.
+
+
+def upsert_contact(name: str | None, phone: str | None,
+                   email: str | None = None) -> Contact | None:
+    """File the caller.
+
+    Matching is on phone first (the stable identifier), then an exact, case-insensitive
+    name match. Returns None when the call yielded nothing identifying at all: an
+    anonymous caller who never gave a name or number isn't a contact, just a call.
+    """
+    return get_backend().upsert_contact(name, phone, email)
 
 
 def all_contacts() -> list[Contact]:
-    return sorted(_contacts.values(), key=lambda c: c["created_at"], reverse=True)
+    return get_backend().all_contacts()
 
 
 def get_contact(contact_id: str) -> Contact | None:
-    return _contacts.get(contact_id)
+    return get_backend().get_contact(contact_id)
 
 
-# --- Calls -------------------------------------------------------------------
-
-
-def record_call(
-    *,
-    call_id: str,
-    contact_id: str | None,
-    listing_ids: list[str],
-    classification: str,
-    summary: str,
-    report: dict | None = None,
-    direction: str = "incoming",
-    at: str | None = None,
-) -> CallRecord:
-    record = CallRecord(
-        id=_new_id("cl"),
-        call_id=call_id,
-        contact_id=contact_id,
-        listing_ids=list(listing_ids),
-        direction=direction,
-        at=at or _now(),
-        classification=classification,
-        summary=summary,
-        report=report,
+def record_call(*, call_id: str, contact_id: str | None, listing_ids: list[str],
+                classification: str, summary: str, report: dict | None = None,
+                direction: str = "incoming", at: str | None = None) -> CallRecord:
+    return get_backend().record_call(
+        call_id=call_id, contact_id=contact_id, listing_ids=listing_ids,
+        classification=classification, summary=summary, report=report,
+        direction=direction, at=at,
     )
-    _calls[record["id"]] = record
-    return record
 
 
 def all_calls() -> list[CallRecord]:
-    return sorted(_calls.values(), key=lambda c: c["at"], reverse=True)
+    return get_backend().all_calls()
 
 
 def calls_for_listing(listing_id: str) -> list[CallRecord]:
-    return [c for c in all_calls() if listing_id in c["listing_ids"]]
+    return get_backend().calls_for_listing(listing_id)
 
 
 def hydrate(record: CallRecord) -> dict:
@@ -124,14 +340,34 @@ def hydrate(record: CallRecord) -> dict:
     return {**record, "contact": contact}
 
 
-# --- Seed --------------------------------------------------------------------
+# --- Seed ---------------------------------------------------------------------
 
 
 def reset(seed: bool = True) -> None:
-    _contacts.clear()
-    _calls.clear()
+    """Wipe and reseed. The deliberate path, behind `/api/reset`."""
+    backend = get_backend()
+    backend.clear()
     if seed:
         _seed()
+
+
+def init() -> None:
+    """Startup seeding. Deliberately does nothing when Postgres is the backend.
+
+    In memory, the process just started with nothing, so seeding is both safe and
+    necessary -- an empty Listings tab looks broken.
+
+    Postgres is left alone for two reasons. It persists, so it only ever needs seeding
+    once, at setup; and this function runs on *import*, so touching the database here
+    would put a network round-trip in front of every import, including every test run.
+    Seed a fresh database explicitly with `reset()` or `POST /api/reset`.
+    """
+    try:
+        backend = get_backend()
+        if isinstance(backend, MemoryStore) and backend.is_empty():
+            _seed()
+    except Exception as exc:  # an unreachable database must not break import
+        log.error("store init skipped: %s", exc)
 
 
 def _seed() -> None:
@@ -159,11 +395,11 @@ def _seed() -> None:
         (3, ["beattie-st"], "incoming", "highly_probable",
          "Selling in Rozelle, wants an appraisal and to inspect", 52),
         (4, ["nicholson-st"], "incoming", "needs_follow_up",
-         "Rental enquiry, asked about pets — needs owner's answer", 8),
+         "Rental enquiry, asked about pets -- needs owner's answer", 8),
         (5, ["nicholson-st", "darling-st"], "incoming", "needs_follow_up",
          "Comparing both rentals, wants to inspect on the same evening", 20),
         (1, ["darling-st"], "outgoing", "rejected",
-         "Followed up on the studio — has since signed elsewhere", 74),
+         "Followed up on the studio -- has since signed elsewhere", 74),
         (2, ["wharf-rd"], "incoming", "needs_follow_up",
          "Asked for the waterfront home's full contract of sale", 45),
         (3, ["evans-st"], "incoming", "rejected",
@@ -183,4 +419,4 @@ def _seed() -> None:
         )
 
 
-reset()
+init()
