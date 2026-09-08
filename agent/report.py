@@ -160,21 +160,38 @@ def _report_from_data(data: dict, call_duration_turns: int) -> CallReport:
     )
 
 
-def generate_report(turns: list[Turn]) -> CallReport:
-    """The full transcript in, a `CallReport` out. Never raises."""
+def generate_report(turns: list[Turn], shown_listing_ids: list[str] | None = None) -> CallReport:
+    """The full transcript in, a `CallReport` out. Never raises.
+
+    `shown_listing_ids` is the call's actual shortlist -- a record of tool calls that
+    really happened. When given it overrides the model's own account of which properties
+    came up, because a record of what was fetched beats a recollection of what was said.
+    """
     call_duration_turns = len(turns)
     caller_turns = [t for t in turns if t["role"] == "caller"]
 
     if not caller_turns:
-        return _empty_call_report(call_duration_turns)
+        empty = _empty_call_report(call_duration_turns)
+        if shown_listing_ids:
+            empty["listings_discussed"] = list(shown_listing_ids)
+        return empty
 
     try:
         data = llm.structured(REPORT_SYSTEM_PROMPT, _transcript_text(turns), _REPORT_SCHEMA)
-        return _report_from_data(data, call_duration_turns)
+        report = _report_from_data(data, call_duration_turns)
+        if shown_listing_ids is not None:
+            report["listings_discussed"] = [
+                lid for lid in shown_listing_ids if lid in _LISTINGS_BY_ID
+            ]
+        return report
     except llm.LLMError as exc:
         # Same "never crash the last step of the call" posture as conversation.py B2.4.
         # Every provider failure -- bad key, zero quota, network, malformed JSON -- arrives
         # here as one exception type, so the reception team gets an honest "couldn't
         # summarise this one" instead of a 500 on the last step of the call.
         log.error("report generation failed: %s", exc)
-        return _failed_report(call_duration_turns)
+        failed = _failed_report(call_duration_turns)
+        if shown_listing_ids:
+            # Even when summarising fails, we still know exactly what was shown.
+            failed["listings_discussed"] = list(shown_listing_ids)
+        return failed

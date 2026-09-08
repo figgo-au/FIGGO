@@ -11,10 +11,22 @@ next sentence, and text keeps it honest about only saying what was returned.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 
 from crm import search
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class ToolOutcome:
+    """What a tool produced: text for the model, plus what it actually showed.
+
+    `listing_ids` is how `conversation.py` keeps the call's shortlist honest without
+    parsing ids back out of prose.
+    """
+    text: str
+    listing_ids: list[str] = field(default_factory=list)
 
 
 # --- search_listings ----------------------------------------------------------
@@ -64,7 +76,7 @@ SEARCH_LISTINGS = {
 }
 
 
-def _run_search_listings(**kwargs) -> str:
+def _run_search_listings(**kwargs) -> ToolOutcome:
     kwargs.pop("include_inactive", None)  # never caller-controllable
     limit = kwargs.pop("limit", search.DEFAULT_LIMIT)
 
@@ -73,7 +85,7 @@ def _run_search_listings(**kwargs) -> str:
     # return rentals to a buyer. Make the model ask instead of guessing.
     has_budget = kwargs.get("min_price") is not None or kwargs.get("max_price") is not None
     if has_budget and not kwargs.get("listing_type"):
-        return (
+        return ToolOutcome(
             "AMBIGUOUS: a price filter needs listing_type, because the number means dollars "
             "for a sale but dollars-per-week for a rental. Ask the caller whether they are "
             "buying or renting, then search again."
@@ -82,12 +94,12 @@ def _run_search_listings(**kwargs) -> str:
 
     if not response.listings:
         # Steer the model toward a recovery rather than a dead end.
-        return (
+        return ToolOutcome(
             response.display()
             + "\nSuggest widening the search (a nearby suburb, a different budget, or fewer "
             "bedrooms), or offer to take their details and let them know when something suitable lists."
         )
-    return response.display()
+    return ToolOutcome(response.display(), [r["id"] for r in response.listings])
 
 
 # --- lookup_listing -----------------------------------------------------------
@@ -112,12 +124,12 @@ LOOKUP_LISTING = {
 }
 
 
-def _run_lookup_listing(address_or_street: str = "") -> str:
+def _run_lookup_listing(address_or_street: str = "") -> ToolOutcome:
     from crm import listings as listings_module
 
     row = search.find_by_name(address_or_street)
     if row is None:
-        return (
+        return ToolOutcome(
             f"NO MATCH for {address_or_street!r}. We have nothing by that name. Ask the caller "
             "to confirm the address, or offer to search by suburb and budget instead."
         )
@@ -129,35 +141,96 @@ def _run_lookup_listing(address_or_street: str = "") -> str:
     elif row["status"] in listings_module.INACTIVE_STATUSES:
         line += (f"\nSTATUS: {row['status']}. This is no longer available. Say so plainly and "
                  "offer to find something similar.")
-    return line
+    return ToolOutcome(line, [row["id"]])
+
+
+# --- update_listing_interest --------------------------------------------------
+
+UPDATE_LISTING_INTEREST = {
+    "name": "update_listing_interest",
+    "description": (
+        "Record how the caller reacted to a property you already showed them. Call this as "
+        "soon as they make their view clear -- 'that one's too small', 'the second one "
+        "sounds great' -- so you stop re-offering what they ruled out and the agent sees "
+        "what actually landed. "
+        "Only for properties you have genuinely put to them on this call."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "listing_id": {
+                "type": "string",
+                "description": "The bracketed id from the search results, e.g. 'cameron-st'.",
+            },
+            "status": {
+                "type": "string",
+                "enum": ["interested", "rejected"],
+                "description": "'interested' if they want to go further, 'rejected' if they ruled it out.",
+            },
+            "note": {
+                "type": "string",
+                "description": "Their reason, briefly and in their words, e.g. 'no parking'.",
+            },
+        },
+        "required": ["listing_id", "status"],
+    },
+}
+
+
+def _run_update_listing_interest(listing_id: str = "", status: str = "",
+                                 note: str | None = None, _call_id: str | None = None) -> ToolOutcome:
+    from . import shortlist
+
+    if status not in (shortlist.INTERESTED, shortlist.REJECTED):
+        return ToolOutcome(f"ERROR: status must be 'interested' or 'rejected', got {status!r}.")
+
+    if not shortlist.set_status(_call_id, listing_id, status, note):
+        return ToolOutcome(
+            f"ERROR: {listing_id!r} has not been shown to this caller, so there is no "
+            "reaction to record. Search first, then show it to them."
+        )
+    return ToolOutcome(f"Recorded: {listing_id} {status}" + (f" ({note})" if note else "") + ".")
 
 
 # --- Registry -----------------------------------------------------------------
 
-TOOL_SPECS = [SEARCH_LISTINGS, LOOKUP_LISTING]
+TOOL_SPECS = [SEARCH_LISTINGS, LOOKUP_LISTING, UPDATE_LISTING_INTEREST]
 
 _IMPLEMENTATIONS = {
     "search_listings": _run_search_listings,
     "lookup_listing": _run_lookup_listing,
+    "update_listing_interest": _run_update_listing_interest,
 }
+
+# Tools that act on the current call and need its id injected. The model never supplies
+# call_id -- it has no business knowing it, and could get it wrong.
+_CALL_SCOPED = {"update_listing_interest"}
 
 TOOL_NAMES = [spec["name"] for spec in TOOL_SPECS]
 
 
-def dispatch(name: str, arguments: dict) -> str:
+def dispatch(name: str, arguments: dict, call_id: str | None = None) -> ToolOutcome:
     """Run a tool by name. Never raises -- a broken tool must not drop a live call."""
     fn = _IMPLEMENTATIONS.get(name)
     if fn is None:
         log.warning("model called unknown tool %r", name)
-        return f"ERROR: no such tool {name!r}."
+        return ToolOutcome(f"ERROR: no such tool {name!r}.")
+
+    args = dict(arguments or {})
+    if name in _CALL_SCOPED:
+        args["_call_id"] = call_id
 
     try:
         log.info("tool %s(%s)", name, arguments)
-        return fn(**(arguments or {}))
+        return fn(**args)
     except TypeError as exc:
         # Wrong or unexpected arguments from the model: tell it, let it retry.
         log.warning("bad arguments for %s: %s", name, exc)
-        return f"ERROR: invalid arguments for {name}: {exc}. Check the schema and try again."
+        return ToolOutcome(
+            f"ERROR: invalid arguments for {name}: {exc}. Check the schema and try again."
+        )
     except Exception as exc:
         log.exception("tool %s failed", name)
-        return f"ERROR: {name} failed ({type(exc).__name__}). Apologise and offer to take a message."
+        return ToolOutcome(
+            f"ERROR: {name} failed ({type(exc).__name__}). Apologise and offer to take a message."
+        )

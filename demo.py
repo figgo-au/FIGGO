@@ -60,11 +60,13 @@ def call_end(body: CallIn) -> dict:
     listing the model says came up.
     """
     try:
+        # Read the shortlist first -- end_call drops the call's state.
+        shown = conversation.call_shortlist(body.call_id)
         turns = conversation.end_call(body.call_id)
     except conversation.UnknownCallError:
         raise HTTPException(status_code=404, detail="unknown call_id")
 
-    call_report = report.generate_report(turns)
+    call_report = report.generate_report(turns, shown_listing_ids=shown["discussed"])
 
     contact = store.upsert_contact(
         name=call_report["caller_name"],

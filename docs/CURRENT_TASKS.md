@@ -232,6 +232,26 @@ $1.2m budget must not return the $8.5m house.
 Postgres, `_passes()` becomes a WHERE clause and semantic ranking stays as-is — the numeric
 price columns are already the right shape for it.
 
+### Agentic-2b: Per-call shortlist — DONE
+Fixes a gap found while testing Agentic-2: tool results do not survive the turn that
+fetched them, so a caller asking "can you repeat those?" got a re-search at best and an
+invention at worst.
+
+`agent/shortlist.py` is the call's working set — what was shown, what they liked, what they
+ruled out. Injected into context every turn, so the AI answers from it without searching
+again. New `update_listing_interest` tool lets the AI record reactions, and it refuses ids
+that were never actually shown.
+
+**It also makes the report honest.** `listings_discussed` used to be the model recalling
+its own conversation; it is now a record of tool calls that really happened, and survives
+even when report generation fails.
+
+Injected as a message rather than appended to the system prompt — the system prompt is
+cached, and per-turn content there would break the cache on every request.
+
+Feeds Agentic-9 (match alerts) and Agentic-12 (personalisation) directly: rejected reasons
+are exactly the criteria those need.
+
 ### Agentic-3: Company fundamentals knowledge base
 An indexed store of agency facts the AI can quote accurately — commission structure, sale
 process, suburbs covered, team bios, marketing packages, typical timelines.

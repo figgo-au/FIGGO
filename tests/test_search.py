@@ -172,56 +172,56 @@ def test_find_by_name_returns_none_when_unknown():
 
 
 def test_search_tool_returns_readable_text():
-    out = tools.dispatch("search_listings", {"suburb": "Balmain", "listing_type": "for_sale"})
+    out = tools.dispatch("search_listings", {"suburb": "Balmain", "listing_type": "for_sale"}).text
     assert "FOR SALE" in out and "Balmain" in out
 
 
 def test_search_tool_suggests_a_recovery_when_nothing_matches():
     out = tools.dispatch("search_listings", {
         "suburb": "Balmain", "listing_type": "for_sale", "max_price": 100_000,
-    })
+    }).text
     assert "NO MATCHES" in out
     assert "widening the search" in out
 
 
 def test_price_filter_without_listing_type_is_refused_as_ambiguous():
     """$800 means a sale price or a weekly rent depending on intent -- never guess."""
-    out = tools.dispatch("search_listings", {"max_price": 800})
+    out = tools.dispatch("search_listings", {"max_price": 800}).text
     assert "AMBIGUOUS" in out
     assert "buying or renting" in out
 
 
 def test_price_filter_with_listing_type_is_accepted():
-    out = tools.dispatch("search_listings", {"listing_type": "for_rent", "max_price": 800})
+    out = tools.dispatch("search_listings", {"listing_type": "for_rent", "max_price": 800}).text
     assert "AMBIGUOUS" not in out and "FOR RENT" in out
 
 
 def test_lookup_tool_flags_under_offer():
-    out = tools.dispatch("lookup_listing", {"address_or_street": "109 Evans Street"})
+    out = tools.dispatch("lookup_listing", {"address_or_street": "109 Evans Street"}).text
     assert "under offer" in out.lower()
 
 
 def test_lookup_tool_flags_sold():
-    out = tools.dispatch("lookup_listing", {"address_or_street": "22 Thompson Street"})
+    out = tools.dispatch("lookup_listing", {"address_or_street": "22 Thompson Street"}).text
     assert "sold" in out.lower() and "no longer available" in out.lower()
 
 
 def test_lookup_tool_handles_unknown_property():
-    assert "NO MATCH" in tools.dispatch("lookup_listing", {"address_or_street": "99 Nowhere St"})
+    assert "NO MATCH" in tools.dispatch("lookup_listing", {"address_or_street": "99 Nowhere St"}).text
 
 
 def test_callers_cannot_unhide_sold_stock_via_the_tool():
     """`include_inactive` is ours, not the model's -- it must be stripped."""
-    out = tools.dispatch("search_listings", {"include_inactive": True, "limit": 50})
+    out = tools.dispatch("search_listings", {"include_inactive": True, "limit": 50}).text
     assert "thompson-st" not in out
 
 
 def test_unknown_tool_name_is_reported_not_raised():
-    assert "no such tool" in tools.dispatch("not_a_tool", {})
+    assert "no such tool" in tools.dispatch("not_a_tool", {}).text
 
 
 def test_bad_arguments_come_back_as_text_the_model_can_recover_from():
-    out = tools.dispatch("search_listings", {"nonsense_argument": 1})
+    out = tools.dispatch("search_listings", {"nonsense_argument": 1}).text
     assert "invalid arguments" in out
 
 

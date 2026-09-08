@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from contracts import Turn
 
-from . import llm, tools
+from . import llm, shortlist, tools
 
 from .context_pack import DISCLOSURE, SYSTEM_PROMPT
 
@@ -82,7 +82,7 @@ def start_call() -> tuple[str, str]:
     return call_id, DISCLOSURE
 
 
-def _to_api_messages(turns: list[Turn]) -> list[dict[str, str]]:
+def _to_api_messages(turns: list[Turn], call_id: str | None = None) -> list[dict[str, str]]:
     """Map our `Turn` list onto the Messages API shape.
 
     Two translations happen here: our roles ("caller"/"ai") become the API's
@@ -100,10 +100,21 @@ def _to_api_messages(turns: list[Turn]) -> list[dict[str, str]]:
     first_caller = next(
         (i for i, m in enumerate(messages) if m["role"] == "user"), len(messages)
     )
-    return messages[first_caller:]
+    messages = messages[first_caller:]
+
+    # Put the call's shortlist in front of the newest caller turn. It goes in the message
+    # list rather than the system prompt on purpose: the system prompt is cached, and
+    # appending something that changes every turn would break that cache on every request.
+    block = shortlist.context_block(call_id) if call_id else ""
+    if block and messages:
+        messages.insert(
+            len(messages) - 1,
+            {"role": "user", "content": "[Call notes]\n" + block},
+        )
+    return messages
 
 
-def _run_turn(messages: list[dict]) -> str:
+def _run_turn(messages: list[dict], call_id: str) -> str:
     """Drive the model until it answers with words rather than another tool call.
 
     The loop lives here rather than inside the SDK so every tool call is logged, argument
@@ -119,11 +130,16 @@ def _run_turn(messages: list[dict]) -> str:
 
         working.append({"role": "assistant_tool_call", "calls": calls})
         for call in calls:
+            outcome = tools.dispatch(call["name"], call["input"], call_id)
+            # Anything a tool surfaced is now on the table for the rest of the call, so
+            # "repeat those" and "the second one" are answerable without searching again.
+            if outcome.listing_ids:
+                shortlist.record_shown(call_id, outcome.listing_ids)
             working.append({
                 "role": "tool_result",
                 "id": call["id"],
                 "name": call["name"],
-                "content": tools.dispatch(call["name"], call["input"]),
+                "content": outcome.text,
             })
 
     # Out of rounds. Ask once more with no tools so it has to speak to the caller.
@@ -149,7 +165,7 @@ def handle_message(call_id: str, text: str) -> tuple[str, list[Turn]]:
     turns.append(_turn("caller", text))
 
     try:
-        reply = _run_turn(_to_api_messages(turns))
+        reply = _run_turn(_to_api_messages(turns, call_id), call_id)
     except llm.LLMError as exc:
         # B2.4: no provider failure escapes this function. The caller's turn stays in the
         # transcript and the fallback is recorded as what was actually said, so the
@@ -173,3 +189,17 @@ def end_call(call_id: str) -> list[Turn]:
     if call_id not in _calls:
         raise UnknownCallError(call_id)
     return _calls.pop(call_id)
+
+
+def call_shortlist(call_id: str) -> dict[str, list[str]]:
+    """What was actually shown, liked and ruled out on this call.
+
+    Read before `end_call`. This is a record of tool calls that really happened, so the
+    report can state which properties came up as fact rather than the model recalling its
+    own conversation.
+    """
+    return {
+        "discussed": shortlist.discussed_ids(call_id),
+        "interested": shortlist.interested_ids(call_id),
+        "rejected": shortlist.rejected_ids(call_id),
+    }
