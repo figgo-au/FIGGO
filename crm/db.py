@@ -34,21 +34,47 @@ def is_enabled() -> bool:
     return bool(dsn())
 
 
+_pool = None
+
+
+def _get_pool():
+    """The shared connection pool, opened on first use.
+
+    Connections are pooled because establishing one to a hosted Postgres costs roughly
+    1.8 seconds -- TLS handshake and authentication over the internet. Opening one per
+    operation made the Listings tab take 11 seconds, since rendering it queries once per
+    listing and again per call to inline the contact. Pooled, those same queries reuse an
+    already-open connection and the page loads in well under a second.
+    """
+    global _pool
+    if _pool is None:
+        try:
+            from psycopg_pool import ConnectionPool
+        except ImportError as exc:  # pragma: no cover - in requirements.txt
+            raise RuntimeError(
+                "psycopg pool is needed: pip install 'psycopg[binary,pool]'"
+            ) from exc
+        _pool = ConnectionPool(dsn(), min_size=1, max_size=5, open=True, timeout=30)
+    return _pool
+
+
 def connect():
-    """Open a connection. Caller is responsible for closing it -- use as a context manager.
+    """Borrow a pooled connection. Use as a context manager; it returns to the pool on exit.
 
     Raises RuntimeError rather than ImportError so callers see one failure type whether
     the driver is missing or the DSN is absent.
     """
     if not is_enabled():
         raise RuntimeError("DATABASE_URL is not set")
-    try:
-        import psycopg
-    except ImportError as exc:  # pragma: no cover - driver is in requirements.txt
-        raise RuntimeError(
-            "psycopg is needed for the database: pip install 'psycopg[binary]'"
-        ) from exc
-    return psycopg.connect(dsn())
+    return _get_pool().connection()
+
+
+def close_pool() -> None:
+    """Close the pool and forget it. For tests, and for a clean shutdown."""
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
 
 
 def healthcheck() -> bool:

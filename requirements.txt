@@ -6,4 +6,4 @@ python-dotenv
 pytest
 google-genai
 fastembed
-psycopg[binary]
+psycopg[binary,pool]
