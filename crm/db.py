@@ -1,0 +1,141 @@
+"""Database connection and schema management.
+
+Postgres when `DATABASE_URL` is set, nothing at all when it isn't -- `crm/store.py` then
+falls back to its in-memory implementation. This mirrors what `crm/vectors.py` already
+does for embeddings, so a fresh clone with no database still runs, and the whole test
+suite works without one.
+
+    DATABASE_URL=postgresql://user:pass@host/dbname   -> Postgres
+    (unset)                                           -> in-memory
+
+Migrations are the numbered `.sql` files in `crm/migrations/`, applied in filename order
+and recorded in `schema_migrations` so each runs exactly once. They are written to be
+idempotent anyway, but the ledger means a non-idempotent one added later stays safe.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import pathlib
+
+log = logging.getLogger(__name__)
+
+MIGRATIONS_DIR = pathlib.Path(__file__).parent / "migrations"
+
+
+def dsn() -> str:
+    """The configured connection string, or "" when there is no database."""
+    return os.getenv("DATABASE_URL", "").strip()
+
+
+def is_enabled() -> bool:
+    """True when a database is configured. Callers use this to pick a backend."""
+    return bool(dsn())
+
+
+_pool = None
+
+
+def _get_pool():
+    """The shared connection pool, opened on first use.
+
+    Connections are pooled because establishing one to a hosted Postgres costs roughly
+    1.8 seconds -- TLS handshake and authentication over the internet. Opening one per
+    operation made the Listings tab take 11 seconds, since rendering it queries once per
+    listing and again per call to inline the contact.
+
+    Connections are also in autocommit mode, which matters more than it sounds. The
+    pool's `connection()` context manager otherwise wraps every use in a transaction, so
+    each read paid for a COMMIT round trip it had no use for -- measured at 240ms per
+    query against 77ms with autocommit on, on the same database. Single-statement writes
+    commit themselves; anything needing several statements to land together takes an
+    explicit `with conn.transaction():` block, as `apply_migrations()` does.
+    """
+    global _pool
+    if _pool is None:
+        try:
+            from psycopg_pool import ConnectionPool
+        except ImportError as exc:  # pragma: no cover - in requirements.txt
+            raise RuntimeError(
+                "psycopg pool is needed: pip install 'psycopg[binary,pool]'"
+            ) from exc
+        _pool = ConnectionPool(
+            dsn(), min_size=1, max_size=5, open=True, timeout=30,
+            kwargs={"autocommit": True},
+        )
+    return _pool
+
+
+def connect():
+    """Borrow a pooled connection. Use as a context manager; it returns to the pool on exit.
+
+    Raises RuntimeError rather than ImportError so callers see one failure type whether
+    the driver is missing or the DSN is absent.
+    """
+    if not is_enabled():
+        raise RuntimeError("DATABASE_URL is not set")
+    return _get_pool().connection()
+
+
+def close_pool() -> None:
+    """Close the pool and forget it. For tests, and for a clean shutdown."""
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
+
+
+def healthcheck() -> bool:
+    """Can we actually reach the database? Logs the reason when we can't."""
+    if not is_enabled():
+        return False
+    try:
+        with connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            return cur.fetchone()[0] == 1
+    except Exception as exc:
+        log.error("database unreachable: %s", exc)
+        return False
+
+
+def _applied(cur) -> set[str]:
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        " name text PRIMARY KEY,"
+        " applied_at timestamptz NOT NULL DEFAULT now())"
+    )
+    cur.execute("SELECT name FROM schema_migrations")
+    return {row[0] for row in cur.fetchall()}
+
+
+def apply_migrations() -> list[str]:
+    """Run any migration that hasn't been applied yet. Returns the names it ran.
+
+    Safe to call on every startup: already-applied files are skipped, and the whole run
+    is one transaction, so a failure part-way leaves the schema untouched.
+    """
+    if not is_enabled():
+        return []
+
+    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    ran: list[str] = []
+
+    # Connections are autocommit, so the atomicity has to be asked for explicitly here:
+    # a migration that fails half way must leave the schema exactly as it found it.
+    with connect() as conn, conn.transaction():
+        with conn.cursor() as cur:
+            done = _applied(cur)
+            for path in files:
+                if path.name in done:
+                    continue
+                log.info("applying migration %s", path.name)
+                cur.execute(path.read_text(encoding="utf-8"))
+                cur.execute(
+                    "INSERT INTO schema_migrations (name) VALUES (%s)"
+                    " ON CONFLICT (name) DO NOTHING",
+                    (path.name,),
+                )
+                ran.append(path.name)
+
+    return ran

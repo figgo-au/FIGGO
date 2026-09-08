@@ -90,18 +90,20 @@ def call_end(body: CallIn) -> dict:
 
 @app.get("/api/listings")
 def get_listings() -> dict:
-    """The listing book, each row carrying a count of the calls filed against it."""
-    rows = []
-    for listing in listings.all_listings():
-        calls = store.calls_for_listing(listing["id"])
-        rows.append(
-            {
-                **listing,
-                "call_count": len(calls),
-                "hot_count": sum(1 for c in calls if c["classification"] == "highly_probable"),
-            }
-        )
-    return {"listings": rows}
+    """The listing book, each row carrying a count of the calls filed against it.
+
+    Counts come from one grouped query rather than a query per listing. With 26 listings
+    the per-listing version cost 26 database round trips and took over six seconds; this
+    is a single round trip however long the book gets.
+    """
+    stats = store.call_stats_by_listing()
+    empty = {"call_count": 0, "hot_count": 0}
+    return {
+        "listings": [
+            {**listing, **stats.get(listing["id"], empty)}
+            for listing in listings.all_listings()
+        ]
+    }
 
 
 @app.get("/api/listings/{listing_id}")
@@ -109,8 +111,8 @@ def get_listing(listing_id: str) -> dict:
     listing = listings.get(listing_id)
     if listing is None:
         raise HTTPException(status_code=404, detail="unknown listing")
-    calls = [store.hydrate(c) for c in store.calls_for_listing(listing_id)]
-    return {"listing": listing, "calls": calls}
+    # One query with the caller joined in, rather than the calls plus one query per row.
+    return {"listing": listing, "calls": store.hydrated_calls_for_listing(listing_id)}
 
 
 @app.get("/api/contacts")

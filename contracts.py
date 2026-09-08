@@ -57,8 +57,11 @@ class Listing(TypedDict):
 class Contact(TypedDict):
     id: str
     name: str | None
-    phone: str | None
-    created_at: str      # UTC ISO-8601
+    phone: str | None        # E.164 where we have it
+    email: str | None
+    first_seen: str          # UTC ISO-8601 -- first time we heard from them
+    last_seen: str           # UTC ISO-8601 -- most recent call
+    agency_id: str | None    # reserved for multi-tenancy (Backend-12); None = single tenant
 
 
 class CallRecord(TypedDict):
