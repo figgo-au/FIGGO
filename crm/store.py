@@ -314,11 +314,14 @@ class PgStore:
             return rows
 
     def clear(self):
-        with db.connect() as conn, conn.cursor() as cur:
-            # calls first -- it references contacts.
-            cur.execute("DELETE FROM calls")
-            cur.execute("DELETE FROM contacts")
-            conn.commit()
+        # Explicit transaction: connections are autocommit, and a half-cleared database
+        # -- contacts gone, their calls still pointing at nothing -- is worse than either
+        # outcome on its own.
+        with db.connect() as conn, conn.transaction():
+            with conn.cursor() as cur:
+                # calls first -- it references contacts.
+                cur.execute("DELETE FROM calls")
+                cur.execute("DELETE FROM contacts")
 
     def is_empty(self):
         with db.connect() as conn, conn.cursor() as cur:

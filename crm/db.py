@@ -43,8 +43,14 @@ def _get_pool():
     Connections are pooled because establishing one to a hosted Postgres costs roughly
     1.8 seconds -- TLS handshake and authentication over the internet. Opening one per
     operation made the Listings tab take 11 seconds, since rendering it queries once per
-    listing and again per call to inline the contact. Pooled, those same queries reuse an
-    already-open connection and the page loads in well under a second.
+    listing and again per call to inline the contact.
+
+    Connections are also in autocommit mode, which matters more than it sounds. The
+    pool's `connection()` context manager otherwise wraps every use in a transaction, so
+    each read paid for a COMMIT round trip it had no use for -- measured at 240ms per
+    query against 77ms with autocommit on, on the same database. Single-statement writes
+    commit themselves; anything needing several statements to land together takes an
+    explicit `with conn.transaction():` block, as `apply_migrations()` does.
     """
     global _pool
     if _pool is None:
@@ -54,7 +60,10 @@ def _get_pool():
             raise RuntimeError(
                 "psycopg pool is needed: pip install 'psycopg[binary,pool]'"
             ) from exc
-        _pool = ConnectionPool(dsn(), min_size=1, max_size=5, open=True, timeout=30)
+        _pool = ConnectionPool(
+            dsn(), min_size=1, max_size=5, open=True, timeout=30,
+            kwargs={"autocommit": True},
+        )
     return _pool
 
 
@@ -112,7 +121,9 @@ def apply_migrations() -> list[str]:
     files = sorted(MIGRATIONS_DIR.glob("*.sql"))
     ran: list[str] = []
 
-    with connect() as conn:
+    # Connections are autocommit, so the atomicity has to be asked for explicitly here:
+    # a migration that fails half way must leave the schema exactly as it found it.
+    with connect() as conn, conn.transaction():
         with conn.cursor() as cur:
             done = _applied(cur)
             for path in files:
@@ -126,6 +137,5 @@ def apply_migrations() -> list[str]:
                     (path.name,),
                 )
                 ran.append(path.name)
-        conn.commit()
 
     return ran
