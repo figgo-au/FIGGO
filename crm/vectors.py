@@ -6,9 +6,12 @@ The retrieval engine behind listings search (Agentic-2) and the company knowledg
     PgVectorStore     Postgres + pgvector. Production. Activates when DATABASE_URL is set.
     MemoryVectorStore Pure Python. Used when there is no DATABASE_URL.
 
-The in-memory one exists because Postgres (Backend-1) is owned by the other track and
-isn't built yet. Both implementations pass the same tests, so retrieval and search-quality
-work happens now and swaps to pgvector by setting one env var -- no calling code changes.
+Both implementations pass the same tests, so behaviour is identical either way and the
+choice is one env var. The in-memory path is what keeps a fresh clone and the whole test
+suite runnable with no database at all.
+
+Postgres connections come from `crm.db` -- the same pool `crm/store.py` uses -- rather
+than this module opening its own.
 
     DATABASE_URL=postgresql://user:pass@host/db     -> pgvector
     (unset)                                         -> in-memory
@@ -21,11 +24,10 @@ from __future__ import annotations
 
 import logging
 import math
-import os
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from . import embeddings
+from . import db, embeddings
 
 log = logging.getLogger(__name__)
 
@@ -147,19 +149,22 @@ class PgVectorStore:
     works, just linearly.
     """
 
-    def __init__(self, dsn: str) -> None:
-        try:
-            import psycopg  # noqa: F401
-        except ImportError as exc:  # pragma: no cover
-            raise RuntimeError(
-                "psycopg is needed for the pgvector store: pip install 'psycopg[binary]'"
-            ) from exc
-        self.dsn = dsn
+    def __init__(self, dsn: str | None = None) -> None:
+        # `dsn` is kept only so an explicit connection string can still be passed in a
+        # test. Normal use goes through `crm.db`, which owns the DATABASE_URL.
+        self.dsn = dsn or db.dsn()
 
     def _connect(self):
-        import psycopg
+        """Borrow a pooled, autocommit connection from `crm.db`.
 
-        return psycopg.connect(self.dsn)
+        This used to open a fresh psycopg connection per operation, which costs roughly
+        1.8 seconds against a hosted Postgres -- TLS handshake and auth, every single
+        call -- and then paid a COMMIT round trip on every read because the connection
+        was not in autocommit. Indexing 26 listings meant 26 of those. `crm.db` already
+        solved both for the contacts and calls tables; this shares that pool rather than
+        keeping a second, slower path to the same database.
+        """
+        return db.connect()
 
     @staticmethod
     def _literal(vector: list[float]) -> str:
@@ -249,10 +254,9 @@ def get_store() -> VectorStore:
     """The active store. pgvector when DATABASE_URL is set, otherwise in-memory."""
     global _store
     if _store is None:
-        dsn = os.getenv("DATABASE_URL", "").strip()
-        if dsn:
-            log.info("vector store: pgvector")
-            _store = PgVectorStore(dsn)
+        if db.is_enabled():
+            log.info("vector store: pgvector (pooled via crm.db)")
+            _store = PgVectorStore()
         else:
             log.info("vector store: in-memory (no DATABASE_URL)")
             _store = MemoryVectorStore()
