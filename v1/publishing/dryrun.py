@@ -30,8 +30,9 @@ class DryRunPublisher(Publisher):
     def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str) -> PublishResult:
         self.sent.append({"platform": platform, "text": text, "media": str(media_path), "key": idempotency_key})
         log.info("[dry run] %s: %s", platform, text[:80].replace("\n", " "))
-        return PublishResult(status="published", external_id=f"dry_{idempotency_key}",
-                             url=f"dryrun://{platform}/{idempotency_key}")
+        # No url on purpose. A fake link that goes nowhere is worse than no link,
+        # especially with someone watching over your shoulder.
+        return PublishResult(status="published", external_id=f"dry_{idempotency_key}")
 
     def refresh(self, *, platform: str, external_id: str) -> PublishResult:
-        return PublishResult(status="published", external_id=external_id, url=f"dryrun://{platform}/{external_id}")
+        return PublishResult(status="published", external_id=external_id)

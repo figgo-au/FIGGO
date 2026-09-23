@@ -37,7 +37,8 @@ def test_a_due_post_is_published(isolated):
     scheduler.tick()
     post = isolated.store.get_post(pid)
     assert post["status"] == "published"
-    assert post["results"]["instagram"]["url"].startswith("dryrun://")
+    # Dry run returns no url on purpose: a dead "open post" link is worse than none.
+    assert post["results"]["instagram"]["url"] is None
     assert isolated.publisher.sent[0]["text"] == "Hello\n\n#A #B #C"
 
 
