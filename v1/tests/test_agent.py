@@ -1,0 +1,175 @@
+"""The agent loop, driven by a scripted fake Claude. No API calls, no cost."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from campaigns import agent, tools
+from core import claude
+from tests.conftest import (BRIEF, FakeClaude, make_campaign, response, text, tool_use)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sessions():
+    agent._sessions.clear()
+    yield
+    claude.set_client(None)
+
+
+def run(fake: FakeClaude, message: str = BRIEF, session_id=None) -> dict:
+    claude.set_client(fake)
+    return agent.handle_message(message, session_id=session_id)
+
+
+def test_happy_path_saves_a_campaign_awaiting_approval(isolated):
+    fake = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t3"), stop="tool_use"),
+        response(text("Your 7-day campaign is ready for approval.")),
+    )
+    out = run(fake)
+
+    assert out["reply"] == "Your 7-day campaign is ready for approval."
+    c = out["campaign"]
+    assert c and len(c["posts"]) == 7
+    assert all(p["status"] == "awaiting_approval" for p in c["posts"])
+    assert all(Path(p["media_path"]).exists() for p in c["posts"])
+    # Stored in UTC: 18:30 Sydney (AEST, +10) is 08:30 UTC.
+    assert c["posts"][0]["scheduled_at"].startswith("2026-09-23T08:30:00")
+
+
+def test_parallel_tool_results_go_back_in_one_message(isolated):
+    fake = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(text("Anything else?")),
+    )
+    run(fake)
+    last_user = fake.requests[1]["messages"][-1]
+    assert last_user["role"] == "user"
+    assert [r["tool_use_id"] for r in last_user["content"]] == ["t1", "t2"]
+
+
+def test_a_rejected_campaign_goes_back_to_the_agent_to_fix(isolated):
+    bad = make_campaign()
+    bad["posts"][0]["hashtags"] = ["#OnlyOne"]
+    fake = FakeClaude(
+        response(tool_use("save_campaign", bad, "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t2"), stop="tool_use"),
+        response(text("Fixed and saved.")),
+    )
+    out = run(fake)
+
+    rejection = fake.requests[1]["messages"][-1]["content"][0]
+    assert rejection["is_error"] is True
+    assert "NOT SAVED" in rejection["content"] and "hashtags" in rejection["content"]
+    assert out["campaign"] is not None
+    assert isolated.store.list_campaigns() and len(isolated.store.list_campaigns()) == 1
+
+
+def test_a_clarifying_question_saves_nothing(isolated):
+    fake = FakeClaude(response(text("What's the address and price guide?")))
+    out = run(fake, "New listing, make a 7 day campaign")
+    assert out["campaign"] is None
+    assert out["reply"] == "What's the address and price guide?"
+    assert isolated.store.list_campaigns() == []
+
+
+def test_the_answer_continues_the_same_conversation(isolated):
+    first = run(FakeClaude(response(text("What's the address?"))), "New listing, 7 days")
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+        response(text("Done.")),
+    )
+    out = run(fake, BRIEF, session_id=first["session_id"])
+    assert out["session_id"] == first["session_id"]
+    # The earlier question is still in the history sent to Claude.
+    sent = fake.requests[0]["messages"]
+    assert sent[0]["content"] == "New listing, 7 days" and len(sent) == 3
+    assert out["campaign"] is not None
+
+
+def test_saving_again_replaces_an_unapproved_draft(isolated):
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    )
+    first = run(fake)
+    old_ids = set(first["campaign"]["post_ids"])
+
+    fake2 = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=5), "t1"), stop="tool_use"),
+        response(text("Shortened to five days.")),
+    )
+    second = run(fake2, "Make it 5 days", session_id=first["session_id"])
+    assert second["campaign"]["id"] == first["campaign"]["id"]
+    assert len(second["campaign"]["posts"]) == 5
+    assert not old_ids & set(second["campaign"]["post_ids"])
+
+
+def test_an_approved_campaign_cannot_be_replaced(isolated):
+    first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                           response(text("Saved."))))
+    isolated.store.update_post(first["campaign"]["post_ids"][0], status="scheduled")
+
+    fake = FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                      response(text("Can't replace it.")))
+    run(fake, "Redo it", session_id=first["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "already approved" in result["content"]
+
+
+def test_a_refusal_is_reported_not_raised(isolated):
+    out = run(FakeClaude(response(text(""), stop="refusal")))
+    assert out["campaign"] is None and "declined" in out["error"]
+
+
+def test_running_out_of_output_budget_is_reported(isolated):
+    out = run(FakeClaude(response(text("partial"), stop="max_tokens")))
+    assert "output budget" in out["error"]
+
+
+def test_a_crashing_tool_is_returned_to_the_agent_as_an_error(isolated, monkeypatch):
+    def boom(ctx):
+        raise RuntimeError("database down")
+    monkeypatch.setattr(tools, "_business_profile", boom)
+    fake = FakeClaude(response(tool_use("get_business_profile", {}, "t1"), stop="tool_use"),
+                      response(text("Sorry.")))
+    run(fake)
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "database down" in result["content"]
+
+
+# --- Request shape -------------------------------------------------------------------------
+
+def test_request_uses_the_configured_model_and_caching(isolated):
+    fake = FakeClaude(response(text("Hi.")))
+    run(fake)
+    req = fake.requests[0]
+    assert req["model"] == "claude-opus-5"
+    assert req["cache_control"] == {"type": "ephemeral"}
+    assert "thinking" not in req          # Opus 5 runs adaptive thinking by default
+    assert "temperature" not in req       # removed on current models
+
+
+def test_refusal_fallbacks_are_requested(isolated):
+    fake = FakeClaude(response(text("Hi.")))
+    run(fake)
+    req = fake.requests[0]
+    assert req["extra_body"] == {"fallbacks": "default"}
+    assert req["extra_headers"]["anthropic-beta"] == "server-side-fallback-2026-07-01"
+
+
+def test_save_campaign_is_strict_and_the_system_prompt_is_stable(isolated):
+    save = next(t for t in tools.TOOLS if t["name"] == "save_campaign")
+    assert save["strict"] is True
+    assert save["input_schema"]["additionalProperties"] is False
+    assert save["input_schema"]["properties"]["posts"]["items"]["additionalProperties"] is False
+
+    a, b = FakeClaude(response(text("1"))), FakeClaude(response(text("2")))
+    run(a)
+    run(b)
+    assert a.requests[0]["system"] == b.requests[0]["system"]   # cacheable: no dates, no ids

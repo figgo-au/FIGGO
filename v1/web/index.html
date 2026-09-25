@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareTide — Campaigns</title>
+<style>
+  :root {
+    --ink:#14181F; --paper:#FBFAF7; --surface:#FFFFFF; --brand:#1F6F5C; --brand-soft:#E8F2EE;
+    --accent:#E87A3C; --muted:#6B7280; --line:#E5E3DE; --danger:#B42318; --ok:#157A41; --warn:#8A6100;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system,"Segoe UI",Inter,Roboto,sans-serif; background:var(--paper); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px 22px; background:var(--surface); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0 12px 0 0; }
+  .badge { font-size:12px; font-weight:600; padding:3px 9px; border-radius:999px; background:#EEF0F2; color:var(--muted); }
+  .badge.live { background:#FDECEC; color:var(--danger); }
+  .badge.dry { background:#EEF0F2; color:#4A5361; }
+  .badge.demo { background:#FFF3E3; color:#8A4B12; }
+  .clock { margin-left:auto; font-size:13px; color:var(--muted); }
+  main { display:grid; grid-template-columns: minmax(300px, 380px) 1fr; gap:0; min-height:calc(100vh - 58px); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+
+  /* chat */
+  .chat { border-right:1px solid var(--line); background:var(--surface); display:flex; flex-direction:column; }
+  .log { flex:1; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:10px; max-height:calc(100vh - 210px); }
+  .msg { padding:10px 13px; border-radius:12px; max-width:92%; white-space:pre-wrap; font-size:14px; }
+  .msg.you { align-self:flex-end; background:var(--brand); color:#fff; border-bottom-right-radius:3px; }
+  .msg.ai { align-self:flex-start; background:var(--brand-soft); border-bottom-left-radius:3px; }
+  .msg.err { background:#FDECEC; color:var(--danger); }
+  .msg.meta { align-self:center; background:none; color:var(--muted); font-size:12px; padding:2px; }
+  .composer { padding:14px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+  textarea { width:100%; min-height:92px; resize:vertical; padding:10px; border:1px solid var(--line); border-radius:10px; font:inherit; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; font-size:13px; font-weight:600; border:0; border-radius:8px; padding:8px 13px; cursor:pointer; background:var(--brand); color:#fff; }
+  button.ghost { background:transparent; color:var(--brand); border:1px solid var(--line); }
+  button.warn { background:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .chip { font-size:12px; color:var(--brand); background:var(--brand-soft); border-radius:999px; padding:4px 10px; cursor:pointer; border:0; font-weight:500; }
+  .thinking { color:var(--muted); font-size:13px; }
+
+  /* campaign */
+  .board { padding:22px; overflow-y:auto; }
+  .empty { color:var(--muted); margin-top:60px; text-align:center; }
+  .camp-head { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  .camp-head h2 { margin:0 0 4px; font-size:19px; }
+  .camp-head p { margin:4px 0; color:var(--muted); font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; aspect-ratio:4/5; object-fit:cover; background:#ddd; display:block; }
+  .card .body { padding:13px 14px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .day { font-weight:700; font-size:14px; }
+  .angle { color:var(--muted); font-size:13px; }
+  .when { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .when input { font:inherit; font-size:13px; padding:5px 6px; border:1px solid var(--line); border-radius:6px; }
+  .platforms span { font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:#EEF0F2; margin-right:4px; }
+  .caption { font-size:13.5px; white-space:pre-wrap; }
+  .tags { font-size:13px; color:#2B5C9E; }
+  .why { font-size:12.5px; color:var(--muted); font-style:italic; }
+  details { font-size:13px; } summary { cursor:pointer; color:var(--brand); font-weight:600; }
+  details .caption { margin-top:6px; }
+  .status { font-size:12px; font-weight:700; padding:3px 8px; border-radius:6px; align-self:flex-start; }
+  .s-awaiting_approval { background:#FFF3E3; color:#8A4B12; }
+  .s-scheduled { background:#E6EEFA; color:#1E4FA0; }
+  .s-publishing { background:#F1E9FB; color:#5B2A9E; }
+  .s-published { background:#E3F6E9; color:var(--ok); }
+  .s-failed { background:#FDECEC; color:var(--danger); }
+  .results { font-size:12.5px; }
+  .results a { color:var(--brand); font-weight:600; }
+  .error { font-size:12.5px; color:var(--danger); }
+  .sim { font-size:11px; font-weight:600; color:var(--warn); background:#FFF3E3; padding:1px 6px; border-radius:5px; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:8px; font-size:13px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CareTide · Campaigns</h1>
+  <span class="badge" id="model">…</span>
+  <span class="badge" id="mode">…</span>
+  <span class="badge demo" id="demo" hidden></span>
+  <span class="clock" id="clock"></span>
+</header>
+
+<main>
+  <section class="chat">
+    <div class="log" id="log">
+      <div class="msg meta">Describe what you want to promote. The first post goes out today.</div>
+    </div>
+    <div class="composer">
+      <div class="row">
+        <button class="chip" data-p="New listing at 14 Cameron Street, Balmain. 3 bed, 2 bath freestanding Victorian terrace with a renovated kitchen and a private north-facing courtyard. Price guide $2.1m to $2.3m. Open home this Saturday 10 to 10:30am. Create a 7-day campaign.">New listing</button>
+        <button class="chip" data-p="The Inner West market is down about 10% from its peak, and I want to reach sellers who have been waiting. Create a 7-day campaign offering free appraisals.">Market down 10%</button>
+        <button class="chip" data-p="New listing, make a 7 day campaign">Vague brief</button>
+      </div>
+      <textarea id="input" placeholder="e.g. New listing at 14 Cameron St — 3 bed terrace, guide $2.1m–$2.3m, open Saturday 10am. Create a 7-day campaign."></textarea>
+      <div class="row">
+        <button id="send">Send</button>
+        <button class="ghost" id="reset">New conversation</button>
+        <span class="thinking" id="thinking" hidden>Planning… this can take a minute.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="board" id="board">
+    <div class="empty">Your campaign will appear here.</div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+let SESSION = null, CAMPAIGN_ID = null, TZ = "Australia/Sydney", LIVE = false, POLL = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", 3500); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: {"Content-Type": "application/json"}, ...opts });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+  return body;
+}
+
+function addMsg(text, cls) {
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9;
+}
+
+// Local (business timezone) date and time strings from a UTC ISO timestamp.
+function localParts(iso) {
+  const d = new Date(iso);
+  const date = new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", {timeZone: TZ, hour:"2-digit", minute:"2-digit", hour12:false}).format(d);
+  const weekday = new Intl.DateTimeFormat("en-AU", {timeZone: TZ, weekday:"long"}).format(d);
+  return {date, time, weekday};
+}
+
+async function loadHealth() {
+  const h = await api("/api/health");
+  TZ = h.timezone; LIVE = h.live;
+  $("model").textContent = `${h.model} · effort ${h.effort}`;
+  $("mode").textContent = h.publisher_detail;
+  $("mode").className = "badge " + (h.live ? "live" : "dry");
+  if (h.business_is_demo) { $("demo").hidden = false; $("demo").textContent = `Demo business: ${h.business}`; }
+  $("clock").textContent = `${h.now_local} (${h.timezone})`;
+}
+
+async function send() {
+  const text = $("input").value.trim(); if (!text) return;
+  addMsg(text, "you"); $("input").value = "";
+  $("send").disabled = true; $("thinking").hidden = false;
+  try {
+    const r = await api("/api/chat", {method: "POST", body: JSON.stringify({message: text, session_id: SESSION})});
+    SESSION = r.session_id;
+    addMsg(r.reply || "(no reply)", r.error ? "ai err" : "ai");
+    if (r.usage) addMsg(`${r.seconds}s · ${r.usage.requests} model calls · ~$${r.usage.cost_usd.toFixed(3)}`, "meta");
+    if (r.campaign_id) { CAMPAIGN_ID = r.campaign_id; await renderCampaign(); startPolling(); }
+  } catch (e) { addMsg("Error: " + e.message, "ai err"); }
+  finally { $("send").disabled = false; $("thinking").hidden = true; }
+}
+
+function resultsHtml(p) {
+  const rs = Object.entries(p.results || {});
+  if (!rs.length) return "";
+  return `<div class="results">` + rs.map(([pl, r]) =>
+    `${pl}: <b>${esc(r.status)}</b>` +
+    (r.url ? ` — <a href="${esc(r.url)}" target="_blank" rel="noopener">open post ↗</a>` : "") +
+    (!LIVE && r.status === "published" ? ` <span class="sim">simulated — not posted</span>` : "") +
+    (r.error ? ` <span class="error">(${esc(r.error)})</span>` : "")).join("<br>") + `</div>`;
+}
+
+function cardHtml(p, total) {
+  const {date, time, weekday} = localParts(p.scheduled_at);
+  const editable = p.status === "awaiting_approval" || p.status === "scheduled";
+  const tags = (p.hashtags || []).join(" ");
+  const extra = [
+    p.platforms.includes("facebook") ? `<details><summary>Facebook post</summary><div class="caption">${esc(p.facebook_post)}</div></details>` : "",
+    p.platforms.includes("google_business") ? `<details><summary>Google Business post</summary><div class="caption">${esc(p.google_business_post)}</div></details>` : "",
+    `<details><summary>Image brief (for the image model)</summary><div class="caption">${esc(p.image_brief)}</div></details>`,
+  ].join("");
+  return `<article class="card">
+    <img src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}" alt="Day ${p.day} image" loading="lazy">
+    <div class="body">
+      <div class="row" style="justify-content:space-between">
+        <span class="day">Day ${p.day} of ${total} · ${weekday}</span>
+        <span class="status s-${p.status}">${p.status.replace("_", " ")}</span>
+      </div>
+      <div class="angle">${esc(p.angle)}</div>
+      <div class="when">
+        <input type="date" value="${date}" ${editable ? "" : "disabled"} data-date="${p.id}">
+        <input type="time" value="${time}" ${editable ? "" : "disabled"} data-time="${p.id}">
+        ${editable ? `<button class="ghost" data-save="${p.id}">Save time</button>` : ""}
+      </div>
+      <div class="platforms">${p.platforms.map(x => `<span>${x.replace("_", " ")}</span>`).join("")}</div>
+      ${p.instagram_caption ? `<div class="caption">${esc(p.instagram_caption)}</div>` : ""}
+      ${tags ? `<div class="tags">${esc(tags)}</div>` : ""}
+      <div class="why">${esc(p.rationale)}</div>
+      ${extra}
+      ${resultsHtml(p)}
+      ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
+      <div class="actions">
+        ${p.status === "awaiting_approval" ? `<button data-approve="${p.id}">Approve</button>` : ""}
+        ${p.status === "scheduled" ? `<button class="ghost" data-unapprove="${p.id}">Unapprove</button>` : ""}
+        ${editable ? `<button class="warn" data-now="${p.id}">${LIVE ? "Publish now" : "Simulate publish"}</button>` : ""}
+      </div>
+    </div>
+  </article>`;
+}
+
+async function renderCampaign() {
+  if (!CAMPAIGN_ID) return;
+  const c = await api(`/api/campaigns/${CAMPAIGN_ID}`);
+  const waiting = c.posts.filter(p => p.status === "awaiting_approval").length;
+  $("board").innerHTML = `
+    <div class="camp-head">
+      <div class="row" style="justify-content:space-between">
+        <h2>${esc(c.title)}</h2>
+        <div class="row">
+          <span class="badge">${esc(c.campaign_type.replace("_", " "))}</span>
+          ${waiting ? `<button id="approveAll">Approve all ${waiting}</button>` : ""}
+        </div>
+      </div>
+      <p><b>Goal:</b> ${esc(c.goal)}</p>
+      <p>${esc(c.summary)}</p>
+      ${LIVE ? `<p style="color:var(--danger)"><b>Live mode:</b> approved posts really publish to Instagram at their time.</p>` : ""}
+    </div>
+    <div class="grid">${c.posts.map(p => cardHtml(p, c.posts.length)).join("")}</div>`;
+}
+
+async function act(fn, ok) {
+  try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message); }
+  await renderCampaign();
+}
+
+$("board").addEventListener("click", (e) => {
+  const t = e.target, d = t.dataset;
+  if (t.id === "approveAll") return act(async () => {
+    const r = await api(`/api/campaigns/${CAMPAIGN_ID}/approve`, {method: "POST"});
+    if (r.skipped_past_due.length) toast(`${r.skipped_past_due.length} post(s) skipped — their time has passed`);
+  }, "Approved — each post publishes at its time");
+  if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved");
+  if (d.unapprove) return act(() => api(`/api/posts/${d.unapprove}/unapprove`, {method: "POST"}), "Back to awaiting approval");
+  if (d.now) {
+    if (LIVE && !confirm("This posts to Instagram right now. Continue?")) return;
+    t.disabled = true; t.textContent = "Publishing…";
+    return act(() => api(`/api/posts/${d.now}/publish-now`, {method: "POST"}), "Sent");
+  }
+  if (d.save) {
+    const date = document.querySelector(`[data-date="${d.save}"]`).value;
+    const time = document.querySelector(`[data-time="${d.save}"]`).value;
+    return act(() => api(`/api/posts/${d.save}`, {method: "PATCH", body: JSON.stringify({date, time})}), "Time saved");
+  }
+});
+
+function startPolling() { clearInterval(POLL); POLL = setInterval(() => { renderCampaign(); loadHealth(); }, 5000); }
+
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => { $("input").value = c.dataset.p; $("input").focus(); });
+$("send").onclick = send;
+$("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
+$("reset").onclick = () => { SESSION = null; addMsg("New conversation started.", "meta"); };
+
+(async () => {
+  await loadHealth();
+  const all = await api("/api/campaigns");   // pick up where you left off after a refresh
+  if (all.length) { CAMPAIGN_ID = all[0].id; await renderCampaign(); startPolling(); }
+})();
+</script>
+</body>
+</html>

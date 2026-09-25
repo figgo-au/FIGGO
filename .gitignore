@@ -35,3 +35,6 @@ htmlcov/
 # Misc
 .DS_Store
 *.log
+
+# v1 runtime data: campaigns, generated images
+v1/data/
