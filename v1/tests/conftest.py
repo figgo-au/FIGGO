@@ -1,0 +1,110 @@
+"""Shared test setup: isolated storage, dry-run publishing, a fixed clock, a fake Claude."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import pytest
+
+import config
+import publishing
+import store as store_module
+from campaigns import tools
+from publishing.dryrun import DryRunPublisher
+
+SYDNEY = ZoneInfo("Australia/Sydney")
+NOW = datetime(2026, 9, 23, 8, 0, tzinfo=SYDNEY)   # a Wednesday morning
+
+BRIEF = ("New listing at 14 Cameron Street, Balmain. 3 bed terrace, price guide $2.1m to $2.3m. "
+         "Open home Saturday 10am. Create a 7-day campaign.")
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    """Every test gets its own store, media folder and a dry-run publisher. Nothing real."""
+    monkeypatch.setattr(config, "MEDIA_DIR", tmp_path / "media")
+    s = store_module.Store(tmp_path / "store.json")
+    store_module.set_store(s)
+    pub = DryRunPublisher()
+    publishing.set_publisher(pub)
+    monkeypatch.setattr(tools.ToolContext, "now_local", lambda self: NOW)
+    yield SimpleNamespace(store=s, publisher=pub, tmp=tmp_path)
+    publishing.set_publisher(None)
+    store_module.set_store(None)
+
+
+def make_post(day: int, start: date = NOW.date(), **overrides) -> dict:
+    p = {
+        "day": day,
+        "date": (start + timedelta(days=day - 1)).isoformat(),
+        "time": "18:30",
+        "angle": f"Angle {day}",
+        "platforms": ["instagram"],
+        "instagram_caption": f"Post number {day} about 14 Cameron Street in Balmain, guide $2.1m to $2.3m.",
+        "facebook_post": "",
+        "google_business_post": "",
+        "hashtags": ["#BalmainRealEstate", "#InnerWestSydney", "#JustListed"],
+        "image_headline": f"Day {day} headline",
+        "image_brief": "The front of the house.",
+        "rationale": "Because.",
+    }
+    p.update(overrides)
+    return p
+
+
+def make_campaign(n: int = 7, **overrides) -> dict:
+    c = {
+        "campaign_type": "new_listing",
+        "title": "14 Cameron St launch",
+        "goal": "Fill Saturday's open home.",
+        "summary": "Announce, feature, neighbourhood, remind, open home, recap.",
+        "posts": [make_post(d) for d in range(1, n + 1)],
+    }
+    c.update(overrides)
+    return c
+
+
+# --- Fake Claude ------------------------------------------------------------------------
+
+def text(t: str):
+    return SimpleNamespace(type="text", text=t)
+
+
+def tool_use(name: str, input: dict, id: str = "tu_1"):
+    return SimpleNamespace(type="tool_use", id=id, name=name, input=input)
+
+
+def response(*blocks, stop: str = "end_turn"):
+    usage = SimpleNamespace(input_tokens=1000, output_tokens=500,
+                            cache_creation_input_tokens=0, cache_read_input_tokens=0)
+    return SimpleNamespace(content=list(blocks), stop_reason=stop, usage=usage, stop_details=None)
+
+
+class _Stream:
+    def __init__(self, resp):
+        self.resp = resp
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_final_message(self):
+        return self.resp
+
+
+class FakeClaude:
+    """Replays scripted responses and records every request it was sent."""
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.requests: list[dict] = []
+        self.messages = self
+
+    def stream(self, **params):
+        # Snapshot the message list: the loop keeps appending to the same list object.
+        self.requests.append({**params, "messages": list(params["messages"])})
+        return _Stream(self.script.pop(0))
