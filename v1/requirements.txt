@@ -7,3 +7,5 @@ pillow
 tzdata
 pytest
 psycopg[binary,pool]
+PyJWT[crypto]
+email-validator

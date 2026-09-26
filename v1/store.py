@@ -139,7 +139,14 @@ def get_store(business_id: str | None = None):
     if _override is not None:
         return _override
     if db.is_enabled():
-        return PgStore(business_id or current_business_id())
+        business_id = business_id or current_business_id()
+        if not business_id:
+            # current_business_id() raises rather than returning nothing, so reaching here
+            # means someone passed an empty string in. PgStore(None) is unscoped, and an
+            # unscoped store handed to a request is a cross-tenant read.
+            raise RuntimeError("get_store() needs a business. Use worker_store() for "
+                               "background work that legitimately spans tenants.")
+        return PgStore(business_id)
     return _json()
 
 
