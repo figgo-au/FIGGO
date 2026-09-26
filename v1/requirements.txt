@@ -6,3 +6,4 @@ httpx
 pillow
 tzdata
 pytest
+psycopg[binary,pool]

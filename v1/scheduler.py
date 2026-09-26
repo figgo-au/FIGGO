@@ -20,7 +20,7 @@ import threading
 import config
 from campaigns.rules import instagram_text
 from publishing import get_publisher
-from store import get_store
+from store import worker_store
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def _overall(results: dict) -> tuple[str, str | None]:
 
 def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) -> dict | None:
     """Publish one post now. Returns the updated post, or None if another worker has it."""
-    store = get_store()
+    store = worker_store()
     post = store.claim_for_publishing(post_id, from_statuses)
     if post is None:
         return None
@@ -78,7 +78,7 @@ def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) 
 
 def refresh_in_flight() -> None:
     """Ask the publisher about posts it accepted but hadn't confirmed live."""
-    store = get_store()
+    store = worker_store()
     publisher = get_publisher()
     for post in store.posts_with_status("publishing"):
         results = dict(post.get("results") or {})
@@ -95,7 +95,7 @@ def refresh_in_flight() -> None:
 
 
 def tick() -> None:
-    for post in get_store().due_posts():
+    for post in worker_store().due_posts():
         try:
             publish_post(post["id"])
         except Exception:

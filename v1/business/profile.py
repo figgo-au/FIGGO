@@ -38,6 +38,17 @@ DEMO_BUSINESS = {
 }
 
 
+def current_business_id() -> str:
+    """The business this request belongs to.
+
+    ⚠ TEMPORARY. Always the demo business until auth exists, at which point this reads
+    the authenticated user's business from the request instead. Everything downstream --
+    the store's tenant scoping especially -- already routes through here, so auth only
+    has to change this one function.
+    """
+    return DEMO_BUSINESS["id"]
+
+
 def get_profile(business_id: str | None = None) -> dict:
     """The profile for `business_id`. Always the demo agency until onboarding exists."""
     return DEMO_BUSINESS

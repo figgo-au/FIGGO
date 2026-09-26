@@ -20,8 +20,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 import config
+import db
 import scheduler
 from business.profile import get_profile
+from pg_store import ensure_business
 from campaigns import agent
 from publishing import get_publisher
 from store import get_store
@@ -33,6 +35,14 @@ MIN_LEAD = timedelta(minutes=1)
 
 @asynccontextmanager
 async def lifespan(_app):
+    # Postgres when DATABASE_URL is set; the JSON store needs none of this.
+    if db.is_enabled():
+        applied = db.apply_migrations()
+        if applied:
+            logging.getLogger(__name__).info("applied migrations: %s", ", ".join(applied))
+        # campaigns and posts carry a foreign key to businesses, so the row for whoever
+        # we are writing as has to exist first. Onboarding will do this for real ones.
+        ensure_business(get_profile())
     worker = scheduler.Scheduler()
     worker.start()
     yield
