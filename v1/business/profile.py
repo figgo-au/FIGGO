@@ -107,6 +107,7 @@ INDUSTRY_LABELS = {
     "fitness": "gym or studio",
     "retail": "retail shop",
     "professional": "professional services firm",
+    "other": "small business",      # never the literal "other": "a other in Hobart"
 }
 
 

@@ -27,6 +27,7 @@ from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, get_profile
 from pg_store import ensure_business
 from campaigns import agent
+from campaigns.starters import starters_for
 from publishing import get_publisher
 from store import get_store
 
@@ -222,6 +223,17 @@ def chat(body: ChatIn) -> dict:
 
 
 # --- Campaigns & posts -----------------------------------------------------------------
+
+@app.get("/api/starters")
+def starters() -> list[dict]:
+    """Ready-made briefs for an owner who has not asked for anything yet.
+
+    Briefs, not campaigns: the UI sends the one they pick through /api/chat like any
+    typed request, so nothing about generating, validating or storing a campaign is
+    duplicated here. Cheap enough to call on every page load.
+    """
+    return starters_for(get_profile())
+
 
 @app.get("/api/campaigns")
 def list_campaigns() -> list[dict]:

@@ -73,6 +73,16 @@
   /* campaign */
   .board { padding:22px; overflow-y:auto; }
   .empty { color:var(--muted); margin-top:60px; text-align:center; }
+
+  /* starter campaigns, shown on an empty board */
+  .starters h2 { margin:0 0 4px; font-size:19px; }
+  .starters .lede { color:var(--muted); font-size:14px; margin:0 0 18px; max-width:56ch; }
+  .starter { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:7px; }
+  .starter h3 { margin:0; font-size:15.5px; }
+  .starter .why { font-size:13px; font-style:normal; }
+  .starter .brief { font-size:12.5px; color:var(--muted); background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:9px 11px; }
+  .starter button { align-self:flex-start; margin-top:auto; }
+  .starter-note { color:var(--muted); font-size:12.5px; margin-top:16px; }
   .camp-head { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
   .camp-head h2 { margin:0 0 4px; font-size:19px; }
   .camp-head p { margin:4px 0; color:var(--muted); font-size:14px; }
@@ -257,7 +267,7 @@
 
 <script>
 let SESSION = null, CAMPAIGN_ID = null, TZ = "Australia/Sydney", LIVE = false, POLL = null;
-let INDUSTRY = null;
+let INDUSTRY = null, STARTERS = [];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => (s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -497,6 +507,32 @@ function renderChips() {
     `<button class="chip" data-p="${esc(prompt)}">${esc(label)}</button>`).join("");
 }
 
+// An owner who has not asked for anything yet still gets something to post. Each starter
+// is a brief, so picking one goes through send() -- the same path a typed request takes.
+async function renderStarters() {
+  let list = [];
+  try { list = await api("/api/starters"); } catch (e) { return; }
+  if (!list.length) return;
+  $("board").innerHTML = `
+    <div class="starters">
+      <h2>Nothing scheduled yet — start with one of these</h2>
+      <p class="lede">Written from what you told us about your business. Pick one and we
+        will plan seven days of posts, which you can edit and approve before anything
+        goes out.</p>
+      <div class="grid">
+        ${list.map(s => `<article class="starter">
+          <h3>${esc(s.title)}</h3>
+          <div class="why">${esc(s.why)}</div>
+          <div class="brief">${esc(s.brief)}</div>
+          <button data-starter="${esc(s.id)}">Write this campaign</button>
+        </article>`).join("")}
+      </div>
+      <p class="starter-note">Or describe something specific in the box on the left —
+        an event, an offer, a new listing.</p>
+    </div>`;
+  STARTERS = list;
+}
+
 async function send() {
   const text = $("input").value.trim(); if (!text) return;
   addMsg(text, "you"); $("input").value = "";
@@ -584,7 +620,7 @@ async function act(fn, ok) {
   await renderCampaign();
 }
 
-$("board").addEventListener("click", (e) => {
+$("board").addEventListener("click", async (e) => {
   const t = e.target, d = t.dataset;
   if (t.id === "approveAll") return act(async () => {
     const r = await api(`/api/campaigns/${CAMPAIGN_ID}/approve`, {method: "POST"});
@@ -601,6 +637,16 @@ $("board").addEventListener("click", (e) => {
     const date = document.querySelector(`[data-date="${d.save}"]`).value;
     const time = document.querySelector(`[data-time="${d.save}"]`).value;
     return act(() => api(`/api/posts/${d.save}`, {method: "PATCH", body: JSON.stringify({date, time})}), "Time saved");
+  }
+  if (d.starter) {
+    const s = STARTERS.find(x => x.id === d.starter);
+    if (!s) return;
+    t.disabled = true; t.textContent = "Planning…";
+    $("input").value = s.brief;
+    await send();
+    // The agent can come back with a question instead of a campaign, so put the choices
+    // back rather than leaving a dead button on the board.
+    if (!CAMPAIGN_ID) await renderStarters();
   }
 });
 
@@ -629,6 +675,7 @@ async function boot() {
   renderChips();
   const all = await api("/api/campaigns");   // pick up where you left off after a refresh
   if (all.length) { CAMPAIGN_ID = all[0].id; await renderCampaign(); startPolling(); }
+  else await renderStarters();               // nothing to post yet: offer something
 }
 
 boot();
