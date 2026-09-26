@@ -114,6 +114,9 @@ def health() -> dict:
             "needs_onboarding": False,
             "business": profile["name"],
             "business_is_demo": profile.get("is_demo", False),
+            # The UI picks its example briefs from this: a real estate prompt shown to a
+            # cafe is worse than showing none at all.
+            "industry": profile.get("industry"),
             "timezone": profile["timezone"],
             "now_local": datetime.now(tz).strftime("%a %d %b %Y, %H:%M")}
 

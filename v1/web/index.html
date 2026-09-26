@@ -17,7 +17,9 @@
   .badge.live { background:#FDECEC; color:var(--danger); }
   .badge.dry { background:#EEF0F2; color:#4A5361; }
   .badge.demo { background:#FFF3E3; color:#8A4B12; }
+  .badge.biz { background:var(--brand-soft); color:var(--brand); }
   .clock { margin-left:auto; font-size:13px; color:var(--muted); }
+  header .who { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); }
   main { display:grid; grid-template-columns: minmax(300px, 380px) 1fr; gap:0; min-height:calc(100vh - 58px); }
   @media (max-width: 900px) { main { grid-template-columns:1fr; } }
 
@@ -35,9 +37,34 @@
   button { font:inherit; font-size:13px; font-weight:600; border:0; border-radius:8px; padding:8px 13px; cursor:pointer; background:var(--brand); color:#fff; }
   button.ghost { background:transparent; color:var(--brand); border:1px solid var(--line); }
   button.warn { background:var(--accent); }
+  button.link { background:none; color:var(--brand); padding:0; font-weight:600; text-decoration:underline; }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .chip { font-size:12px; color:var(--brand); background:var(--brand-soft); border-radius:999px; padding:4px 10px; cursor:pointer; border:0; font-weight:500; }
   .thinking { color:var(--muted); font-size:13px; }
+
+  /* sign in / onboarding */
+  .gate { max-width:440px; margin:52px auto; padding:0 20px; }
+  .gate.roomy { max-width:640px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:26px; }
+  .gate h2 { margin:0 0 6px; font-size:21px; }
+  .gate .lede { color:var(--muted); font-size:14px; margin:0 0 20px; }
+  .tabs { display:flex; gap:3px; margin-bottom:20px; background:#EEF0F2; padding:3px; border-radius:10px; }
+  .tabs button { flex:1; background:transparent; color:var(--muted); }
+  .tabs button[aria-selected="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.09); }
+  .field { margin-bottom:15px; }
+  .field label { display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
+  .field .hint { font-size:12px; color:var(--muted); font-weight:400; margin-top:5px; }
+  .req { color:var(--accent); }
+  input[type=text], input[type=email], input[type=password], input[type=tel], input[type=url], select,
+  .gate textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:9px; font:inherit; background:var(--surface); color:var(--ink); }
+  .gate textarea { min-height:74px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:13px; }
+  @media (max-width: 560px) { .two { grid-template-columns:1fr; } }
+  .formerr { background:#FDECEC; color:var(--danger); font-size:13px; padding:9px 11px; border-radius:8px; margin-bottom:15px; }
+  .formok { background:var(--brand-soft); color:var(--brand); font-size:13px; padding:9px 11px; border-radius:8px; margin-bottom:15px; }
+  .wide { width:100%; justify-content:center; padding:11px; font-size:14px; }
+  .tzline { font-size:12.5px; color:var(--brand); background:var(--brand-soft); padding:8px 11px; border-radius:8px; margin-bottom:15px; }
+  .fieldset-note { font-size:12.5px; color:var(--muted); border-top:1px solid var(--line); padding-top:15px; margin-bottom:15px; }
 
   /* campaign */
   .board { padding:22px; overflow-y:auto; }
@@ -52,7 +79,7 @@
   .day { font-weight:700; font-size:14px; }
   .angle { color:var(--muted); font-size:13px; }
   .when { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  .when input { font:inherit; font-size:13px; padding:5px 6px; border:1px solid var(--line); border-radius:6px; }
+  .when input { font:inherit; font-size:13px; padding:5px 6px; border:1px solid var(--line); border-radius:6px; width:auto; }
   .platforms span { font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:#EEF0F2; margin-right:4px; }
   .caption { font-size:13.5px; white-space:pre-wrap; }
   .tags { font-size:13px; color:#2B5C9E; }
@@ -78,21 +105,134 @@
   <h1>CareTide · Campaigns</h1>
   <span class="badge" id="model">…</span>
   <span class="badge" id="mode">…</span>
+  <span class="badge biz" id="biz" hidden></span>
   <span class="badge demo" id="demo" hidden></span>
   <span class="clock" id="clock"></span>
+  <span class="who" id="who" hidden>
+    <span id="whoEmail"></span>
+    <button class="ghost" id="signout">Sign out</button>
+  </span>
 </header>
 
-<main>
+<!-- Sign in / create account ---------------------------------------------------------->
+<div class="gate" id="gate" hidden>
+  <div class="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabIn" aria-selected="true">Sign in</button>
+      <button role="tab" id="tabUp" aria-selected="false">Create account</button>
+    </div>
+    <h2 id="gateTitle">Welcome back</h2>
+    <p class="lede" id="gateLede">Sign in to see your campaigns.</p>
+    <div class="formerr" id="gateErr" hidden></div>
+    <div class="formok" id="gateOk" hidden></div>
+    <form id="gateForm" novalidate>
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" autocomplete="email" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+        <div class="hint" id="pwHint" hidden>At least 8 characters.</div>
+      </div>
+      <button class="wide" id="gateSubmit" type="submit">Sign in</button>
+    </form>
+  </div>
+</div>
+
+<!-- Onboarding ----------------------------------------------------------------------->
+<div class="gate roomy" id="onboard" hidden>
+  <div class="panel">
+    <h2>Tell us about your business</h2>
+    <p class="lede">This is what we write from, so the posts sound like you and go out at the
+      right time. Four answers are required — the rest sharpen the writing and can wait.</p>
+    <div class="formerr" id="obErr" hidden></div>
+    <form id="obForm" novalidate>
+      <div class="field">
+        <label for="obName">Business name <span class="req">*</span></label>
+        <input type="text" id="obName" required maxlength="120">
+      </div>
+      <div class="two">
+        <div class="field">
+          <label for="obIndustry">What you do <span class="req">*</span></label>
+          <select id="obIndustry" required>
+            <option value="">Choose…</option>
+            <option value="real_estate">Real estate agency</option>
+            <option value="cafe">Café</option>
+            <option value="restaurant">Restaurant</option>
+            <option value="trades">Trade business</option>
+            <option value="beauty">Salon or beauty</option>
+            <option value="fitness">Gym or studio</option>
+            <option value="retail">Retail shop</option>
+            <option value="professional">Professional services</option>
+            <option value="other">Something else</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="obState">State <span class="req">*</span></label>
+          <select id="obState" required>
+            <option value="">Choose…</option>
+            <option value="NSW">New South Wales</option>
+            <option value="VIC">Victoria</option>
+            <option value="QLD">Queensland</option>
+            <option value="WA">Western Australia</option>
+            <option value="SA">South Australia</option>
+            <option value="TAS">Tasmania</option>
+            <option value="ACT">ACT</option>
+            <option value="NT">Northern Territory</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="obSuburb">Suburb <span class="req">*</span></label>
+        <input type="text" id="obSuburb" required maxlength="80">
+      </div>
+      <div class="tzline" id="obTz" hidden></div>
+      <div class="field">
+        <label for="obAreas">Areas you serve</label>
+        <input type="text" id="obAreas" placeholder="Balmain, Rozelle, Leichhardt">
+        <div class="hint">Separate with commas. Left blank, we use your suburb.</div>
+      </div>
+
+      <div class="fieldset-note">Optional, and easy to change later.</div>
+      <div class="two">
+        <div class="field">
+          <label for="obPhone">Phone</label>
+          <input type="tel" id="obPhone" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="obInsta">Instagram</label>
+          <input type="text" id="obInsta" placeholder="@yourbusiness" maxlength="60">
+        </div>
+      </div>
+      <div class="field">
+        <label for="obWebsite">Website</label>
+        <input type="text" id="obWebsite" placeholder="yourbusiness.com.au" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="obVoice">How should your posts sound?</label>
+        <textarea id="obVoice" maxlength="2000"
+          placeholder="e.g. Warm and local. Knows the area street by street. No hype, no exclamation marks, short sentences."></textarea>
+        <div class="hint">The single most useful thing you can tell us. Plain description is fine.</div>
+      </div>
+      <div class="field">
+        <label for="obAvoid">Anything we should never say?</label>
+        <input type="text" id="obAvoid" placeholder="Superlatives, fake urgency, more than one emoji">
+        <div class="hint">Separate with commas.</div>
+      </div>
+      <button class="wide" id="obSubmit" type="submit">Start writing campaigns</button>
+    </form>
+  </div>
+</div>
+
+<!-- The app -------------------------------------------------------------------------->
+<main id="app" hidden>
   <section class="chat">
     <div class="log" id="log">
       <div class="msg meta">Describe what you want to promote. The first post goes out today.</div>
     </div>
     <div class="composer">
-      <div class="row">
-        <button class="chip" data-p="New listing at 14 Cameron Street, Balmain. 3 bed, 2 bath freestanding Victorian terrace with a renovated kitchen and a private north-facing courtyard. Price guide $2.1m to $2.3m. Open home this Saturday 10 to 10:30am. Create a 7-day campaign.">New listing</button>
-        <button class="chip" data-p="The Inner West market is down about 10% from its peak, and I want to reach sellers who have been waiting. Create a 7-day campaign offering free appraisals.">Market down 10%</button>
-        <button class="chip" data-p="New listing, make a 7 day campaign">Vague brief</button>
-      </div>
+      <div class="row" id="chips"></div>
       <textarea id="input" placeholder="e.g. New listing at 14 Cameron St — 3 bed terrace, guide $2.1m–$2.3m, open Saturday 10am. Create a 7-day campaign."></textarea>
       <div class="row">
         <button id="send">Send</button>
@@ -110,15 +250,51 @@
 
 <script>
 let SESSION = null, CAMPAIGN_ID = null, TZ = "Australia/Sydney", LIVE = false, POLL = null;
+let INDUSTRY = null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => (s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", 3500); }
 
+// Which of the three screens is showing. Only one at a time, and the header is part of
+// every one of them.
+function showScreen(name) {
+  for (const id of ["gate", "onboard", "app"]) $(id).hidden = (id !== name);
+  if (name !== "app") { clearInterval(POLL); POLL = null; }
+}
+
+// FastAPI puts three different shapes in `detail`: a string, our own {code, message},
+// and an array of validation errors. Rendering the last two straight into an Error gives
+// the customer "[object Object]", so each one is unpacked here.
+function errorText(body, status) {
+  const d = body && body.detail;
+  if (typeof d === "string") return d;
+  if (d && typeof d === "object" && !Array.isArray(d) && d.message) return d.message;
+  if (Array.isArray(d) && d.length) {
+    return d.map(x => {
+      const field = (x.loc || []).filter(p => p !== "body").join(" ");
+      const msg = (x.msg || "").replace(/^Value error, /, "");   // Pydantic's own prefix
+      return field ? `${field}: ${msg}` : msg;
+    }).join("; ");
+  }
+  return `HTTP ${status}`;
+}
+
+const AUTH_PATHS = ["/api/auth/login", "/api/auth/signup"];
+
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: {"Content-Type": "application/json"}, ...opts });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+  if (!r.ok) {
+    const err = new Error(errorText(body, r.status));
+    err.status = r.status;
+    err.code = (body && body.detail && body.detail.code) || null;
+    // A session can expire while the page is open, so every call is a chance to discover
+    // we are signed out. Handled here rather than in each caller.
+    if (r.status === 401 && !AUTH_PATHS.includes(path)) showScreen("gate");
+    if (err.code === "onboarding_required") showScreen("onboard");
+    throw err;
+  }
   return body;
 }
 
@@ -138,12 +314,175 @@ function localParts(iso) {
 
 async function loadHealth() {
   const h = await api("/api/health");
-  TZ = h.timezone; LIVE = h.live;
+  LIVE = h.live;
   $("model").textContent = `${h.model} · effort ${h.effort}`;
   $("mode").textContent = h.publisher_detail;
   $("mode").className = "badge " + (h.live ? "live" : "dry");
-  if (h.business_is_demo) { $("demo").hidden = false; $("demo").textContent = `Demo business: ${h.business}`; }
+
+  // Signed out, or signed up but not onboarded: there is no business to describe yet.
+  if (!h.business) {
+    $("biz").hidden = true; $("demo").hidden = true; $("clock").textContent = "";
+    $("who").hidden = !h.signed_in;
+    return h;
+  }
+  TZ = h.timezone;
+  if (h.business_is_demo) {
+    $("demo").hidden = false; $("demo").textContent = `Demo business: ${h.business}`;
+    $("biz").hidden = true;
+  } else {
+    $("biz").hidden = false; $("biz").textContent = h.business;
+    $("demo").hidden = true;
+  }
   $("clock").textContent = `${h.now_local} (${h.timezone})`;
+  $("who").hidden = !h.signed_in;
+  return h;
+}
+
+// --- sign in / create account ---------------------------------------------------------
+
+let MODE = "in";     // "in" | "up"
+
+function setMode(mode) {
+  MODE = mode;
+  const up = mode === "up";
+  $("tabIn").setAttribute("aria-selected", String(!up));
+  $("tabUp").setAttribute("aria-selected", String(up));
+  $("gateTitle").textContent = up ? "Create your account" : "Welcome back";
+  $("gateLede").textContent = up
+    ? "Then tell us about your business, and we will write your first campaign."
+    : "Sign in to see your campaigns.";
+  $("gateSubmit").textContent = up ? "Create account" : "Sign in";
+  $("password").setAttribute("autocomplete", up ? "new-password" : "current-password");
+  $("pwHint").hidden = !up;
+  $("gateErr").hidden = true; $("gateOk").hidden = true;
+}
+
+$("tabIn").onclick = () => setMode("in");
+$("tabUp").onclick = () => setMode("up");
+
+$("gateForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim(), password = $("password").value;
+  $("gateErr").hidden = true; $("gateOk").hidden = true;
+  if (!email || !password) { return showGateError("Enter your email and password."); }
+  if (MODE === "up" && password.length < 8) {
+    return showGateError("Passwords need at least 8 characters.");
+  }
+  $("gateSubmit").disabled = true;
+  $("gateSubmit").textContent = MODE === "up" ? "Creating…" : "Signing in…";
+  try {
+    const r = await api(`/api/auth/${MODE === "up" ? "signup" : "login"}`,
+                        {method: "POST", body: JSON.stringify({email, password})});
+    if (r.confirm_email) {                     // the project requires a confirmed address
+      $("gateOk").hidden = false;
+      $("gateOk").textContent = r.message || "Check your email to finish signing up.";
+      return;
+    }
+    $("password").value = "";
+    await boot();
+  } catch (err) {
+    showGateError(err.message);
+  } finally {
+    $("gateSubmit").disabled = false;
+    setModeButtonLabel();
+  }
+});
+
+function setModeButtonLabel() { $("gateSubmit").textContent = MODE === "up" ? "Create account" : "Sign in"; }
+function showGateError(msg) { $("gateErr").hidden = false; $("gateErr").textContent = msg; }
+
+$("signout").onclick = async () => {
+  try { await api("/api/auth/logout", {method: "POST"}); } catch (e) { /* clear it anyway */ }
+  SESSION = null; CAMPAIGN_ID = null;
+  $("log").innerHTML = '<div class="msg meta">Describe what you want to promote. The first post goes out today.</div>';
+  $("board").innerHTML = '<div class="empty">Your campaign will appear here.</div>';
+  setMode("in");
+  await boot();
+};
+
+// --- onboarding -----------------------------------------------------------------------
+
+const STATE_TZ = {
+  NSW:"Australia/Sydney", ACT:"Australia/Sydney", VIC:"Australia/Melbourne",
+  QLD:"Australia/Brisbane", SA:"Australia/Adelaide", WA:"Australia/Perth",
+  TAS:"Australia/Hobart", NT:"Australia/Darwin",
+};
+
+// Show the timezone we derived, because "posts go out at the right local time" is the
+// promise, and this is the owner's one chance to notice we got their state wrong.
+$("obState").onchange = () => {
+  const tz = STATE_TZ[$("obState").value];
+  $("obTz").hidden = !tz;
+  if (tz) {
+    const now = new Intl.DateTimeFormat("en-AU", {timeZone: tz, weekday:"short", hour:"2-digit", minute:"2-digit", hour12:false}).format(new Date());
+    $("obTz").textContent = `We will schedule in ${tz.split("/")[1].replace("_", " ")} time — it is ${now} there now.`;
+  }
+};
+
+const commaList = (id) => $(id).value.split(",").map(s => s.trim()).filter(Boolean);
+
+$("obForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("obErr").hidden = true;
+  const payload = {
+    name: $("obName").value.trim(),
+    industry: $("obIndustry").value,
+    suburb: $("obSuburb").value.trim(),
+    state: $("obState").value,
+    areas_served: commaList("obAreas"),
+    phone: $("obPhone").value.trim() || null,
+    website: $("obWebsite").value.trim() || null,
+    instagram_handle: $("obInsta").value.trim() || null,
+    brand_voice: $("obVoice").value.trim() || null,
+    avoid: commaList("obAvoid"),
+  };
+  for (const [field, label] of [["name","your business name"], ["industry","what you do"],
+                                ["suburb","your suburb"], ["state","your state"]]) {
+    if (!payload[field]) { $("obErr").hidden = false; $("obErr").textContent = `Please tell us ${label}.`; return; }
+  }
+  $("obSubmit").disabled = true; $("obSubmit").textContent = "Setting up…";
+  try {
+    await api("/api/onboarding", {method: "POST", body: JSON.stringify(payload)});
+    await boot();
+    toast("You are all set");
+  } catch (err) {
+    $("obErr").hidden = false; $("obErr").textContent = err.message;
+  } finally {
+    $("obSubmit").disabled = false; $("obSubmit").textContent = "Start writing campaigns";
+  }
+});
+
+// --- the campaign board ---------------------------------------------------------------
+
+// Example briefs per industry. A real estate prompt shown to a café is worse than no
+// prompt at all, so they follow the profile rather than being hardcoded to one trade.
+const CHIPS = {
+  real_estate: [
+    ["New listing", "New listing at 14 Cameron Street, Balmain. 3 bed, 2 bath freestanding Victorian terrace with a renovated kitchen and a private north-facing courtyard. Price guide $2.1m to $2.3m. Open home this Saturday 10 to 10:30am. Create a 7-day campaign."],
+    ["Free appraisals", "I want to reach owners who have been thinking about selling. Create a 7-day campaign offering free appraisals."],
+    ["Vague brief", "New listing, make a 7 day campaign"],
+  ],
+  cafe: [
+    ["New menu item", "We have added a new winter menu with a slow-roast lamb roll and a spiced chai. Create a 7-day campaign."],
+    ["Quiet weekday mornings", "Tuesday and Wednesday mornings are quiet. Create a 7-day campaign to bring people in before 11am."],
+    ["Vague brief", "Make me a 7 day campaign"],
+  ],
+  trades: [
+    ["Book out next month", "I want my calendar full for next month. Create a 7-day campaign about the work we do and how to book."],
+    ["Before and after", "Create a 7-day campaign built around before-and-after photos of recent jobs."],
+    ["Vague brief", "Make me a 7 day campaign"],
+  ],
+  _default: [
+    ["What we do", "Create a 7-day campaign introducing what we do and why people choose us."],
+    ["Bring in new customers", "Create a 7-day campaign aimed at people nearby who have not heard of us yet."],
+    ["Vague brief", "Make me a 7 day campaign"],
+  ],
+};
+
+function renderChips() {
+  const list = CHIPS[INDUSTRY] || CHIPS._default;
+  $("chips").innerHTML = list.map(([label, prompt]) =>
+    `<button class="chip" data-p="${esc(prompt)}">${esc(label)}</button>`).join("");
 }
 
 async function send() {
@@ -255,16 +594,32 @@ $("board").addEventListener("click", (e) => {
 
 function startPolling() { clearInterval(POLL); POLL = setInterval(() => { renderCampaign(); loadHealth(); }, 5000); }
 
-document.querySelectorAll(".chip").forEach(c => c.onclick = () => { $("input").value = c.dataset.p; $("input").focus(); });
+$("chips").addEventListener("click", (e) => {
+  if (!e.target.classList.contains("chip")) return;
+  $("input").value = e.target.dataset.p; $("input").focus();
+});
 $("send").onclick = send;
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
 $("reset").onclick = () => { SESSION = null; addMsg("New conversation started.", "meta"); };
 
-(async () => {
-  await loadHealth();
+// --- which screen ---------------------------------------------------------------------
+
+async function boot() {
+  let h;
+  try { h = await loadHealth(); }
+  catch (e) { showScreen("gate"); return showGateError("Cannot reach the server. Is it running?"); }
+
+  if (h.auth_required && !h.signed_in) return showScreen("gate");
+  if (h.needs_onboarding) return showScreen("onboard");
+
+  showScreen("app");
+  INDUSTRY = h.industry || null;
+  renderChips();
   const all = await api("/api/campaigns");   // pick up where you left off after a refresh
   if (all.length) { CAMPAIGN_ID = all[0].id; await renderCampaign(); startPolling(); }
-})();
+}
+
+boot();
 </script>
 </body>
 </html>
