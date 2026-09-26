@@ -334,3 +334,46 @@ def test_onboarding_twice_is_refused(signed_in):
     finally:
         with db.connect() as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
+
+
+# --- when the key server is unreachable ------------------------------------------------
+
+def _jwks_is_down(monkeypatch):
+    """PyJWKClientError is not an InvalidTokenError, so it needs its own handling."""
+    monkeypatch.setattr(config, "SUPABASE_JWT_SECRET", "")      # force the JWKS path
+    def boom(_token):
+        raise jwt.PyJWKClientError("could not fetch jwks")
+    monkeypatch.setattr(auth, "verify_token", boom)
+
+
+def test_a_key_server_outage_is_our_fault_not_a_bad_password(monkeypatch, hs256):
+    """503, never 401. A 401 sends someone to retype a password that cannot work."""
+    _jwks_is_down(monkeypatch)
+    with TestClient(app_module.app, raise_server_exceptions=False) as client:
+        client.cookies.set(config.SESSION_COOKIE, "any.token.here")
+        assert client.get("/api/campaigns").status_code == 503
+
+
+def test_a_key_server_outage_does_not_break_the_landing_page(monkeypatch, hs256):
+    _jwks_is_down(monkeypatch)
+    with TestClient(app_module.app, raise_server_exceptions=False) as client:
+        client.cookies.set(config.SESSION_COOKIE, "any.token.here")
+        r = client.get("/api/health")
+        assert r.status_code == 200
+        assert r.json()["signed_in"] is False
+
+
+def test_a_public_path_still_learns_who_you_are(monkeypatch, hs256):
+    """The header names the business, so health cannot be blind to the cookie."""
+    monkeypatch.setattr(auth, "business_for_user", lambda uid: None)
+    with TestClient(app_module.app) as client:
+        client.cookies.set(config.SESSION_COOKIE, make_token(sub=str(uuid.uuid4())))
+        body = client.get("/api/health").json()
+        assert body["signed_in"] is True
+        assert body["needs_onboarding"] is True
+
+
+def test_a_broken_cookie_does_not_break_a_public_path(hs256):
+    with TestClient(app_module.app) as client:
+        client.cookies.set(config.SESSION_COOKIE, make_token(secret="forged"))
+        assert client.get("/api/health").status_code == 200

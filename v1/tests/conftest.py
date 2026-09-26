@@ -25,6 +25,11 @@ BRIEF = ("New listing at 14 Cameron Street, Balmain. 3 bed terrace, price guide 
 def isolated(tmp_path, monkeypatch):
     """Every test gets its own store, media folder and a dry-run publisher. Nothing real."""
     monkeypatch.setattr(config, "MEDIA_DIR", tmp_path / "media")
+    # Tests run as though no accounts were configured, so they need no session. Without
+    # this, merely having a real SUPABASE_ANON_KEY in .env turns every API test red --
+    # the test suite would depend on which machine it ran on. tests/test_auth.py switches
+    # auth back on for itself.
+    monkeypatch.setattr(config, "SUPABASE_ANON_KEY", "")
     s = store_module.Store(tmp_path / "store.json")
     store_module.set_store(s)
     pub = DryRunPublisher()

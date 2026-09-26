@@ -40,7 +40,9 @@ import db
 
 log = logging.getLogger(__name__)
 
-# Everything else requires a session. Adding a route does not quietly expose it.
+# Reachable without signing in. They are still told who you are when a cookie says so --
+# the header names the business, and it is the same endpoint before and after login.
+# Everything not listed requires a session, so adding a route does not quietly expose it.
 PUBLIC_PATHS = frozenset({
     "/", "/api/health", "/favicon.ico",
     "/api/auth/signup", "/api/auth/login", "/api/auth/logout",
@@ -232,14 +234,20 @@ def clear_session_cookies(response: Response) -> None:
 # --- FastAPI dependencies --------------------------------------------------------------
 
 async def require_session(request: Request, response: Response) -> None:
-    """Attach the caller's identity to this request, or reject it.
+    """Attach the caller's identity to this request, and reject it unless the path is public.
 
     Installed once on the app, so it covers every route including ones added later.
+
+    A public path still gets an identity when the cookie provides one. "Public" means
+    reachable without signing in, not blind to who you are -- the page header has to name
+    the business it is showing, and it is the same endpoint before and after login.
+
     An expired access token is refreshed here rather than bounced to the login screen:
-    Supabase access tokens last an hour, and being logged out hourly is not a product.
+    Supabase access tokens last an hour, and being signed out hourly is not a product.
     """
-    if request.url.path in PUBLIC_PATHS or not is_enabled():
+    if not is_enabled():
         return
+    optional = request.url.path in PUBLIC_PATHS
 
     claims = None
     token = request.cookies.get(config.SESSION_COOKIE)
@@ -248,20 +256,34 @@ async def require_session(request: Request, response: Response) -> None:
             claims = verify_token(token)
         except jwt.ExpiredSignatureError:
             pass                                  # fall through and refresh
+        except jwt.PyJWKClientError as exc:
+            # We cannot reach the key server, so we cannot judge this token either way.
+            # That is our fault, not a bad credential: a 401 here would send someone to
+            # re-enter a password that would fail for the same reason.
+            log.error("cannot fetch signing keys: %s", exc)
+            if optional:
+                return
+            raise HTTPException(503, "cannot verify sessions right now") from exc
         except jwt.InvalidTokenError as exc:
             log.warning("rejected a token: %s", exc)
             clear_session_cookies(response)
+            if optional:
+                return                            # a bad cookie must not break the page
             raise HTTPException(401, "not signed in") from exc
 
     if claims is None:
         stale = request.cookies.get(config.REFRESH_COOKIE)
         if not stale:
+            if optional:
+                return
             raise HTTPException(401, "not signed in")
         try:
             session = refresh(stale)
             claims = verify_token(session["access_token"])
-        except (AuthError, jwt.InvalidTokenError) as exc:
+        except (AuthError, jwt.PyJWTError) as exc:
             clear_session_cookies(response)
+            if optional:
+                return
             raise HTTPException(401, "your session has expired — please sign in") from exc
         set_session_cookies(response, session)
 
@@ -270,7 +292,7 @@ async def require_session(request: Request, response: Response) -> None:
     set_identity(Identity(user_id=user_id, email=claims.get("email", ""),
                           business_id=business_id))
 
-    if business_id is None and request.url.path not in NO_BUSINESS_PATHS:
+    if business_id is None and not optional and request.url.path not in NO_BUSINESS_PATHS:
         # Signed up, never told us about their business. Answered here rather than deeper
         # down, where current_business_id() would raise and the caller would see a 500.
         raise HTTPException(409, {"code": "onboarding_required",
