@@ -10,6 +10,10 @@
     --accent:#E87A3C; --muted:#6B7280; --line:#E5E3DE; --danger:#B42318; --ok:#157A41; --warn:#8A6100;
   }
   * { box-sizing:border-box; }
+  /* The browser's own [hidden] rule is a user-agent style, so any author rule that sets
+     display beats it -- `main { display:grid }` made the hidden app screen visible behind
+     the sign-in box. Anything marked hidden is hidden, whatever else it is styled as. */
+  [hidden] { display:none !important; }
   body { margin:0; font:15px/1.5 -apple-system,"Segoe UI",Inter,Roboto,sans-serif; background:var(--paper); color:var(--ink); }
   header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px 22px; background:var(--surface); border-bottom:1px solid var(--line); }
   header h1 { font-size:17px; margin:0 12px 0 0; }
@@ -103,8 +107,11 @@
 <body>
 <header>
   <h1>CareTide · Campaigns</h1>
-  <span class="badge" id="model">…</span>
-  <span class="badge" id="mode">…</span>
+  <!-- Which model and whether posting is real. Both are about the campaign board, so they
+       stay hidden until there is one -- a signed-out visitor has no posts to be honest
+       about, and starting hidden avoids a flash of placeholder text on every load. -->
+  <span class="badge" id="model" hidden></span>
+  <span class="badge" id="mode" hidden></span>
   <span class="badge biz" id="biz" hidden></span>
   <span class="badge demo" id="demo" hidden></span>
   <span class="clock" id="clock"></span>
@@ -315,16 +322,21 @@ function localParts(iso) {
 async function loadHealth() {
   const h = await api("/api/health");
   LIVE = h.live;
-  $("model").textContent = `${h.model} · effort ${h.effort}`;
-  $("mode").textContent = h.publisher_detail;
-  $("mode").className = "badge " + (h.live ? "live" : "dry");
 
-  // Signed out, or signed up but not onboarded: there is no business to describe yet.
+  // Signed out, or signed up but not onboarded: there is no business to describe yet, so
+  // the header carries nothing but the name.
   if (!h.business) {
-    $("biz").hidden = true; $("demo").hidden = true; $("clock").textContent = "";
+    for (const id of ["biz", "demo", "model", "mode"]) $(id).hidden = true;
+    $("clock").textContent = "";
     $("who").hidden = !h.signed_in;
     return h;
   }
+
+  $("model").hidden = false;
+  $("model").textContent = `${h.model} · effort ${h.effort}`;
+  $("mode").hidden = false;
+  $("mode").textContent = h.publisher_detail;
+  $("mode").className = "badge " + (h.live ? "live" : "dry");
   TZ = h.timezone;
   if (h.business_is_demo) {
     $("demo").hidden = false; $("demo").textContent = `Demo business: ${h.business}`;
