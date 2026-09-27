@@ -94,6 +94,23 @@ def refresh_in_flight() -> None:
             store.update_post(post["id"], status=status, results=results, error=error)
 
 
+def expire_overdue() -> None:
+    """Move posts nobody approved in time to 'expired'.
+
+    A post here failed no check of its own -- the owner simply never looked at it before
+    its time came -- so it isn't 'failed', and it never publishes: the scheduler only
+    picks up 'scheduled' posts. Without this it sat in 'awaiting_approval' forever, which
+    is how real data showed four posts silently stuck with the dashboard still counting
+    them as something the customer could act on.
+    """
+    store = worker_store()
+    for post in store.overdue_unapproved():
+        try:
+            store.update_post(post["id"], status="expired")
+        except Exception:
+            log.exception("expiring %s crashed", post["id"])
+
+
 def tick() -> None:
     for post in worker_store().due_posts():
         try:
@@ -104,6 +121,10 @@ def tick() -> None:
         refresh_in_flight()
     except Exception:
         log.exception("refresh crashed")
+    try:
+        expire_overdue()
+    except Exception:
+        log.exception("expiring overdue posts crashed")
 
 
 class Scheduler:

@@ -274,6 +274,7 @@ def stats() -> dict:
         "scheduled": sum(1 for p in posts if p["status"] == "scheduled"),
         "awaiting": sum(1 for p in posts if p["status"] == "awaiting_approval"),
         "failed": sum(1 for p in posts if p["status"] == "failed"),
+        "expired": sum(1 for p in posts if p["status"] == "expired"),
         "next_7_days": sum(1 for p in posts if upcoming(p)),
         "by_platform": by_platform,
         "engagement_available": False,
@@ -359,7 +360,7 @@ def get_campaign(campaign_id: str) -> dict:
 @app.patch("/api/posts/{post_id}")
 def reschedule(post_id: str, body: RescheduleIn) -> dict:
     post = _post_or_404(post_id)
-    if post["status"] not in ("awaiting_approval", "scheduled"):
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
         raise HTTPException(409, f"can't reschedule a post that is {post['status']}")
     try:
         local = datetime.combine(date.fromisoformat(body.date), time.fromisoformat(body.time), _tz())
@@ -367,7 +368,19 @@ def reschedule(post_id: str, body: RescheduleIn) -> dict:
         raise HTTPException(400, "date must be YYYY-MM-DD and time HH:MM")
     if local < datetime.now(_tz()) + MIN_LEAD:
         raise HTTPException(400, "that time is in the past — pick at least a minute from now")
-    return get_store().update_post(post_id, scheduled_at=local.astimezone(timezone.utc).isoformat())
+    fields = {"scheduled_at": local.astimezone(timezone.utc).isoformat()}
+    if post["status"] == "expired":
+        fields["status"] = "awaiting_approval"   # a new time makes it actionable again
+    return get_store().update_post(post_id, **fields)
+
+
+@app.post("/api/posts/{post_id}/discard")
+def discard(post_id: str) -> dict:
+    post = _post_or_404(post_id)
+    if post["status"] not in ("awaiting_approval", "expired"):
+        raise HTTPException(409, f"can't discard a post that is {post['status']}")
+    get_store().delete_posts([post_id])
+    return {"discarded": post_id}
 
 
 @app.post("/api/posts/{post_id}/approve")
