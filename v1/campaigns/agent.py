@@ -4,9 +4,13 @@ A session is one conversation. The customer's first message is usually the whole
 if something essential is missing the agent asks, and the customer's reply continues the
 same session. The campaign exists once `save_campaign` succeeds.
 
-Sessions live in memory. They hold Claude's raw response content, thinking blocks included,
-which must be sent back unchanged on the next turn. A server restart loses conversations in
-progress, but never a saved campaign.
+Sessions live in an in-process dict, the fast path within one worker, and are also written
+through to Postgres via `session_store` after every turn when a database is configured --
+so a restart or a second worker picks the conversation up rather than losing or splitting
+it. Without a database (local dev, most tests) the dict is the only copy, same as before.
+They hold Claude's raw response content, thinking blocks included, which must be sent back
+unchanged on the next turn. A saved campaign was never at risk either way: `save_campaign`
+writes straight to the posts table, not to the session.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 
+import session_store
 from business.profile import get_profile
 from campaigns import tools
 from campaigns.prompts import SYSTEM_PROMPT
@@ -61,6 +66,14 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
         log.warning("session %s belongs to a different business than the caller; starting "
                     "a new one instead of reusing it", session_id)
         session = None
+    if session is None and session_id:
+        # Not in this process's cache -- another worker may have handled the last turn, or
+        # this one just restarted. session_store scopes its lookup by business_id itself,
+        # so a session belonging to someone else comes back exactly like one that never
+        # existed, the same guarantee as the in-memory check just above.
+        session = session_store.load(session_id, business_id)
+        if session is not None:
+            _sessions[session.id] = session
     if session is None:
         session = _new_session(business_id)
 
@@ -83,6 +96,7 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             )
         except claude.AgentError as exc:
             log.warning("agent turn failed: %s", exc)
+            session_store.save(session)   # keep the conversation so far, not just the failure
             return {"session_id": session.id, "reply": f"Sorry, I couldn't finish that: {exc}",
                     "campaign": None, "error": str(exc)}
 
@@ -91,6 +105,7 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
 
         campaign = get_store().get_campaign(ctx.campaign_id) if ctx.campaign_id else None
         saved_now = bool(campaign) and set(campaign["post_ids"]) != before_ids
+        session_store.save(session)
 
         log.info("turn done in %.1fs, %d requests, $%.4f", result.seconds, result.usage.requests,
                  result.usage.cost_usd())
