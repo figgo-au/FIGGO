@@ -88,6 +88,14 @@ def response(*blocks, stop: str = "end_turn"):
 
 
 class _Stream:
+    """Stands in for the SDK's MessageStream.
+
+    Iterating it replays the same event shapes the real stream emits, because the agent
+    loop reads those to report progress: a `content_block_start` when the model begins a
+    tool call, and `text` events as it writes. A double that only answered
+    get_final_message() would let a broken progress path pass.
+    """
+
     def __init__(self, resp):
         self.resp = resp
 
@@ -96,6 +104,13 @@ class _Stream:
 
     def __exit__(self, *exc):
         return False
+
+    def __iter__(self):
+        for block in self.resp.content:
+            if block.type == "tool_use":
+                yield SimpleNamespace(type="content_block_start", content_block=block)
+            elif block.type == "text" and block.text:
+                yield SimpleNamespace(type="text", text=block.text, snapshot=block.text)
 
     def get_final_message(self):
         return self.resp

@@ -148,13 +148,34 @@ def run_turn(
     messages: list,
     dispatch: Callable[[str, dict], ToolReply],
     max_rounds: int = 10,
+    on_event: Callable[[str, dict], None] | None = None,
 ) -> TurnResult:
-    """Run one customer turn to completion. Mutates `messages` (append-only)."""
+    """Run one customer turn to completion. Mutates `messages` (append-only).
+
+    `on_event(kind, data)` is called as the turn unfolds, so a caller can show progress
+    instead of a blank screen for a minute and a half:
+        ("delta",     {"text": ...})    text as the model writes it
+        ("tool_start",{"name": ...})    the model began calling a tool
+        ("tool_done", {"name": ..., "is_error": bool})
+    Without it the turn runs exactly as before.
+    """
     usage = Usage()
     started = time.monotonic()
 
     for _ in range(max_rounds):
         with client().messages.stream(**_request_params(system, tools, messages)) as stream:
+            if on_event:
+                # Iterating surfaces text as it is written, and tells us the moment the
+                # model starts building a tool call -- which is most of the wait on a
+                # campaign, and otherwise looks like the app has frozen.
+                for event in stream:
+                    kind = getattr(event, "type", "")
+                    if kind == "text" and getattr(event, "text", ""):
+                        on_event("delta", {"text": event.text})
+                    elif kind == "content_block_start":
+                        block = getattr(event, "content_block", None)
+                        if getattr(block, "type", "") == "tool_use":
+                            on_event("tool_start", {"name": block.name})
             response = stream.get_final_message()
         usage.add(response.usage)
 
@@ -184,6 +205,8 @@ def run_turn(
                 reply = ToolReply(f"Tool {block.name} failed: {type(exc).__name__}: {exc}", True)
             log.info("tool %s -> %s%s", block.name, "ERROR " if reply.is_error else "",
                      reply.content[:120].replace("\n", " "))
+            if on_event:
+                on_event("tool_done", {"name": block.name, "is_error": reply.is_error})
             results.append({
                 "type": "tool_result",
                 "tool_use_id": block.id,

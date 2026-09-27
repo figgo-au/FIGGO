@@ -11,7 +11,9 @@ progress, but never a saved campaign.
 
 from __future__ import annotations
 
+import contextvars
 import logging
+import queue
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -44,7 +46,8 @@ def _new_session(business_id: str) -> Session:
     return s
 
 
-def handle_message(text: str, session_id: str | None = None, business_id: str | None = None) -> dict:
+def handle_message(text: str, session_id: str | None = None, business_id: str | None = None,
+                   on_event=None) -> dict:
     """Send the customer's message to the agent. Returns its reply, and the campaign if one
     was saved during this turn."""
     business_id = business_id or get_profile()["id"]
@@ -67,6 +70,7 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
                 tools=tools.TOOLS,
                 messages=session.messages,
                 dispatch=lambda name, args: tools.dispatch(name, args, ctx),
+                on_event=on_event,
             )
         except claude.AgentError as exc:
             log.warning("agent turn failed: %s", exc)
@@ -89,3 +93,59 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             "usage": result.usage.as_dict(),
             "seconds": round(result.seconds, 1),
         }
+
+
+# --- Streaming ----------------------------------------------------------------------------
+
+# What each tool is doing, in words a business owner understands. Silence during a
+# 100-second campaign looks like a crash; naming the work makes the wait legible.
+_STARTED = {
+    "get_business_profile": "Reading your business profile",
+    "get_scheduling_context": "Checking what's already scheduled",
+    "save_campaign": "Writing the campaign",
+}
+_FINISHED = {
+    "get_business_profile": "Got your profile",
+    "get_scheduling_context": "Got your calendar",
+    "save_campaign": "Campaign saved",
+}
+_REJECTED = "Some posts broke the rules — fixing them"
+
+
+def stream_message(text: str, session_id: str | None = None, business_id: str | None = None):
+    """Run a turn, yielding (event, data) as it happens, for server-sent events.
+
+    `handle_message` is synchronous and reports progress through a callback, so the work
+    runs on its own thread and the callback feeds this queue.
+    """
+    events: queue.Queue = queue.Queue()
+
+    def on_event(kind: str, data: dict) -> None:
+        if kind == "delta":
+            events.put(("delta", data))
+        elif kind == "tool_start":
+            label = _STARTED.get(data["name"], f"Running {data['name']}")
+            events.put(("status", {"label": label}))
+        elif kind == "tool_done":
+            label = _REJECTED if data.get("is_error") else _FINISHED.get(data["name"], "Done")
+            events.put(("status", {"label": label, "done": True}))
+
+    def work() -> None:
+        try:
+            events.put(("result", handle_message(text, session_id, business_id, on_event=on_event)))
+        except Exception as exc:                      # never leave the stream hanging
+            log.exception("streamed turn failed")
+            events.put(("error", {"message": str(exc)}))
+        finally:
+            events.put((None, None))
+
+    # The turn runs on its own thread, so it must carry the request's context with it:
+    # auth.Identity travels in a ContextVar and get_store() reads it to decide which
+    # tenant's data to touch. A bare thread would see no identity at all.
+    context = contextvars.copy_context()
+    threading.Thread(target=lambda: context.run(work), name="agent-turn", daemon=True).start()
+    while True:
+        kind, data = events.get()
+        if kind is None:
+            return
+        yield kind, data

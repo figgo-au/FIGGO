@@ -187,3 +187,44 @@ def test_effort_is_dropped_for_models_that_reject_it(isolated, monkeypatch):
     fake = FakeClaude(response(text("Hi.")))
     run(fake)
     assert "output_config" not in fake.requests[0]
+
+
+# --- streaming ------------------------------------------------------------------------
+
+def test_stream_reports_progress_then_the_result(isolated):
+    """The UI shows these while the model works; a minute of silence reads as a crash."""
+    claude.set_client(FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t2"), stop="tool_use"),
+        response(text("All done.")),
+    ))
+    events = list(agent.stream_message(BRIEF))
+    kinds = [k for k, _ in events]
+
+    assert kinds[-1] == "result"
+    labels = [(d["label"], d.get("done", False)) for k, d in events if k == "status"]
+    assert ("Reading your business profile", False) in labels
+    assert ("Got your profile", True) in labels
+    assert ("Writing the campaign", False) in labels
+    assert ("Campaign saved", True) in labels
+
+    result = events[-1][1]
+    assert result["campaign_id"] and result["reply"] == "All done."
+
+
+def test_stream_says_when_the_rules_sent_it_back(isolated):
+    bad = make_campaign()
+    bad["posts"][0]["hashtags"] = ["#One"]
+    claude.set_client(FakeClaude(
+        response(tool_use("save_campaign", bad, "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t2"), stop="tool_use"),
+        response(text("Fixed.")),
+    ))
+    labels = [d["label"] for k, d in agent.stream_message(BRIEF) if k == "status"]
+    assert "Some posts broke the rules — fixing them" in labels
+
+
+def test_stream_surfaces_a_failure_instead_of_hanging(isolated):
+    claude.set_client(FakeClaude(response(text(""), stop="refusal")))
+    events = list(agent.stream_message(BRIEF))
+    assert events[-1][0] == "result" and events[-1][1]["error"]

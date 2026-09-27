@@ -9,6 +9,7 @@ publishes each post when its time comes.
 
 from __future__ import annotations
 
+import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta, timezone
@@ -16,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
 
 import auth
@@ -220,6 +221,42 @@ def chat(body: ChatIn) -> dict:
     if not body.message.strip():
         raise HTTPException(400, "empty message")
     return agent.handle_message(body.message.strip(), session_id=body.session_id)
+
+
+@app.post("/api/chat/stream")
+def chat_stream(body: ChatIn):
+    """The same turn as /api/chat, delivered as server-sent events.
+
+    A campaign takes about a minute and a half to write. Delivered as one response that
+    is a minute and a half of nothing, which reads as a broken app; streamed, the customer
+    watches it read their profile, check the calendar and write.
+    """
+    if not body.message.strip():
+        raise HTTPException(400, "empty message")
+
+    def events():
+        for kind, data in agent.stream_message(body.message.strip(), session_id=body.session_id):
+            yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/business")
+def business() -> dict:
+    """The profile the agent writes from — the Business tab reads this."""
+    profile = get_profile()
+    publisher = get_publisher()
+    return {
+        "profile": profile,
+        # Only a live publisher can claim an account is connected. The dry-run one accepts
+        # every platform, and showing "instagram · connected" when nothing is wired up is
+        # exactly the sort of thing someone repeats to a customer.
+        "connected": {p: publisher.live and publisher.supports(p)
+                      for p in ("instagram", "facebook", "google_business")},
+        "publisher_detail": publisher.describe(),
+        "live": publisher.live,
+    }
 
 
 # --- Campaigns & posts -----------------------------------------------------------------
