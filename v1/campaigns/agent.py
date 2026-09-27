@@ -52,6 +52,15 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
     was saved during this turn."""
     business_id = business_id or get_profile()["id"]
     session = _sessions.get(session_id) if session_id else None
+    if session is not None and session.ctx.business_id != business_id:
+        # session_id is a bare string the browser echoes back on every call. Trusting it
+        # over the caller's own identity would let one business continue another's
+        # conversation -- and its campaign -- just by supplying that id, guessed or
+        # otherwise obtained. The caller's business_id always wins; a mismatch gets a new
+        # session rather than someone else's.
+        log.warning("session %s belongs to a different business than the caller; starting "
+                    "a new one instead of reusing it", session_id)
+        session = None
     if session is None:
         session = _new_session(business_id)
 
