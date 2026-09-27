@@ -25,6 +25,12 @@ Kalam proposes, pending Nikhil:
   as actionable -- real data from Nikhil's demo showed four posts stuck like this at once.
   A sweep in `scheduler.py` moves it here automatically; from `expired`, rescheduling a
   new time sends it back to `awaiting_approval`, or it can be discarded.
+- `approved_at` on `Post`. Analytics needs "median time from generated to approved"
+  (`v1/docs/HANDOVER_UI.md` §4), and nothing recorded *when* a post was approved --
+  `scheduled_at` is the intended posting time, not the approval moment. Set by
+  `POST /api/posts/{id}/approve` and its all-in-one sibling; cleared by unapprove.
+  Starts empty for every post approved before this shipped -- the metric is honest about
+  having no history, not backfilled with a guess.
 """
 
 from __future__ import annotations
@@ -74,6 +80,7 @@ class Post(TypedDict):
     attempts: int
     results: dict[str, PlatformResult]
     error: str | None
+    approved_at: str | None    # UTC ISO-8601, set on approval. None until approved once.
 
 
 class Campaign(TypedDict):

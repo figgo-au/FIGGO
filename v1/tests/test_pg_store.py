@@ -37,7 +37,7 @@ def make_post(pid, business_id, campaign_id, day, at, status="awaiting_approval"
         "instagram_caption": f"caption {day}", "facebook_post": "",
         "google_business_post": "", "hashtags": ["#a", "#b"], "image_headline": "H",
         "image_brief": "B", "rationale": "R", "media_path": None, "status": status,
-        "attempts": 0, "results": {}, "error": None,
+        "attempts": 0, "results": {}, "error": None, "approved_at": None,
     }
     p.update(over)
     return p

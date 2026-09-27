@@ -244,16 +244,29 @@ def chat_stream(body: ChatIn):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2
+
+
 @app.get("/api/stats")
 def stats() -> dict:
     """What the dashboard counts. Only things we can actually measure.
 
     There are no engagement numbers here on purpose: likes, reach and follower growth come
     from the platforms, and we are not reading them back yet. Inventing them, or quietly
-    showing zeroes as though they were real, is worse than saying so.
+    showing zeroes as though they were real, is worse than saying so. The same rule holds
+    for the numbers below it: a rate or a median with nothing to compute from is None, not
+    a zero that would read as "nothing gets approved" or "everything is instant".
     """
     now = datetime.now(timezone.utc)
-    posts = [p for c in get_store().list_campaigns() for p in c["posts"]]
+    campaigns = get_store().list_campaigns()
+    posts = [p for c in campaigns for p in c["posts"]]
     published = [p for p in posts if p["status"] == "published"]
     week_ahead = now + timedelta(days=7)
 
@@ -266,18 +279,49 @@ def stats() -> dict:
     def upcoming(p) -> bool:
         return p["status"] in ("scheduled", "awaiting_approval") and             now <= datetime.fromisoformat(p["scheduled_at"]) <= week_ahead
 
+    # "Approved" = ever left awaiting_approval by the customer's own action, whatever
+    # happened next (published, failed, still scheduled). A post still awaiting_approval
+    # hasn't been decided either way, so it counts in neither an approval rate nor a
+    # per-type breakdown -- only expired (decided by inaction) is the other side of that rate.
+    decided_statuses = ("scheduled", "publishing", "published", "failed")
+    approved_count = sum(1 for p in posts if p["status"] in decided_statuses)
+    expired_count = sum(1 for p in posts if p["status"] == "expired")
+    decided_total = approved_count + expired_count
+
+    approve_seconds = []
+    approved_types: dict[str, int] = {}
+    for c in campaigns:
+        created = datetime.fromisoformat(c["created_at"])
+        for p in c["posts"]:
+            if p["status"] in decided_statuses:
+                approved_types[c["campaign_type"]] = approved_types.get(c["campaign_type"], 0) + 1
+            if p.get("approved_at"):
+                approve_seconds.append((datetime.fromisoformat(p["approved_at"]) - created)
+                                       .total_seconds())
+
+    failure_reasons: dict[str, int] = {}
+    for p in posts:
+        if p["status"] == "failed" and p.get("error"):
+            failure_reasons[p["error"]] = failure_reasons.get(p["error"], 0) + 1
+
     return {
-        "campaigns": len(get_store().list_campaigns()),
+        "campaigns": len(campaigns),
         "posts_total": len(posts),
+        "posts_per_campaign": round(len(posts) / len(campaigns), 1) if campaigns else None,
         "published": len(published),
         "published_30d": sum(1 for p in published
                              if datetime.fromisoformat(p["scheduled_at"]) >= now - timedelta(days=30)),
         "scheduled": sum(1 for p in posts if p["status"] == "scheduled"),
         "awaiting": sum(1 for p in posts if p["status"] == "awaiting_approval"),
         "failed": sum(1 for p in posts if p["status"] == "failed"),
-        "expired": sum(1 for p in posts if p["status"] == "expired"),
+        "expired": expired_count,
         "next_7_days": sum(1 for p in posts if upcoming(p)),
         "by_platform": by_platform,
+        "failure_reasons": failure_reasons,
+        "approval_rate": round(approved_count / decided_total, 3) if decided_total else None,
+        "approved_campaign_types": approved_types,
+        "median_approve_minutes": (round(_median(approve_seconds) / 60, 1)
+                                   if approve_seconds else None),
         "engagement_available": False,
         "usage_today": usage_guard.today(current_business_id()),
     }
@@ -392,7 +436,8 @@ def approve(post_id: str) -> dict:
         raise HTTPException(409, f"post is already {post['status']}")
     if datetime.fromisoformat(post["scheduled_at"]) < datetime.now(timezone.utc):
         raise HTTPException(409, "its time has passed — change the time first, or use Publish now")
-    return get_store().update_post(post_id, status="scheduled", error=None)
+    return get_store().update_post(post_id, status="scheduled", error=None,
+                                   approved_at=datetime.now(timezone.utc).isoformat())
 
 
 @app.post("/api/posts/{post_id}/unapprove")
@@ -400,7 +445,7 @@ def unapprove(post_id: str) -> dict:
     post = _post_or_404(post_id)
     if post["status"] != "scheduled":
         raise HTTPException(409, f"post is {post['status']}")
-    return get_store().update_post(post_id, status="awaiting_approval")
+    return get_store().update_post(post_id, status="awaiting_approval", approved_at=None)
 
 
 @app.post("/api/campaigns/{campaign_id}/approve")
@@ -410,7 +455,8 @@ def approve_all(campaign_id: str) -> dict:
     approved, skipped = [], []
     for p in c["posts"]:
         if p["status"] == "awaiting_approval" and datetime.fromisoformat(p["scheduled_at"]) > now:
-            get_store().update_post(p["id"], status="scheduled", error=None)
+            get_store().update_post(p["id"], status="scheduled", error=None,
+                                    approved_at=now.isoformat())
             approved.append(p["id"])
         elif p["status"] == "awaiting_approval":
             skipped.append(p["id"])

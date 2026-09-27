@@ -25,7 +25,7 @@ _POST_COLUMNS = (
     "business_id", "campaign_id", "day", "scheduled_at", "timezone", "angle", "platforms",
     "instagram_caption", "facebook_post", "google_business_post", "hashtags",
     "image_headline", "image_brief", "rationale", "media_path", "status", "attempts",
-    "results", "error",
+    "results", "error", "approved_at",
 )
 _POST_SELECT = "id, " + ", ".join(_POST_COLUMNS)
 
@@ -41,6 +41,7 @@ def _iso(value) -> str:
 def _post_row(row) -> Post:
     d = dict(zip(("id",) + _POST_COLUMNS, row))
     d["scheduled_at"] = _iso(d["scheduled_at"])
+    d["approved_at"] = _iso(d["approved_at"]) if d["approved_at"] is not None else None
     d["platforms"] = list(d["platforms"] or [])
     d["hashtags"] = list(d["hashtags"] or [])
     d["results"] = d["results"] or {}

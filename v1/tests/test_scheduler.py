@@ -29,6 +29,7 @@ def seed_post(store, *, status="scheduled", minutes_from_now=-1, platforms=("ins
         "instagram_caption": "Hello", "facebook_post": "Hello FB", "google_business_post": "",
         "hashtags": ["#A", "#B", "#C"], "image_headline": "H", "image_brief": "B", "rationale": "R",
         "media_path": str(media), "status": status, "attempts": 0, "results": {}, "error": None,
+        "approved_at": None,
     }
     store.save_campaign({"id": cid, "business_id": "demo", "campaign_type": "new_listing", "title": "T",
                          "goal": "G", "summary": "S", "prompt": "P",
@@ -167,6 +168,52 @@ def test_publish_now_skips_the_queue(isolated):
 def test_health_reports_dry_run_and_the_demo_business(isolated):
     h = TestClient(app_module.app).get("/api/health").json()
     assert h["live"] is False and h["business_is_demo"] is True
+
+
+def _post(pid, campaign_id, day, status, error=None, approved_at=None):
+    return {"id": pid, "business_id": "demo", "campaign_id": campaign_id, "day": day,
+            "scheduled_at": datetime.now(timezone.utc).isoformat(), "timezone": "Australia/Sydney",
+            "angle": "a", "platforms": ["instagram"], "instagram_caption": "c",
+            "facebook_post": "", "google_business_post": "", "hashtags": ["#a"],
+            "image_headline": "H", "image_brief": "B", "rationale": "R", "media_path": None,
+            "status": status, "attempts": 0, "results": {}, "error": error,
+            "approved_at": approved_at}
+
+
+def test_stats_reports_approval_rate_median_time_types_and_failures(isolated):
+    t0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    isolated.store.save_campaign(
+        {"id": "cmp_a", "business_id": "demo", "campaign_type": "promotion", "title": "A",
+         "goal": "g", "summary": "s", "prompt": "p", "created_at": t0.isoformat(),
+         "post_ids": ["p_a1", "p_a2"]},
+        [_post("p_a1", "cmp_a", 1, "scheduled", approved_at=(t0 + timedelta(minutes=10)).isoformat()),
+         _post("p_a2", "cmp_a", 2, "failed", error="Publishing failed.",
+               approved_at=(t0 + timedelta(minutes=20)).isoformat())])
+    isolated.store.save_campaign(
+        {"id": "cmp_b", "business_id": "demo", "campaign_type": "general", "title": "B",
+         "goal": "g", "summary": "s", "prompt": "p", "created_at": t0.isoformat(),
+         "post_ids": ["p_b1", "p_b2"]},
+        [_post("p_b1", "cmp_b", 1, "expired"),
+         _post("p_b2", "cmp_b", 2, "awaiting_approval")])
+
+    stats = TestClient(app_module.app).get("/api/stats").json()
+
+    assert stats["posts_per_campaign"] == 2.0
+    # 2 approved (scheduled + failed both count -- they were decided), 1 expired,
+    # 1 still awaiting_approval and undecided -- excluded from the rate either way.
+    assert stats["approval_rate"] == round(2 / 3, 3)
+    assert stats["approved_campaign_types"] == {"promotion": 2}
+    assert stats["median_approve_minutes"] == 15.0   # median of 10 and 20 minutes
+    assert stats["failure_reasons"] == {"Publishing failed.": 1}
+
+
+def test_stats_approval_rate_and_median_are_none_with_nothing_decided(isolated):
+    seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    stats = TestClient(app_module.app).get("/api/stats").json()
+    assert stats["approval_rate"] is None
+    assert stats["median_approve_minutes"] is None
+    assert stats["approved_campaign_types"] == {}
+    assert stats["failure_reasons"] == {}
 
 
 def test_stats_counts_expired_separately_from_awaiting(isolated):

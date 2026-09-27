@@ -207,6 +207,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
             "attempts": 0,
             "results": {},
             "error": None,
+            "approved_at": None,
         }
         post["media_path"] = str(placeholder.render(post=post, business_name=profile["name"],
                                                     total_days=total, local_dt=local_dt))
