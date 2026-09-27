@@ -17,7 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import config
+import db
+from business.profile import current_business_id
 from contracts import Campaign, Post
+from pg_store import PgStore
 
 
 def new_id(prefix: str) -> str:
@@ -110,16 +113,57 @@ class Store:
                 if datetime.fromisoformat(p["scheduled_at"]) <= now]
 
 
-_store: Store | None = None
+_json_store: Store | None = None
+_override = None
 
 
-def get_store() -> Store:
-    global _store
-    if _store is None:
-        _store = Store(config.STORE_PATH)
-    return _store
+def _json() -> Store:
+    global _json_store
+    if _json_store is None:
+        _json_store = Store(config.STORE_PATH)
+    return _json_store
 
 
-def set_store(store: Store) -> None:
-    global _store
-    _store = store
+def get_store(business_id: str | None = None):
+    """The store for one business. Postgres when DATABASE_URL is set, JSON otherwise.
+
+    The backend is chosen here, on first *use*, never at import: `app.py` imports this
+    module before `load_dotenv()` has run, so deciding at import reads an environment
+    that is not populated yet. v0 shipped that bug and quietly wrote every request to
+    memory while a perfectly good database sat idle.
+
+    The returned Postgres store is bound to a business and physically cannot see another
+    one. The JSON store has no tenant concept at all, which is fine because it only runs
+    single-tenant in tests and local demos.
+    """
+    if _override is not None:
+        return _override
+    if db.is_enabled():
+        business_id = business_id or current_business_id()
+        if not business_id:
+            # current_business_id() raises rather than returning nothing, so reaching here
+            # means someone passed an empty string in. PgStore(None) is unscoped, and an
+            # unscoped store handed to a request is a cross-tenant read.
+            raise RuntimeError("get_store() needs a business. Use worker_store() for "
+                               "background work that legitimately spans tenants.")
+        return PgStore(business_id)
+    return _json()
+
+
+def worker_store():
+    """The scheduler's store: every business, because a sweep for due posts is
+    cross-tenant by nature. The only unscoped door, deliberately named so that using it
+    anywhere else is obvious in a diff."""
+    if _override is not None:
+        return _override
+    if db.is_enabled():
+        return PgStore(None)
+    return _json()
+
+
+def set_store(store) -> None:
+    """Override both doors. Tests only."""
+    global _override, _json_store
+    _override = store
+    if store is None:
+        _json_store = None

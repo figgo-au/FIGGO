@@ -3,11 +3,20 @@ and worker (Kalam).
 
 Per PHASE1_PLAN.md §8, change this file only on a PR both of us approve.
 
-DRAFT — not yet agreed with Kalam. Differences from his plan to discuss:
-- Adds a `publishing` status between `scheduled` and `published`. Zernio returns
-  "processing" after publishNow, and a post in that window must not be picked up again.
-- Results are per platform, because one post goes to several platforms and they can
-  succeed and fail independently.
+DRAFT — under review between us. State of the discussion:
+
+Nikhil proposed, Kalam accepts:
+- A `publishing` status between `scheduled` and `published`. Zernio returns "processing"
+  after publishNow, and a post in that window must not be picked up again. Correct fix
+  for the double-publish race.
+- Per-platform results, because one post goes to several platforms and they can succeed
+  and fail independently.
+
+Kalam proposes, pending Nikhil:
+- `business_id` on `Post`, not only on `Campaign`. Every tenant-scoped query on posts
+  otherwise has to join through campaigns, which makes the filter easy to forget -- and
+  a forgotten filter shows one customer another customer's content. Denormalised here so
+  the filter is impossible to omit. Cheap now; a migration and a query rewrite later.
 """
 
 from __future__ import annotations
@@ -37,6 +46,7 @@ class PlatformResult(TypedDict):
 
 class Post(TypedDict):
     id: str
+    business_id: str            # denormalised from Campaign: see the note at the top
     campaign_id: str
     day: int
     scheduled_at: str           # UTC ISO-8601. Never local time.

@@ -15,14 +15,19 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field
 
+import auth
 import config
+import db
 import scheduler
-from business.profile import get_profile
+from business.onboarding import OnboardingIn, to_profile
+from business.profile import DEMO_BUSINESS, get_profile
+from pg_store import ensure_business
 from campaigns import agent
+from campaigns.starters import starters_for
 from publishing import get_publisher
 from store import get_store
 
@@ -33,13 +38,28 @@ MIN_LEAD = timedelta(minutes=1)
 
 @asynccontextmanager
 async def lifespan(_app):
+    # Before anything else: a database with no auth in front of it serves every business
+    # to anyone who asks. This raises unless someone opted into that explicitly.
+    auth.check_startup()
+    # Postgres when DATABASE_URL is set; the JSON store needs none of this.
+    if db.is_enabled():
+        applied = db.apply_migrations()
+        if applied:
+            logging.getLogger(__name__).info("applied migrations: %s", ", ".join(applied))
+        # Campaigns and posts carry a foreign key to businesses, so the row has to exist
+        # before anything can be written against it. Real businesses arrive through
+        # onboarding; this is only the sample agency the demo account shows.
+        ensure_business(DEMO_BUSINESS)
     worker = scheduler.Scheduler()
     worker.start()
     yield
     worker.stop()
 
 
-app = FastAPI(title="CareTide v1 — campaigns", lifespan=lifespan)
+# require_session is installed on the whole app rather than per route, so a route added
+# later is protected by default. auth.PUBLIC_PATHS is the allowlist of exceptions.
+app = FastAPI(title="CareTide v1 — campaigns", lifespan=lifespan,
+              dependencies=[Depends(auth.require_session)])
 
 
 class ChatIn(BaseModel):
@@ -72,19 +92,125 @@ def index():
 
 @app.get("/api/health")
 def health() -> dict:
+    """Status for the page header. Public, so it has to answer while signed out too."""
     publisher = get_publisher()
-    profile = get_profile()
-    return {
+    body = {
         "model": config.MODEL,
         "effort": config.EFFORT,
         "publisher": publisher.name,
         "live": publisher.live,
         "publisher_detail": publisher.describe(),
-        "business": profile["name"],
-        "business_is_demo": profile.get("is_demo", False),
-        "timezone": profile["timezone"],
-        "now_local": datetime.now(_tz()).strftime("%a %d %b %Y, %H:%M"),
+        "auth_required": auth.is_enabled(),
     }
+    identity = auth.current_identity()
+    if auth.is_enabled() and (identity is None or identity.business_id is None):
+        # Nobody signed in, or signed in but not onboarded: there is no business to name.
+        return {**body, "signed_in": identity is not None,
+                "needs_onboarding": identity is not None}
+
+    profile = get_profile()
+    tz = ZoneInfo(profile["timezone"])
+    return {**body,
+            "signed_in": identity is not None,
+            "needs_onboarding": False,
+            "business": profile["name"],
+            "business_is_demo": profile.get("is_demo", False),
+            # The UI picks its example briefs from this: a real estate prompt shown to a
+            # cafe is worse than showing none at all.
+            "industry": profile.get("industry"),
+            "timezone": profile["timezone"],
+            "now_local": datetime.now(tz).strftime("%a %d %b %Y, %H:%M")}
+
+
+# --- Accounts --------------------------------------------------------------------------
+
+class CredentialsIn(BaseModel):
+    email: EmailStr
+    # Supabase enforces its own minimum; this is only so an obviously empty one fails here
+    # rather than after a network round trip.
+    password: str = Field(min_length=8, max_length=200)
+
+
+def _account_state() -> dict:
+    identity = auth.current_identity()
+    if identity is None:
+        return {"signed_in": False}
+    return {"signed_in": True, "email": identity.email,
+            "needs_onboarding": identity.business_id is None}
+
+
+@app.post("/api/auth/signup")
+def signup(body: CredentialsIn, response: Response) -> dict:
+    """Create the account. The business itself is created later, by onboarding."""
+    if not auth.is_enabled():
+        raise HTTPException(503, "accounts are not configured on this server")
+    try:
+        session = auth.signup(body.email, body.password)
+    except auth.AuthError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    if session.get("access_token"):
+        auth.set_session_cookies(response, session)
+        return {"signed_in": True, "needs_onboarding": True}
+    # No token means the project has email confirmation switched on, so the account
+    # exists but cannot be used until the link is clicked. Say so plainly.
+    return {"signed_in": False, "needs_onboarding": True,
+            "confirm_email": True,
+            "message": "Check your email and click the link to finish signing up."}
+
+
+@app.post("/api/auth/login")
+def login(body: CredentialsIn, response: Response) -> dict:
+    if not auth.is_enabled():
+        raise HTTPException(503, "accounts are not configured on this server")
+    try:
+        session = auth.login(body.email, body.password)
+    except auth.AuthError as exc:
+        # Deliberately not distinguishing "no such account" from "wrong password":
+        # the difference tells an attacker which emails are registered.
+        raise HTTPException(401, "that email and password do not match") from exc
+    auth.set_session_cookies(response, session)
+    claims = auth.verify_token(session["access_token"])
+    return {"signed_in": True,
+            "needs_onboarding": auth.business_for_user(claims["sub"]) is None}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response) -> dict:
+    token = request.cookies.get(config.SESSION_COOKIE)
+    if token and auth.is_enabled():
+        auth.revoke(token)
+    auth.clear_session_cookies(response)
+    return {"signed_in": False}
+
+
+@app.get("/api/auth/me")
+def me() -> dict:
+    return _account_state()
+
+
+@app.post("/api/onboarding")
+def onboarding(body: OnboardingIn) -> dict:
+    """Create the business and bind it to the signed-in account.
+
+    Idempotent from the owner's point of view only in the sense that a second call is
+    refused: re-running it would create a second business and silently orphan the first,
+    along with every campaign already written for it.
+    """
+    identity = auth.current_identity()
+    if identity is None:
+        raise HTTPException(503, "onboarding needs accounts to be configured")
+    if identity.business_id is not None:
+        raise HTTPException(409, "this account already has a business")
+
+    profile = to_profile(body)
+    ensure_business(profile)
+    auth.link_user(identity.user_id, identity.email, profile["id"])
+    # Refresh the request's identity so anything after this point is correctly scoped.
+    auth.set_identity(auth.Identity(user_id=identity.user_id, email=identity.email,
+                                    business_id=profile["id"]))
+    return {"business": profile["name"], "business_id": profile["id"],
+            "timezone": profile["timezone"], "needs_onboarding": False}
 
 
 # --- Agent -----------------------------------------------------------------------------
@@ -97,6 +223,17 @@ def chat(body: ChatIn) -> dict:
 
 
 # --- Campaigns & posts -----------------------------------------------------------------
+
+@app.get("/api/starters")
+def starters() -> list[dict]:
+    """Ready-made briefs for an owner who has not asked for anything yet.
+
+    Briefs, not campaigns: the UI sends the one they pick through /api/chat like any
+    typed request, so nothing about generating, validating or storing a campaign is
+    duplicated here. Cheap enough to call on every page load.
+    """
+    return starters_for(get_profile())
+
 
 @app.get("/api/campaigns")
 def list_campaigns() -> list[dict]:

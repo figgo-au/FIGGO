@@ -186,6 +186,9 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
                                     time.fromisoformat(raw["time"]), tz)
         post = {
             "id": new_id("pst"),
+            # Denormalised from the campaign so a tenant-scoped query on posts never has
+            # to join to find its owner -- a filter you can forget is a filter that leaks.
+            "business_id": ctx.business_id,
             "campaign_id": campaign_id,
             "day": raw["day"],
             "scheduled_at": local_dt.astimezone(timezone.utc).isoformat(),

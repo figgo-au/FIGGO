@@ -7,6 +7,7 @@ v1-only overrides, but it never overrides a value already set at the root.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -46,3 +47,35 @@ PUBLISHER = os.getenv("PUBLISHER", "zernio" if ZERNIO_API_KEY else "dryrun")
 
 SCHEDULER_INTERVAL_S = int(os.getenv("SCHEDULER_INTERVAL_S", "20"))
 MAX_PUBLISH_ATTEMPTS = 3
+
+# --- Auth --------------------------------------------------------------------
+
+
+def _project_url_from_database_url() -> str:
+    """Supabase puts the project ref in the pooler username: `postgres.<ref>`.
+
+    Derived rather than configured twice, because two settings that must agree are two
+    settings that will eventually disagree. SUPABASE_URL overrides it.
+    """
+    match = re.search(r"postgres\.([a-z0-9]{16,})", os.getenv("DATABASE_URL", ""))
+    return f"https://{match.group(1)}.supabase.co" if match else ""
+
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/") or _project_url_from_database_url()
+# The publishable key, sent as the `apikey` header when we call signup and login for a
+# user. Never the service_role key: that one bypasses every restriction in the project,
+# so it has no business being in an app that serves requests.
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+# This project signs tokens with ES256 and publishes the public half as a JWKS, so there
+# is no shared signing secret in this app to leak. Only a legacy HS256 project needs one.
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
+
+SESSION_COOKIE = "ct_session"
+REFRESH_COOKIE = "ct_refresh"
+# Off for local http, on in production. A Secure cookie is simply not sent over http,
+# so defaulting this to 1 would silently break every local login.
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
+
+# Auth switches itself on once it is configured, the same way the database does. Serving
+# real tenant data with no auth has to be asked for out loud -- see auth.check_startup.
+ALLOW_OPEN_API = os.getenv("ALLOW_OPEN_API", "") == "1"
