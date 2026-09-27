@@ -9,3 +9,4 @@ pytest
 psycopg[binary,pool]
 PyJWT[crypto]
 email-validator
+python-multipart

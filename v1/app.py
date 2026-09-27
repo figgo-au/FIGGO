@@ -16,16 +16,17 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
 
 import auth
+import brand
 import config
 import db
 import scheduler
 from business.onboarding import OnboardingIn, to_profile
-from business.profile import DEMO_BUSINESS, get_profile
+from business.profile import DEMO_BUSINESS, current_business_id, get_profile
 from pg_store import ensure_business
 from campaigns import agent
 from campaigns.starters import starters_for
@@ -240,6 +241,76 @@ def chat_stream(body: ChatIn):
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/stats")
+def stats() -> dict:
+    """What the dashboard counts. Only things we can actually measure.
+
+    There are no engagement numbers here on purpose: likes, reach and follower growth come
+    from the platforms, and we are not reading them back yet. Inventing them, or quietly
+    showing zeroes as though they were real, is worse than saying so.
+    """
+    now = datetime.now(timezone.utc)
+    posts = [p for c in get_store().list_campaigns() for p in c["posts"]]
+    published = [p for p in posts if p["status"] == "published"]
+    week_ahead = now + timedelta(days=7)
+
+    by_platform: dict[str, int] = {}
+    for p in published:
+        for platform, r in (p.get("results") or {}).items():
+            if r.get("status") == "published":
+                by_platform[platform] = by_platform.get(platform, 0) + 1
+
+    def upcoming(p) -> bool:
+        return p["status"] in ("scheduled", "awaiting_approval") and             now <= datetime.fromisoformat(p["scheduled_at"]) <= week_ahead
+
+    return {
+        "campaigns": len(get_store().list_campaigns()),
+        "posts_total": len(posts),
+        "published": len(published),
+        "published_30d": sum(1 for p in published
+                             if datetime.fromisoformat(p["scheduled_at"]) >= now - timedelta(days=30)),
+        "scheduled": sum(1 for p in posts if p["status"] == "scheduled"),
+        "awaiting": sum(1 for p in posts if p["status"] == "awaiting_approval"),
+        "failed": sum(1 for p in posts if p["status"] == "failed"),
+        "next_7_days": sum(1 for p in posts if upcoming(p)),
+        "by_platform": by_platform,
+        "engagement_available": False,
+    }
+
+
+# --- Brand: style references ------------------------------------------------------------
+
+@app.get("/api/brand/assets")
+def brand_assets() -> list[dict]:
+    return [{k: v for k, v in a.items() if k != "path"} for a in brand.list_assets(current_business_id())]
+
+
+@app.post("/api/brand/assets")
+async def upload_brand_asset(file: UploadFile = File(...), note: str = Form("")) -> dict:
+    blob = await file.read()
+    try:
+        asset = brand.save_asset(current_business_id(), file.filename or "upload",
+                                 file.content_type or "", blob, note)
+    except brand.BrandError as exc:
+        raise HTTPException(400, str(exc))
+    return {k: v for k, v in asset.items() if k != "path"}
+
+
+@app.delete("/api/brand/assets/{asset_id}")
+def delete_brand_asset(asset_id: str) -> dict:
+    if not brand.delete_asset(current_business_id(), asset_id):
+        raise HTTPException(404, "no such reference")
+    return {"ok": True}
+
+
+@app.get("/api/brand/assets/{asset_id}/file")
+def brand_asset_file(asset_id: str):
+    asset = brand.get_asset(current_business_id(), asset_id)
+    if asset is None or not Path(asset["path"]).exists():
+        raise HTTPException(404, "no such reference")
+    return FileResponse(asset["path"], media_type=asset["content_type"])
 
 
 @app.get("/api/business")

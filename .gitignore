@@ -38,3 +38,7 @@ htmlcov/
 
 # v1 runtime data: campaigns, generated images
 v1/data/
+
+# node deps for the headless UI test
+node_modules/
+package-lock.json
