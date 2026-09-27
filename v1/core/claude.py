@@ -39,6 +39,16 @@ _PRICES = {
     "claude-haiku-4-5": (1.00, 5.00),
 }
 
+# Not every model accepts `effort`. Haiku 4.5 and the 4.5-generation Sonnet reject it with
+# a 400, which in an agent loop looks like the model failing rather than a bad request.
+# Anything that takes it: Fable 5/5.1, Opus 5/4.8/4.7/4.6, Sonnet 5.
+_NO_EFFORT_PREFIXES = ("claude-haiku", "claude-sonnet-4-5", "claude-3")
+
+
+def supports_effort(model: str) -> bool:
+    return not model.startswith(_NO_EFFORT_PREFIXES)
+
+
 _client: anthropic.Anthropic | None = None
 
 
@@ -115,9 +125,10 @@ def _request_params(system: str, tools: list[dict], messages: list) -> dict:
         system=system,
         tools=tools,
         messages=messages,
-        output_config={"effort": config.EFFORT},
         cache_control={"type": "ephemeral"},
     )
+    if supports_effort(config.MODEL):
+        params["output_config"] = {"effort": config.EFFORT}
     if config.FALLBACKS == "default":
         # The scalar "default" form needs this header; the older array form uses
         # server-side-fallback-2026-06-01. Passed raw because SDK typings lag the feature.

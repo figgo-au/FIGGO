@@ -205,6 +205,16 @@ def _anthropic_model() -> str:
     return os.getenv("CARETIDE_MODEL", "claude-sonnet-5")
 
 
+# Not every model accepts `effort`. Haiku 4.5 and the 4.5-generation Sonnet reject it with
+# a 400, which in an agent loop looks like the model failing rather than a bad request.
+# Anything that takes it: Fable 5/5.1, Opus 5/4.8/4.7/4.6, Sonnet 5.
+_NO_EFFORT_PREFIXES = ("claude-haiku", "claude-sonnet-4-5", "claude-3")
+
+
+def supports_effort(model: str) -> bool:
+    return not model.startswith(_NO_EFFORT_PREFIXES)
+
+
 def _anthropic_effort() -> str:
     """Kalam's latency dial: low effort keeps thinking on but replies quick (B2)."""
     return os.getenv("CARETIDE_EFFORT", "low")
@@ -214,7 +224,7 @@ def _anthropic_chat(system: str, messages: list[dict]) -> str:
     resp = _anthropic().messages.create(
         model=_anthropic_model(),
         max_tokens=2048,
-        output_config={"effort": _anthropic_effort()},
+        **({"output_config": {"effort": _anthropic_effort()}} if supports_effort(_anthropic_model()) else {}),
         # The system prompt is the one stable prefix in the request, so it's the only
         # thing worth caching -- history after it changes every turn.
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
@@ -245,7 +255,7 @@ def _anthropic_chat_tools(system: str, messages: list[dict], tools: list[dict]):
     resp = _anthropic().messages.create(
         model=_anthropic_model(),
         max_tokens=2048,
-        output_config={"effort": _anthropic_effort()},
+        **({"output_config": {"effort": _anthropic_effort()}} if supports_effort(_anthropic_model()) else {}),
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         tools=[{"name": t["name"], "description": t["description"],
                 "input_schema": t["input_schema"]} for t in tools],
@@ -270,7 +280,7 @@ def _anthropic_structured(system: str, user_text: str, schema: dict) -> dict:
     resp = _anthropic().messages.create(
         model=_anthropic_model(),
         max_tokens=1024,
-        output_config={"effort": _anthropic_effort()},
+        **({"output_config": {"effort": _anthropic_effort()}} if supports_effort(_anthropic_model()) else {}),
         system=system,
         tools=[tool],
         tool_choice={"type": "tool", "name": "record_call_report"},

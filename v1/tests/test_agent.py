@@ -173,3 +173,17 @@ def test_save_campaign_is_strict_and_the_system_prompt_is_stable(isolated):
     run(a)
     run(b)
     assert a.requests[0]["system"] == b.requests[0]["system"]   # cacheable: no dates, no ids
+
+
+def test_effort_is_dropped_for_models_that_reject_it(isolated, monkeypatch):
+    """Haiku 4.5 and 4.5-era Sonnet 400 on `effort`, which in a loop looks like the
+    model failing rather than a bad request."""
+    from core.claude import supports_effort
+    assert supports_effort("claude-opus-5") and supports_effort("claude-sonnet-5")
+    assert not supports_effort("claude-haiku-4-5") and not supports_effort("claude-sonnet-4-5")
+
+    import config as cfg
+    monkeypatch.setattr(cfg, "MODEL", "claude-haiku-4-5")
+    fake = FakeClaude(response(text("Hi.")))
+    run(fake)
+    assert "output_config" not in fake.requests[0]
