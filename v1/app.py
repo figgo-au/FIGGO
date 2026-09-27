@@ -25,6 +25,7 @@ import brand
 import config
 import db
 import scheduler
+import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile
 from pg_store import ensure_business
@@ -278,6 +279,7 @@ def stats() -> dict:
         "next_7_days": sum(1 for p in posts if upcoming(p)),
         "by_platform": by_platform,
         "engagement_available": False,
+        "usage_today": usage_guard.today(current_business_id()),
     }
 
 

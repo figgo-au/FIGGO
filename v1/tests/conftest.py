@@ -12,6 +12,7 @@ import config
 import publishing
 import session_store
 import store as store_module
+import usage_guard
 from campaigns import tools
 from publishing.dryrun import DryRunPublisher
 
@@ -41,6 +42,7 @@ def isolated(tmp_path, monkeypatch):
     # real DATABASE_URL would otherwise make ordinary agent tests fail on that constraint.
     # tests/test_session_store.py switches this back on for itself.
     session_store.set_enabled_for_tests(False)
+    usage_guard.set_enabled_for_tests(False)   # same reasoning; tests/test_usage_guard.py re-enables
     yield SimpleNamespace(store=s, publisher=pub, tmp=tmp_path)
     publishing.set_publisher(None)
     store_module.set_store(None)
