@@ -65,6 +65,36 @@ def test_starter_ids_are_unique(industry):
     assert len(set(ids)) == len(ids)
 
 
+# --- baseline_brief: the auto-write-at-signup pipeline's source text -------------------
+
+@pytest.mark.parametrize("industry", ALL_INDUSTRIES)
+def test_baseline_brief_asks_for_fourteen_days_not_seven(industry):
+    brief = mod.baseline_brief(profile(industry=industry), days=14)
+    assert "14-day campaign" in brief
+    assert "7-day campaign" not in brief
+
+
+@pytest.mark.parametrize("industry", ALL_INDUSTRIES)
+def test_baseline_brief_is_the_industrys_introduce_starter(industry):
+    """Not a new brief written for this -- the same "introduce the business" starter every
+    industry already offers as its natural first campaign, just for more days."""
+    p = profile(industry=industry)
+    introduce = next(s for s in starters_for(p) if s["id"] == "introduce")
+    assert introduce["brief"].replace("7-day", "14-day") == mod.baseline_brief(p, days=14)
+
+
+@pytest.mark.parametrize("industry", ALL_INDUSTRIES)
+def test_baseline_brief_still_forbids_invented_facts(industry):
+    brief = mod.baseline_brief(profile(industry=industry))
+    assert "Do not invent prices" in brief
+    assert "no specific offer" in brief
+
+
+def test_baseline_brief_no_template_placeholder_survives():
+    for industry in ALL_INDUSTRIES:
+        assert "{" not in mod.baseline_brief(profile(industry=industry))
+
+
 # --- the profile is used, and gaps in it do not break anything -------------------------
 
 def test_the_business_name_appears():

@@ -98,6 +98,21 @@ def ensure_business(profile: dict) -> None:
         )
 
 
+def mark_baseline_generated(business_id: str) -> None:
+    """Flip the one-way switch: this business's first-two-weeks auto-generation has run.
+    Called once, after the campaign is actually saved -- never before, so a failed attempt
+    (the agent asks a question instead of saving) leaves the door open to retry.
+
+    A no-op without a database, same as the rest of the storage layer: the demo business
+    and local dev never really "onboard", so there is nothing to flip and nothing to crash.
+    """
+    if not db.is_enabled():
+        return
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE businesses SET baseline_generated_at = now() WHERE id = %s", (business_id,))
+
+
 class PgStore:
     """Bound to one business, or to none at all for the worker's cross-tenant sweep."""
 

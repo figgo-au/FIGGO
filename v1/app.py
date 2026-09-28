@@ -28,9 +28,9 @@ import scheduler
 import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
-from pg_store import ensure_business
+from pg_store import ensure_business, mark_baseline_generated
 from campaigns import agent, rules
-from campaigns.starters import starters_for
+from campaigns.starters import baseline_brief, starters_for
 from publishing import get_publisher
 from store import get_store
 
@@ -220,7 +220,10 @@ def onboarding(body: OnboardingIn) -> dict:
     auth.set_identity(auth.Identity(user_id=identity.user_id, email=identity.email,
                                     business_id=profile["id"]))
     return {"business": profile["name"], "business_id": profile["id"],
-            "timezone": profile["timezone"], "needs_onboarding": False}
+            "timezone": profile["timezone"], "needs_onboarding": False,
+            # Tells the front end whether to call /api/campaigns/first-two-weeks right
+            # after landing on the dashboard. Onboarding itself never waits on generation.
+            "start_posting": body.start_posting}
 
 
 # --- Agent -----------------------------------------------------------------------------
@@ -246,6 +249,38 @@ def chat_stream(body: ChatIn):
     def events():
         for kind, data in agent.stream_message(body.message.strip(), session_id=body.session_id):
             yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/campaigns/first-two-weeks")
+def first_two_weeks():
+    """Write and schedule this business's first 14 days, the moment they say "start
+    today" at signup -- same server-sent-events shape as /api/chat/stream, same agent, same
+    rules, just kicked off with a system-authored brief instead of a typed one.
+
+    Exactly once per business: baseline_generated_at is checked before starting and only
+    set once the campaign is actually saved, not before -- a failed attempt (the agent asks
+    a question instead of saving, which its brief is written not to need) leaves the door
+    open to retry rather than refusing forever. Two overlapping calls for the same business
+    can't both write a campaign either way: agent.handle_message's usage_guard already
+    refuses a second turn while one is in flight.
+    """
+    business_id = current_business_id()
+    profile = get_profile(business_id)
+    if profile.get("baseline_generated_at"):
+        raise HTTPException(409, "the first two weeks have already been written for this business")
+    brief = baseline_brief(profile, days=14)
+
+    def events():
+        saved = False
+        for kind, data in agent.stream_message(brief, business_id=business_id, origin="baseline"):
+            if kind == "result" and data.get("campaign"):
+                saved = True
+            yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+        if saved:
+            mark_baseline_generated(business_id)
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -48,6 +49,10 @@ class OnboardingIn(BaseModel):
     team: list[dict] = Field(default_factory=list, max_length=20)
     brand_voice: str | None = Field(default=None, max_length=2000)
     avoid: list[str] = Field(default_factory=list, max_length=20)
+    # "date" (a future start) isn't offered: rules.py requires every campaign's first post
+    # to be dated today (or tomorrow after 10pm local) -- a deliberate freshness rule, not
+    # an oversight, and changing it is a separate, shared-file decision, not this ticket's.
+    start_posting: Literal["today", "manual"] = "today"
 
     @field_validator("state")
     @classmethod
