@@ -27,7 +27,7 @@ from campaigns import rules
 from campaigns.playbooks import CAMPAIGN_TYPES
 from contracts import PLATFORMS
 from core.claude import ToolReply
-from media import placeholder
+from media import compositor
 from store import get_store, new_id, utcnow
 
 
@@ -247,7 +247,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
             "results": {},
             "error": None,
         }
-        post["media_path"] = str(placeholder.render(post=post, business_name=profile["name"],
+        post["media_path"] = str(compositor.render(post=post, business_name=profile["name"],
                                                     total_days=total, local_dt=local_dt))
         posts.append(post)
 

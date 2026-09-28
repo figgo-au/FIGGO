@@ -65,7 +65,18 @@ def _get_pool():
             ) from exc
         _pool = ConnectionPool(
             dsn(), min_size=1, max_size=5, open=True, timeout=30,
-            kwargs={"autocommit": True},
+            # prepare_threshold=None: Supabase's pooler connection string (port 6543,
+            # "Transaction pooler"/Supavisor) hands out a different backend session per
+            # transaction, shared across many clients. psycopg3's default behaviour --
+            # server-side-prepare a query after it's run 5 times -- assumes one backend
+            # session per connection, which a transaction pooler doesn't give: two pooled
+            # app connections can be routed to the same backend session at different
+            # moments and collide on the same prepared-statement name, raising
+            # DuplicatePreparedStatement. Disabling server-side prepare (falling back to
+            # the simple query protocol every time) is Supabase's own documented fix, and
+            # it's what surfaced these errors the first time this app ran against a real
+            # Supabase project instead of local Postgres.
+            kwargs={"autocommit": True, "prepare_threshold": None},
         )
     return _pool
 
