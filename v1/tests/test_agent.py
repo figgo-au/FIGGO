@@ -110,6 +110,25 @@ def test_saving_again_replaces_an_unapproved_draft(isolated):
     assert not old_ids & set(second["campaign"]["post_ids"])
 
 
+def test_a_session_id_cannot_be_reused_by_a_different_business(isolated):
+    """session_id is a bare string the browser echoes back on every /api/chat call. If the
+    business that created it didn't have to match the business asking to continue it, one
+    tenant could carry on another tenant's conversation -- and get a campaign written into
+    their business -- just by supplying that id. The caller's own business_id must win.
+    """
+    claude.set_client(FakeClaude(response(text("Hi, tell me more."))))
+    first = agent.handle_message("Hello", business_id="business-a")
+    sid = first["session_id"]
+    assert agent._sessions[sid].ctx.business_id == "business-a"
+
+    claude.set_client(FakeClaude(response(text("Hi."))))
+    second = agent.handle_message("Hello", session_id=sid, business_id="business-b")
+
+    assert second["session_id"] != sid                                  # not reused
+    assert agent._sessions[second["session_id"]].ctx.business_id == "business-b"
+    assert agent._sessions[sid].ctx.business_id == "business-a"         # left untouched
+
+
 def test_an_approved_campaign_cannot_be_replaced(isolated):
     first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
                            response(text("Saved."))))

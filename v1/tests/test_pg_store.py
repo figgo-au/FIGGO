@@ -103,6 +103,37 @@ def test_due_posts_is_scoped_to_one_business(tenants):
     assert all(p["business_id"] == tenants.a_id for p in tenants.alpha.due_posts())
 
 
+def test_overdue_unapproved_is_scoped_to_one_business(tenants):
+    # a1/b1 are PAST but "scheduled", not "awaiting_approval" -- add ones that actually are.
+    a3, b2 = f"pst_a3_{tenants.tag}", f"pst_b2_{tenants.tag}"
+    tenants.alpha.save_campaign(make_campaign(tenants.a_cmp, tenants.a_id),
+                                [make_post(a3, tenants.a_id, tenants.a_cmp, 3, PAST)])
+    tenants.beta.save_campaign(make_campaign(tenants.b_cmp, tenants.b_id),
+                               [make_post(b2, tenants.b_id, tenants.b_cmp, 2, PAST)])
+
+    found = {p["id"] for p in tenants.alpha.overdue_unapproved()}
+    assert a3 in found
+    assert b2 not in found
+
+
+def test_worker_store_sees_every_tenants_overdue_unapproved(tenants):
+    a3, b2 = f"pst_a3_{tenants.tag}", f"pst_b2_{tenants.tag}"
+    tenants.alpha.save_campaign(make_campaign(tenants.a_cmp, tenants.a_id),
+                                [make_post(a3, tenants.a_id, tenants.a_cmp, 3, PAST)])
+    tenants.beta.save_campaign(make_campaign(tenants.b_cmp, tenants.b_id),
+                               [make_post(b2, tenants.b_id, tenants.b_cmp, 2, PAST)])
+
+    found = {p["id"] for p in tenants.worker.overdue_unapproved()}
+    assert {a3, b2} <= found
+
+
+def test_overdue_unapproved_ignores_posts_not_yet_due(tenants):
+    future_id = f"pst_a3_{tenants.tag}"
+    tenants.alpha.save_campaign(make_campaign(tenants.a_cmp, tenants.a_id),
+                                [make_post(future_id, tenants.a_id, tenants.a_cmp, 3, FUTURE)])
+    assert future_id not in {p["id"] for p in tenants.alpha.overdue_unapproved()}
+
+
 def test_posts_with_status_is_scoped_to_one_business(tenants):
     found = tenants.alpha.posts_with_status("scheduled")
     assert tenants.b1 not in [p["id"] for p in found]

@@ -238,3 +238,19 @@ class PgStore:
                         f" AND scheduled_at <= %s{scope} ORDER BY scheduled_at",
                         [now] + params)
             return [_post_row(r) for r in cur.fetchall()]
+
+    def overdue_unapproved(self, now: datetime | None = None) -> list[Post]:
+        """Posts nobody approved before their time came.
+
+        The scheduler only ever publishes `scheduled` posts, so one left `awaiting_approval`
+        was never at risk of going out unapproved -- but it was also never at risk of
+        *telling anyone*. This is the other half of `due_posts`: what the sweep in
+        `scheduler.py` moves to `expired` instead of silently leaving stuck.
+        """
+        now = now or datetime.now(timezone.utc)
+        scope, params = self._scope()
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute(f"SELECT {_POST_SELECT} FROM posts WHERE status = 'awaiting_approval'"
+                        f" AND scheduled_at <= %s{scope} ORDER BY scheduled_at",
+                        [now] + params)
+            return [_post_row(r) for r in cur.fetchall()]

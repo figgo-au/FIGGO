@@ -112,6 +112,12 @@ class Store:
         return [p for p in self.posts_with_status("scheduled")
                 if datetime.fromisoformat(p["scheduled_at"]) <= now]
 
+    def overdue_unapproved(self, now: datetime | None = None) -> list[Post]:
+        """The other half of `due_posts`: posts nobody approved before their time came."""
+        now = now or utcnow()
+        return [p for p in self.posts_with_status("awaiting_approval")
+                if datetime.fromisoformat(p["scheduled_at"]) <= now]
+
 
 _json_store: Store | None = None
 _override = None

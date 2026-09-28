@@ -4,9 +4,13 @@ A session is one conversation. The customer's first message is usually the whole
 if something essential is missing the agent asks, and the customer's reply continues the
 same session. The campaign exists once `save_campaign` succeeds.
 
-Sessions live in memory. They hold Claude's raw response content, thinking blocks included,
-which must be sent back unchanged on the next turn. A server restart loses conversations in
-progress, but never a saved campaign.
+Sessions live in an in-process dict, the fast path within one worker, and are also written
+through to Postgres via `session_store` after every turn when a database is configured --
+so a restart or a second worker picks the conversation up rather than losing or splitting
+it. Without a database (local dev, most tests) the dict is the only copy, same as before.
+They hold Claude's raw response content, thinking blocks included, which must be sent back
+unchanged on the next turn. A saved campaign was never at risk either way: `save_campaign`
+writes straight to the posts table, not to the session.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 
+import session_store
+import usage_guard
 from business.profile import get_profile
 from campaigns import tools
 from campaigns.prompts import SYSTEM_PROMPT
@@ -51,37 +57,69 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
     """Send the customer's message to the agent. Returns its reply, and the campaign if one
     was saved during this turn."""
     business_id = business_id or get_profile()["id"]
-    session = _sessions.get(session_id) if session_id else None
-    if session is None:
-        session = _new_session(business_id)
 
-    with session.lock:   # one turn at a time per conversation
-        ctx = session.ctx
-        if not ctx.prompt:
-            ctx.prompt = text
-        ctx.source_texts.append(text)
-        before = ctx.campaign_id and get_store().get_campaign(ctx.campaign_id)
-        before_ids = set(before["post_ids"]) if before else set()
+    try:
+        usage_guard.check_and_enter(business_id)
+    except usage_guard.UsageLimitError as exc:
+        log.warning("turn refused for %s: %s", business_id, exc)
+        return {"session_id": session_id, "reply": str(exc), "campaign": None, "error": str(exc)}
 
-        session.messages.append({"role": "user", "content": text})
-        try:
-            result = claude.run_turn(
-                system=SYSTEM_PROMPT,
-                tools=tools.TOOLS,
-                messages=session.messages,
-                dispatch=lambda name, args: tools.dispatch(name, args, ctx),
-                on_event=on_event,
-            )
-        except claude.AgentError as exc:
-            log.warning("agent turn failed: %s", exc)
-            return {"session_id": session.id, "reply": f"Sorry, I couldn't finish that: {exc}",
-                    "campaign": None, "error": str(exc)}
+    cost_this_turn = 0.0
+    try:
+        session = _sessions.get(session_id) if session_id else None
+        if session is not None and session.ctx.business_id != business_id:
+            # session_id is a bare string the browser echoes back on every call. Trusting it
+            # over the caller's own identity would let one business continue another's
+            # conversation -- and its campaign -- just by supplying that id, guessed or
+            # otherwise obtained. The caller's business_id always wins; a mismatch gets a new
+            # session rather than someone else's.
+            log.warning("session %s belongs to a different business than the caller; starting "
+                        "a new one instead of reusing it", session_id)
+            session = None
+        if session is None and session_id:
+            # Not in this process's cache -- another worker may have handled the last turn, or
+            # this one just restarted. session_store scopes its lookup by business_id itself,
+            # so a session belonging to someone else comes back exactly like one that never
+            # existed, the same guarantee as the in-memory check just above.
+            session = session_store.load(session_id, business_id)
+            if session is not None:
+                _sessions[session.id] = session
+        if session is None:
+            session = _new_session(business_id)
 
-        for k in ("input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "requests"):
-            setattr(session.usage, k, getattr(session.usage, k) + getattr(result.usage, k))
+        with session.lock:   # one turn at a time per conversation
+            ctx = session.ctx
+            if not ctx.prompt:
+                ctx.prompt = text
+            ctx.source_texts.append(text)
+            before = ctx.campaign_id and get_store().get_campaign(ctx.campaign_id)
+            before_ids = set(before["post_ids"]) if before else set()
 
-        campaign = get_store().get_campaign(ctx.campaign_id) if ctx.campaign_id else None
-        saved_now = bool(campaign) and set(campaign["post_ids"]) != before_ids
+            session.messages.append({"role": "user", "content": text})
+            try:
+                result = claude.run_turn(
+                    system=SYSTEM_PROMPT,
+                    tools=tools.TOOLS,
+                    messages=session.messages,
+                    dispatch=lambda name, args: tools.dispatch(name, args, ctx),
+                    on_event=on_event,
+                )
+            except claude.AgentError as exc:
+                log.warning("agent turn failed: %s", exc)
+                session_store.save(session)   # keep the conversation so far, not just the failure
+                # No usage figure survives an AgentError, so the spend cap under-counts this
+                # attempt -- an acceptable gap: it errs toward letting a customer through,
+                # not toward blocking one who hasn't actually spent anything yet.
+                return {"session_id": session.id, "reply": f"Sorry, I couldn't finish that: {exc}",
+                        "campaign": None, "error": str(exc)}
+
+            for k in ("input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "requests"):
+                setattr(session.usage, k, getattr(session.usage, k) + getattr(result.usage, k))
+            cost_this_turn = result.usage.cost_usd()
+
+            campaign = get_store().get_campaign(ctx.campaign_id) if ctx.campaign_id else None
+            saved_now = bool(campaign) and set(campaign["post_ids"]) != before_ids
+            session_store.save(session)
 
         log.info("turn done in %.1fs, %d requests, $%.4f", result.seconds, result.usage.requests,
                  result.usage.cost_usd())
@@ -93,6 +131,8 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             "usage": result.usage.as_dict(),
             "seconds": round(result.seconds, 1),
         }
+    finally:
+        usage_guard.record_and_exit(business_id, cost_this_turn)
 
 
 # --- Streaming ----------------------------------------------------------------------------

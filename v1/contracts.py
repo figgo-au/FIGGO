@@ -12,11 +12,19 @@ Nikhil proposed, Kalam accepts:
 - Per-platform results, because one post goes to several platforms and they can succeed
   and fail independently.
 
-Kalam proposes, pending Nikhil:
+Kalam proposed, Nikhil agreed (2026-09-28 handover: "you were right"):
 - `business_id` on `Post`, not only on `Campaign`. Every tenant-scoped query on posts
   otherwise has to join through campaigns, which makes the filter easy to forget -- and
   a forgotten filter shows one customer another customer's content. Denormalised here so
-  the filter is impossible to omit. Cheap now; a migration and a query rewrite later.
+  the filter is impossible to omit.
+
+Kalam proposes, pending Nikhil:
+- An `expired` status on `Post`. A post left `awaiting_approval` past its scheduled time
+  had nowhere to go before this: the scheduler correctly never publishes it (only
+  `scheduled` posts are due), but nothing told anyone, and the dashboard kept counting it
+  as actionable -- real data from Nikhil's demo showed four posts stuck like this at once.
+  A sweep in `scheduler.py` moves it here automatically; from `expired`, rescheduling a
+  new time sends it back to `awaiting_approval`, or it can be discarded.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ PostStatus = Literal[
     "publishing",          # sent to the publisher, not confirmed live yet
     "published",           # live on at least one platform, nothing left in flight
     "failed",              # nothing went live and retries are exhausted
+    "expired",             # still awaiting approval when its scheduled time passed
 ]
 
 Platform = Literal["instagram", "facebook", "google_business"]

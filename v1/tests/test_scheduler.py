@@ -17,15 +17,20 @@ def seed_post(store, *, status="scheduled", minutes_from_now=-1, platforms=("ins
     media = (tmp or Path(".")) / "m.jpg"
     media.write_bytes(b"jpg")
     at = datetime.now(timezone.utc) + timedelta(minutes=minutes_from_now)
+    pid = f"pst_{len(store.posts_with_status('scheduled','awaiting_approval','published','failed','publishing','expired'))}"
+    # Each post gets its own campaign id: /api/stats reads posts through list_campaigns(),
+    # so seeding a second post under a shared, hardcoded campaign id would overwrite the
+    # first campaign's post_ids and silently drop it from anything that counts by campaign.
+    cid = f"cmp_{pid}"
     post = {
-        "id": f"pst_{len(store.posts_with_status('scheduled','awaiting_approval','published','failed','publishing'))}",
-        "campaign_id": "cmp_1", "day": 1, "scheduled_at": at.isoformat(), "timezone": "Australia/Sydney",
+        "id": pid,
+        "campaign_id": cid, "day": 1, "scheduled_at": at.isoformat(), "timezone": "Australia/Sydney",
         "angle": "Just listed", "platforms": list(platforms),
         "instagram_caption": "Hello", "facebook_post": "Hello FB", "google_business_post": "",
         "hashtags": ["#A", "#B", "#C"], "image_headline": "H", "image_brief": "B", "rationale": "R",
         "media_path": str(media), "status": status, "attempts": 0, "results": {}, "error": None,
     }
-    store.save_campaign({"id": "cmp_1", "business_id": "demo", "campaign_type": "new_listing", "title": "T",
+    store.save_campaign({"id": cid, "business_id": "demo", "campaign_type": "new_listing", "title": "T",
                          "goal": "G", "summary": "S", "prompt": "P",
                          "created_at": datetime.now(timezone.utc).isoformat(),
                          "post_ids": [post["id"]]}, [post])
@@ -48,10 +53,44 @@ def test_a_post_that_isnt_due_is_left_alone(isolated):
     assert isolated.store.get_post(pid)["status"] == "scheduled"
 
 
-def test_an_unapproved_post_never_publishes_on_its_own(isolated):
-    pid = seed_post(isolated.store, status="awaiting_approval", tmp=isolated.tmp)
+def test_an_overdue_unapproved_post_expires_instead_of_publishing(isolated):
+    """The scheduler only ever picks up 'scheduled' posts, so this one was never at risk
+    of publishing -- but before the expiry sweep it sat in 'awaiting_approval' forever
+    with nothing telling anyone. Real data showed four posts stuck exactly like this.
+    """
+    pid = seed_post(isolated.store, status="awaiting_approval", tmp=isolated.tmp)   # overdue by default
+    scheduler.tick()
+    assert isolated.store.get_post(pid)["status"] == "expired"
+    assert isolated.publisher.sent == []
+
+
+def test_an_unapproved_post_not_yet_due_is_left_alone(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=30, tmp=isolated.tmp)
     scheduler.tick()
     assert isolated.store.get_post(pid)["status"] == "awaiting_approval"
+
+
+def test_rescheduling_an_expired_post_makes_it_actionable_again(isolated):
+    pid = seed_post(isolated.store, status="expired", minutes_from_now=-60, tmp=isolated.tmp)
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    r = TestClient(app_module.app).patch(f"/api/posts/{pid}",
+                                         json={"date": future.date().isoformat(), "time": "09:00"})
+    assert r.status_code == 200
+    assert r.json()["status"] == "awaiting_approval"
+
+
+def test_discarding_an_expired_post_removes_it(isolated):
+    pid = seed_post(isolated.store, status="expired", tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/discard")
+    assert r.status_code == 200
+    assert isolated.store.get_post(pid) is None
+
+
+def test_discard_refuses_a_post_that_isnt_awaiting_approval_or_expired(isolated):
+    pid = seed_post(isolated.store, status="published", tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/discard")
+    assert r.status_code == 409
+    assert isolated.store.get_post(pid) is not None
 
 
 def test_a_post_can_only_be_claimed_once(isolated):
@@ -128,3 +167,14 @@ def test_publish_now_skips_the_queue(isolated):
 def test_health_reports_dry_run_and_the_demo_business(isolated):
     h = TestClient(app_module.app).get("/api/health").json()
     assert h["live"] is False and h["business_is_demo"] is True
+
+
+def test_stats_counts_expired_separately_from_awaiting(isolated):
+    """The dashboard bug this whole feature exists for: an overdue post must stop being
+    counted as 'awaiting' the moment it can no longer be acted on as one.
+    """
+    seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    seed_post(isolated.store, status="expired", minutes_from_now=-60, tmp=isolated.tmp)
+    stats = TestClient(app_module.app).get("/api/stats").json()
+    assert stats["awaiting"] == 1
+    assert stats["expired"] == 1
