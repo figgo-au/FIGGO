@@ -210,6 +210,7 @@
   .ap-pill.published { background:#E3F6E9; color:var(--ok); }
   .ap-pill.failed { background:#FDECEC; color:var(--danger); }
   .ap-pill.expired { background:#F1E1E1; color:#8A2B2B; }
+  .ap-pill.source-baseline { background:var(--brand-soft); color:var(--brand); }
   .ap-pill.thumb { display:flex; align-items:center; gap:4px; white-space:normal; }
   .ap-pill.thumb img { width:14px; height:14px; border-radius:3px; object-fit:cover; flex:none; }
   .ap-pill.thumb span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; }
@@ -524,6 +525,7 @@
       <h1 class="ap-h1">Posts</h1>
       <p class="ap-lede">Everything written for you, newest first.</p>
       <div class="ap-row" id="postFilters"></div>
+      <div class="ap-row" id="postSourceFilters"></div>
       <div class="ap-card"><div id="postList"></div></div>
     </section>
 
@@ -754,7 +756,7 @@ $("obForm").addEventListener("submit", async (e) => {
 // --- app shell --------------------------------------------------------------------------
 
 let VIEW = "dash", POSTS = [], CAMPAIGNS = [], STATS = {}, PROFILE = null;
-let CAL_MONTH = null, DRAWER_DAY = null, POST_FILTER = "all", AUTH_ON = false;
+let CAL_MONTH = null, DRAWER_DAY = null, POST_FILTER = "all", POST_SOURCE_FILTER = "all", AUTH_ON = false;
 
 const VIEWS = ["dash", "calendar", "chat", "posts", "brand", "accounts"];
 
@@ -997,11 +999,16 @@ function needsHtml() {
 function itemHtml(p) {
   const {time, weekday} = localParts(p.scheduled_at);
   const d = new Date(p.scheduled_at).toLocaleDateString("en-AU", {timeZone: TZ, day: "numeric", month: "short"});
+  // Customer-initiated is the default, expected case and stays unlabelled; a badge only
+  // for baseline (auto-written at signup) is the thing worth calling out.
+  const sourceBadge = p.source === "baseline"
+    ? `<span class="ap-pill source-baseline">written for you</span>` : "";
   return `<div class="ap-item" data-open="${localParts(p.scheduled_at).date}">
     <img src="/media/${p.id}.jpg" alt="" loading="lazy">
     <span class="when">${weekday.slice(0, 3)} ${d}, ${time}</span>
     <span class="what">${esc(p.angle)} — <span class="ap-note">${esc(p.campaign_title)}</span></span>
     <span class="ap-pill ${p.status}">${p.status.replace("_", " ")}</span>
+    ${sourceBadge}
   </div>`;
 }
 
@@ -1141,12 +1148,22 @@ function wireDragDrop() {
 const FILTERS = [["all", "All"], ["awaiting_approval", "Awaiting approval"], ["scheduled", "Scheduled"],
                  ["published", "Published"], ["expired", "Expired"], ["failed", "Failed"]];
 
+// Alongside the status filter, not merged into it -- a different question ("who wrote
+// this") from "what state is it in", so a post can be filtered on both at once.
+const SOURCE_FILTERS = [["all", "All"], ["customer", "From your conversations"],
+                        ["baseline", "Written for you automatically"]];
+
 function renderPosts() {
   $("postFilters").innerHTML = FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.status === k).length;
     return `<button class="chip" data-filter="${k}" ${POST_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
   }).join("");
-  const list = POSTS.filter(p => POST_FILTER === "all" || p.status === POST_FILTER)
+  $("postSourceFilters").innerHTML = SOURCE_FILTERS.map(([k, label]) => {
+    const n = k === "all" ? POSTS.length : POSTS.filter(p => p.source === k).length;
+    return `<button class="chip" data-source-filter="${k}" ${POST_SOURCE_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+  }).join("");
+  const list = POSTS.filter(p => (POST_FILTER === "all" || p.status === POST_FILTER)
+                                && (POST_SOURCE_FILTER === "all" || p.source === POST_SOURCE_FILTER))
                     .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at));
   $("postList").innerHTML = list.length
     ? `<div class="ap-list">${list.map(itemHtml).join("")}</div>`
@@ -1305,8 +1322,10 @@ function campaignCardHtml(campaign) {
 function renderCampaignPanel(campaign) {
   ACTIVE_CAMPAIGN = campaign;
   CAMPAIGN_ID = campaign ? campaign.id : null;
+  const sourceBadge = campaign && campaign.source === "baseline"
+    ? `<span class="ap-pill source-baseline">written for you</span>` : "";
   $("campPanel").innerHTML = campaign
-    ? `<div class="ap-camp-panel-head"><h4>Current campaign</h4></div>${campaignCardHtml(campaign)}`
+    ? `<div class="ap-camp-panel-head"><h4>Current campaign</h4>${sourceBadge}</div>${campaignCardHtml(campaign)}`
     : `<div class="ap-camp-empty">Write a campaign and it will appear here — every day, editable, with nothing lost in the conversation above it.</div>`;
 }
 
@@ -1512,6 +1531,7 @@ async function handleClick(e) {
   }
 
   if (d.filter) { POST_FILTER = d.filter; return renderPosts(); }
+  if (d.sourceFilter) { POST_SOURCE_FILTER = d.sourceFilter; return renderPosts(); }
   if (d.delref) return act(() => api(`/api/brand/assets/${d.delref}`, {method: "DELETE"}).then(renderBrand), "Removed");
   if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved");
   if (d.unapprove) return act(() => api(`/api/posts/${d.unapprove}/unapprove`, {method: "POST"}), "Back to awaiting approval");

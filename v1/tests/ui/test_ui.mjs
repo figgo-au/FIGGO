@@ -26,13 +26,14 @@ const check = (name, ok, extra = "") => {
 
 // --- a server that answers the way the real one does ------------------------------------
 
-const post = (id, day, status, angle, isoDate) => ({
+const post = (id, day, status, angle, isoDate, source = "customer") => ({
   id, campaign_id: "cmp_1", business_id: "demo", day,
   scheduled_at: isoDate, timezone: "Australia/Sydney", angle,
   platforms: ["instagram", "facebook"],
   instagram_caption: "Caption " + day, facebook_post: "FB " + day, google_business_post: "",
   hashtags: ["#A", "#B", "#C"], image_headline: "H", image_brief: "B",
   rationale: "Why " + day, media_path: "x.jpg", status, attempts: 0, results: {}, error: null,
+  approved_at: null, source,
 });
 
 const soon = (days, hour) => {
@@ -45,13 +46,15 @@ const soon = (days, hour) => {
 const CAMPAIGN = {
   id: "cmp_1", business_id: "demo", campaign_type: "new_listing", title: "14 Cameron St launch",
   goal: "Fill the open home", summary: "Seven days.", prompt: "…",
-  created_at: new Date().toISOString(),
+  created_at: new Date().toISOString(), source: "customer",
   post_ids: ["p1", "p2", "p3", "p4"],
   posts: [
     post("p1", 1, "awaiting_approval", "Just listed", soon(1, 9)),
     post("p2", 2, "scheduled", "Renovated kitchen", soon(2, 18)),
     post("p3", 3, "published", "Neighbourhood", soon(-2, 9)),
-    post("p4", 4, "expired", "Open home reminder", soon(-1, 9)),
+    // The one auto-written-at-signup post in the fixture, so the badge and the source
+    // filter both have something real to find.
+    post("p4", 4, "expired", "Open home reminder", soon(-1, 9), "baseline"),
   ],
 };
 
@@ -302,6 +305,22 @@ check("all four posts listed", $("postList").querySelectorAll(".ap-item").length
 window.document.querySelector('[data-filter="published"]').click();
 await wait(120);
 check("filtering to published leaves one", $("postList").querySelectorAll(".ap-item").length === 1);
+window.document.querySelector('[data-filter="all"]').click();
+await wait(120);
+
+console.log("\nPosts: source badge and filter (K7)");
+check("the auto-written post carries a source badge", [...$("postList").querySelectorAll(".ap-item")]
+  .some(el => el.textContent.includes("written for you")));
+check("a customer-written post carries no source badge",
+  $("postList").querySelectorAll(".ap-pill.source-baseline").length === 1);   // exactly the one
+check("the source filter row is offered",
+  !!window.document.querySelector('[data-source-filter="baseline"]'));
+window.document.querySelector('[data-source-filter="baseline"]').click();
+await wait(120);
+check("filtering to auto-written leaves one", $("postList").querySelectorAll(".ap-item").length === 1);
+window.document.querySelector('[data-source-filter="all"]').click();
+await wait(120);
+check("clearing the source filter restores all four", $("postList").querySelectorAll(".ap-item").length === 4);
 
 console.log("\nBrand & accounts");
 window.document.querySelector('#apNav button[data-view="brand"]').click();
