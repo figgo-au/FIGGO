@@ -86,6 +86,21 @@
   .camp-head { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
   .camp-head h2 { margin:0 0 4px; font-size:19px; }
   .camp-head p { margin:4px 0; color:var(--muted); font-size:14px; }
+
+  /* the campaign a chat turn just wrote, shown right there rather than only on the calendar */
+  .ap-campcard { background:var(--surface); border:1px solid var(--line); border-radius:12px;
+                 padding:14px 16px; margin:6px 0 10px; max-width:640px; white-space:normal; text-align:left; }
+  .ap-campcard .camp-head { border:none; padding:0 0 10px; margin:0 0 8px; border-bottom:1px solid var(--line); }
+  .ap-camprows { display:flex; flex-direction:column; gap:1px; background:var(--line); border-radius:8px; overflow:hidden; }
+  .ap-camprowhead { display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+                    background:var(--surface); border:none; border-radius:0; padding:10px 11px; font:inherit; }
+  .ap-camprowhead:hover { background:var(--paper); }
+  .ap-camprowhead .d { font-weight:700; font-size:13px; width:44px; flex:none; }
+  .ap-camprowhead .w { color:var(--muted); font-size:12.5px; width:118px; flex:none; }
+  .ap-camprowhead .a { flex:1; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ap-camprowhead .pl { color:var(--muted); font-size:12px; flex:none; }
+  .ap-camprowbody { background:var(--paper); padding:10px; }
+  .ap-camprowbody .ap-pv { margin-bottom:0; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; }
   .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
   .card img { width:100%; aspect-ratio:4/5; object-fit:cover; background:#ddd; display:block; }
@@ -106,6 +121,8 @@
   .s-publishing { background:#F1E9FB; color:#5B2A9E; }
   .s-published { background:#E3F6E9; color:var(--ok); }
   .s-failed { background:#FDECEC; color:var(--danger); }
+  .s-expired { background:#F1E1E1; color:#8A2B2B; }
+  .ap-expired-note { font-size:12.5px; color:#8A2B2B; background:#FBEDED; border-radius:8px; padding:8px 10px; margin:6px 0; }
   .results { font-size:12.5px; }
   .results a { color:var(--brand); font-weight:600; }
   .error { font-size:12.5px; color:var(--danger); }
@@ -174,9 +191,14 @@
   .ap-cell { background:var(--surface); min-height:106px; padding:7px 8px; cursor:pointer; }
   .ap-cell:hover { background:#FCFDFC; }
   .ap-cell.dim { background:#FAFAF8; color:var(--muted); }
+  .ap-cell.past { background:#F5F4F1; }
+  .ap-cell.past .num { color:#B7B5AE; }
   .ap-cell.today { box-shadow:inset 0 0 0 2px var(--brand); }
   .ap-cell .num { font-size:12px; font-weight:700; color:var(--muted); }
   .ap-cell.today .num { color:var(--brand); }
+  .ap-cell.dragover { box-shadow:inset 0 0 0 2px var(--accent); background:#FFF6EE; }
+  .ap-pill[draggable="true"] { cursor:grab; }
+  .ap-pill.dragging { opacity:.4; }
   .ap-pill { display:block; margin-top:4px; padding:3px 6px; border-radius:6px; font-size:11px;
              line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ap-pill.awaiting_approval { background:#FFF3E3; color:#8A4B12; }
@@ -184,17 +206,53 @@
   .ap-pill.publishing { background:#F1E9FB; color:#5B2A9E; }
   .ap-pill.published { background:#E3F6E9; color:var(--ok); }
   .ap-pill.failed { background:#FDECEC; color:var(--danger); }
+  .ap-pill.expired { background:#F1E1E1; color:#8A2B2B; }
+  .ap-pill.thumb { display:flex; align-items:center; gap:4px; white-space:normal; }
+  .ap-pill.thumb img { width:14px; height:14px; border-radius:3px; object-fit:cover; flex:none; }
+  .ap-pill.thumb span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; }
   .ap-more { font-size:11px; color:var(--muted); margin-top:3px; }
+  .ap-cell-add { display:none; text-align:center; color:var(--muted); font-size:16px; padding-top:14px; }
+  .ap-cell:hover .ap-cell-add { display:block; }
+  .ap-cell.past .ap-cell-add { display:none !important; }
 
   /* drawer */
   .ap-scrim { position:fixed; inset:0; background:rgba(20,24,31,.35); z-index:40; }
-  .ap-drawer { position:fixed; top:0; right:0; bottom:0; width:min(560px,100%); background:var(--paper);
+  .ap-drawer { position:fixed; top:0; right:0; bottom:0; width:min(600px,100%); background:var(--paper);
                border-left:1px solid var(--line); z-index:41; overflow-y:auto; padding:20px 22px 44px; }
   .ap-drawer h2 { margin:0 0 4px; font-size:17px; }
   .ap-close { position:absolute; top:13px; right:15px; background:none; color:var(--muted); font-size:21px; padding:3px 8px; }
   .ap-pv { background:var(--surface); border:1px solid var(--line); border-radius:13px; overflow:hidden; margin-bottom:14px; }
   .ap-pv img { width:100%; display:block; aspect-ratio:4/5; object-fit:cover; background:#e8e8e4; }
-  .ap-pvb { padding:13px 15px; display:flex; flex-direction:column; gap:9px; }
+  .ap-pvb { padding:15px 17px; display:flex; flex-direction:column; gap:11px; }
+
+  /* platform tabs + per-platform preview */
+  .ap-ptabs { display:flex; gap:4px; border-bottom:1px solid var(--line); }
+  .ap-ptab { background:none; border:none; border-bottom:2px solid transparent; padding:8px 4px;
+             font:inherit; font-weight:600; font-size:13px; color:var(--muted); border-radius:0; }
+  .ap-ptab.active { color:var(--brand); border-bottom-color:var(--brand); }
+  .ap-pane[hidden] { display:none; }
+
+  /* an Instagram-shaped preview: what the customer will actually see land in their feed */
+  .ap-igcard { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .ap-ighead { display:flex; align-items:center; gap:8px; padding:9px 10px; }
+  .ap-igavatar { width:26px; height:26px; border-radius:50%; background:var(--brand-soft); flex:none; }
+  .ap-ighandle { font-weight:700; font-size:13px; }
+  .ap-igimg { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; background:#e8e8e4; }
+  .ap-igbody { padding:10px 11px; }
+  .ap-igcap { font-size:15px; line-height:1.55; white-space:pre-wrap; }
+  .ap-igcap b { margin-right:4px; }
+  .ap-igtags { font-size:14px; line-height:1.5; color:#2B5C9E; margin-top:6px; }
+
+  .ap-genbody { font-size:15px; line-height:1.55; white-space:pre-wrap; padding:2px 0; }
+  .ap-editarea { width:100%; font:inherit; font-size:15px; line-height:1.55; padding:10px 11px;
+                 border:1px solid var(--brand); border-radius:8px; resize:vertical; min-height:110px; }
+  .ap-tagsinput { width:100%; font:inherit; font-size:13.5px; padding:7px 9px; margin-top:6px;
+                  border:1px solid var(--line); border-radius:7px; }
+  .ap-editrow { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:7px; }
+  .ap-count { font-size:12px; color:var(--muted); }
+  .ap-count.over { color:var(--danger); font-weight:700; }
+  .ap-editbtns { display:flex; gap:6px; }
+  .ap-editbtns button { font-size:12.5px; padding:5px 10px; }
 
   /* chat */
   .ap-chat { display:flex; flex-direction:column; height:calc(100vh - 116px); max-width:820px; }
@@ -833,7 +891,14 @@ async function send(text) {
           if (data.usage) {
             addMsgHtml(`${data.seconds}s · ${data.usage.requests} model calls · ~$${data.usage.cost_usd.toFixed(3)}`, "meta");
           }
-          if (data.campaign_id) {
+          if (data.campaign) {
+            await loadAll();
+            addMsgHtml(campaignCardHtml(data.campaign), "meta ap-campmsg");
+            toast(`${(data.campaign.posts || []).length} posts added to your calendar, awaiting your approval`);
+          } else if (data.campaign_id) {
+            // Belt and braces: handle_message's contract promises `campaign` whenever
+            // saved_now is true, but if that ever drifts, fall back to a link rather than
+            // silently showing nothing.
             await loadAll();
             const el = addMsgHtml(`<button id="goCal">See it on the calendar</button>`, "meta");
             el.querySelector("#goCal").onclick = () => showView("calendar");
@@ -874,17 +939,25 @@ async function loadAll() {
 function needsHtml() {
   const waiting = POSTS.filter(p => p.status === "awaiting_approval");
   const failed = POSTS.filter(p => p.status === "failed");
+  const expired = POSTS.filter(p => p.status === "expired");
+  // Approval is the whole safety net an expired post fell through, so surfacing it a day
+  // early is worth more here than almost anywhere else in the UI.
+  const soon = waiting.filter(p => new Date(p.scheduled_at).getTime() - Date.now() < 24 * 3600 * 1000);
   $("apWaiting").hidden = !waiting.length;
   $("apWaiting").textContent = waiting.length;
 
   if (!POSTS.length) return "";
-  if (!waiting.length && !failed.length) {
+  if (!waiting.length && !failed.length && !expired.length) {
     return `<div class="ap-needs calm">Nothing needs you right now — ${STATS.scheduled || 0} post(s) scheduled.</div>`;
   }
   return `<div class="ap-needs">
-    ${waiting.length ? `<span><b>${waiting.length} post${waiting.length > 1 ? "s" : ""}</b> waiting for your approval.</span>
+    ${waiting.length ? `<span><b>${waiting.length} post${waiting.length > 1 ? "s" : ""}</b> waiting for your approval` +
+      (soon.length ? `, <b>${soon.length}</b> going out in the next 24 hours` : "") + `.</span>
       <button id="approveEverything">Approve all</button>
       <button class="ghost" id="reviewFirst">Review first</button>` : ""}
+    ${expired.length ? `<span class="error"><b>${expired.length}</b> expired before anyone approved
+      ${expired.length > 1 ? "them" : "it"} — never went out.</span>
+      <button class="ghost" id="reviewExpired">Review expired</button>` : ""}
     ${failed.length ? `<span class="error"><b>${failed.length}</b> failed to publish.</span>` : ""}
   </div>`;
 }
@@ -912,6 +985,7 @@ function renderDash() {
     t(STATS.awaiting ?? 0, "awaiting approval", (STATS.awaiting ? "warn" : "")) +
     t(STATS.published_30d ?? 0, "published in 30 days") +
     t(STATS.campaigns ?? 0, "campaigns") +
+    (STATS.expired ? t(STATS.expired, "expired, never went out", "bad") : "") +
     (STATS.failed ? t(STATS.failed, "failed", "bad") : "");
 
   const now = Date.now();
@@ -968,30 +1042,72 @@ function renderCalendar() {
   start.setDate(1 - ((first.getDay() + 6) % 7));           // the grid starts on Monday
   const todayKey = ymd(new Date());
 
+  // A post someone can still act on can be dragged to a new day; one that's settled
+  // (published, publishing, or already failed) cannot, same posts Save-time already refuses.
+  const draggable = new Set(["awaiting_approval", "scheduled", "expired"]);
+
   let html = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="ap-dow">${d}</div>`).join("");
   for (let i = 0; i < 42; i++) {
     const day = new Date(start); day.setDate(start.getDate() + i);
     const key = ymd(day), mine = postsOn(key);
     const cls = ["ap-cell"];
     if (day.getMonth() !== month) cls.push("dim");
+    if (key < todayKey) cls.push("past");
     if (key === todayKey) cls.push("today");
-    html += `<div class="${cls.join(" ")}" data-open="${key}">
+    html += `<div class="${cls.join(" ")}" data-open="${key}" data-day="${key}">
       <div class="num">${day.getDate()}</div>
-      ${mine.slice(0, 3).map(p => `<span class="ap-pill ${p.status}">${localParts(p.scheduled_at).time} ${esc(p.angle)}</span>`).join("")}
+      ${mine.slice(0, 3).map(p => `<span class="ap-pill thumb ${p.status}" ${draggable.has(p.status) ? `draggable="true" data-drag="${p.id}"` : ""}>
+          <img src="/media/${p.id}.jpg" alt="" loading="lazy"><span>${localParts(p.scheduled_at).time} ${esc(p.angle)}</span></span>`).join("")}
       ${mine.length > 3 ? `<div class="ap-more">+${mine.length - 3} more</div>` : ""}
+      ${!mine.length ? `<div class="ap-cell-add" data-open="${key}">+</div>` : ""}
     </div>`;
   }
   $("cal").innerHTML = html;
+  wireDragDrop();
 }
 
 $("calPrev").onclick = () => { CAL_MONTH = new Date(CAL_MONTH.getFullYear(), CAL_MONTH.getMonth() - 1, 1); renderCalendar(); };
 $("calNext").onclick = () => { CAL_MONTH = new Date(CAL_MONTH.getFullYear(), CAL_MONTH.getMonth() + 1, 1); renderCalendar(); };
 $("calToday").onclick = () => { CAL_MONTH = monthStart(new Date()); renderCalendar(); };
 
+// Drag a post's pill to another day to reschedule it, rather than opening the drawer and
+// retyping the date. The drop keeps the post's existing time-of-day and only moves the day.
+function wireDragDrop() {
+  let draggedId = null;
+  $("cal").querySelectorAll("[data-drag]").forEach(pill => {
+    pill.addEventListener("dragstart", e => {
+      draggedId = pill.dataset.drag;
+      pill.classList.add("dragging");
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    });
+    pill.addEventListener("dragend", () => pill.classList.remove("dragging"));
+  });
+  $("cal").querySelectorAll("[data-day]").forEach(cell => {
+    cell.addEventListener("dragover", e => {
+      if (!draggedId || cell.dataset.day < ymd(new Date())) return;   // never drop into the past
+      e.preventDefault();
+      cell.classList.add("dragover");
+    });
+    cell.addEventListener("dragleave", () => cell.classList.remove("dragover"));
+    cell.addEventListener("drop", e => {
+      e.preventDefault();
+      cell.classList.remove("dragover");
+      if (!draggedId) return;
+      const post = POSTS.find(p => p.id === draggedId);
+      const targetDay = cell.dataset.day;
+      draggedId = null;
+      if (!post || targetDay === localParts(post.scheduled_at).date) return;
+      const time = localParts(post.scheduled_at).time;
+      act(() => api(`/api/posts/${post.id}`, {method: "PATCH", body: JSON.stringify({date: targetDay, time})}),
+          `Moved to ${targetDay}`);
+    });
+  });
+}
+
 // --- posts ------------------------------------------------------------------------------------------
 
 const FILTERS = [["all", "All"], ["awaiting_approval", "Awaiting approval"], ["scheduled", "Scheduled"],
-                 ["published", "Published"], ["failed", "Failed"]];
+                 ["published", "Published"], ["expired", "Expired"], ["failed", "Failed"]];
 
 function renderPosts() {
   $("postFilters").innerHTML = FILTERS.map(([k, label]) => {
@@ -1017,36 +1133,134 @@ function resultsHtml(p) {
     (r.error ? ` <span class="error">(${esc(r.error)})</span>` : "")).join("<br>") + `</div>`;
 }
 
+// Platform metadata for the tabs/preview/char-count. Field is the post property that
+// holds that platform's copy; limit matches campaigns/rules.py exactly, so the count
+// shown here never disagrees with what save/edit will actually accept.
+const PLATFORM_META = {
+  instagram:       {label: "Instagram",       field: "instagram_caption",     limit: 2200},
+  facebook:        {label: "Facebook",        field: "facebook_post",         limit: 5000},
+  google_business: {label: "Google Business", field: "google_business_post",  limit: 1500},
+};
+
+function platformPreview(p, key) {
+  const meta = PLATFORM_META[key];
+  const text = p[meta.field] || "";
+  const handle = (PROFILE && (PROFILE.instagram_handle || PROFILE.name)) || "your business";
+  const tags = key === "instagram" && (p.hashtags || []).length
+    ? `<div class="ap-igtags">${esc(p.hashtags.join(" "))}</div>` : "";
+  if (key === "instagram") {
+    return `<div class="ap-igcard">
+      <div class="ap-ighead"><span class="ap-igavatar"></span><span class="ap-ighandle">${esc(handle)}</span></div>
+      <img class="ap-igimg" src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}" alt="" loading="lazy">
+      <div class="ap-igbody">
+        <div class="ap-igcap" data-view="${key}"><b>${esc(handle)}</b>${esc(text)}</div>
+        ${tags}
+      </div>
+    </div>`;
+  }
+  return `<div class="ap-genbody" data-view="${key}">${esc(text) || '<span class="ap-note">Nothing written for this platform.</span>'}</div>`;
+}
+
 function postHtml(p) {
   const {date, time} = localParts(p.scheduled_at);
-  const editable = p.status === "awaiting_approval" || p.status === "scheduled";
-  return `<div class="ap-pv">
-    <img src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}" alt="" loading="lazy">
+  const editable = p.status === "awaiting_approval" || p.status === "scheduled" || p.status === "expired";
+  const platforms = p.platforms.filter(x => PLATFORM_META[x]);
+  const firstTab = platforms[0];
+
+  const tabs = platforms.length > 1 ? `<div class="ap-ptabs" role="tablist">
+    ${platforms.map(x => `<button class="ap-ptab ${x === firstTab ? "active" : ""}" data-tab="${x}">${PLATFORM_META[x].label}</button>`).join("")}
+  </div>` : "";
+
+  const panes = platforms.map(key => {
+    const meta = PLATFORM_META[key];
+    const text = p[meta.field] || "";
+    // Instagram's real limit covers the caption *and* the hashtags together (rules.py
+    // checks the same combined string) -- the count shown here has to match that or it
+    // will disagree with what Save actually accepts.
+    const initialLen = key === "instagram" ? (text + "\n\n" + (p.hashtags || []).join(" ")).trim().length : text.length;
+    const over = initialLen > meta.limit ? " over" : "";
+    return `<div class="ap-pane" data-pane="${key}" ${key === firstTab ? "" : "hidden"}>
+      ${platforms.length > 1 ? "" : `<div class="ap-note" style="margin-bottom:6px">${meta.label}</div>`}
+      ${platformPreview(p, key)}
+      <textarea class="ap-editarea" data-edit="${meta.field}" data-original="${esc(text)}" hidden>${esc(text)}</textarea>
+      ${key === "instagram" ? `<input class="ap-tagsinput" data-edit="hashtags" data-original="${esc((p.hashtags || []).join(" "))}" hidden value="${esc((p.hashtags || []).join(" "))}" placeholder="#one #two #three">` : ""}
+      <div class="ap-editrow">
+        <span class="ap-count${over}" data-count="${meta.field}">${initialLen} / ${meta.limit}</span>
+        ${editable ? `<div class="ap-editbtns">
+          <button class="ghost" data-editbtn="${meta.field}">Edit</button>
+          <button hidden data-savebtn="${meta.field}">Save</button>
+          <button class="ghost" hidden data-cancelbtn="${meta.field}">Cancel</button>
+        </div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  const hasIgTab = platforms.includes("instagram");
+  return `<div class="ap-pv" data-post="${p.id}">
     <div class="ap-pvb">
-      <div class="ap-row" style="justify-content:space-between">
-        <span class="day">${esc(p.campaign_title)} · day ${p.day}</span>
+      <div class="ap-row" style="justify-content:space-between; align-items:flex-start">
+        <div class="ap-row" style="gap:9px; align-items:flex-start">
+          ${hasIgTab ? "" : `<img src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}"
+              alt="" loading="lazy" style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none">`}
+          <div>
+            <span class="day">${esc(p.campaign_title)} · day ${p.day}</span>
+            <div class="angle">${esc(p.angle)}</div>
+          </div>
+        </div>
         <span class="status s-${p.status}">${p.status.replace("_", " ")}</span>
       </div>
-      <div class="angle">${esc(p.angle)}</div>
+      ${p.status === "expired" ? `<div class="ap-expired-note">Its time passed before anyone approved it — it never published.
+        Pick a new time below, or discard it.</div>` : ""}
       <div class="when">
         <input type="date" value="${date}" ${editable ? "" : "disabled"} data-date="${p.id}">
         <input type="time" value="${time}" ${editable ? "" : "disabled"} data-time="${p.id}">
-        ${editable ? `<button class="ghost" data-save="${p.id}">Save time</button>` : ""}
+        ${editable ? `<button class="ghost" data-save="${p.id}">${p.status === "expired" ? "Reschedule" : "Save time"}</button>` : ""}
       </div>
-      <div class="platforms">${p.platforms.map(x => `<span>${x.replace("_", " ")}</span>`).join("")}</div>
-      ${p.instagram_caption ? `<div class="caption">${esc(p.instagram_caption)}</div>` : ""}
-      ${(p.hashtags || []).length ? `<div class="tags">${esc(p.hashtags.join(" "))}</div>` : ""}
+
+      ${tabs}
+      ${panes}
+
       <div class="why">${esc(p.rationale)}</div>
-      ${p.facebook_post ? `<details><summary>Facebook post</summary><div class="caption">${esc(p.facebook_post)}</div></details>` : ""}
-      ${p.google_business_post ? `<details><summary>Google Business post</summary><div class="caption">${esc(p.google_business_post)}</div></details>` : ""}
       <details><summary>Image brief (for the image model)</summary><div class="caption">${esc(p.image_brief)}</div></details>
       ${resultsHtml(p)}
       ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
       <div class="ap-row">
         ${p.status === "awaiting_approval" ? `<button data-approve="${p.id}">Approve</button>` : ""}
         ${p.status === "scheduled" ? `<button class="ghost" data-unapprove="${p.id}">Unapprove</button>` : ""}
-        ${editable ? `<button class="warn" data-now="${p.id}">${LIVE ? "Publish now" : "Simulate publish"}</button>` : ""}
+        ${p.status === "awaiting_approval" || p.status === "scheduled" ? `<button class="warn" data-now="${p.id}">${LIVE ? "Publish now" : "Simulate publish"}</button>` : ""}
+        ${p.status === "awaiting_approval" || p.status === "expired" ? `<button class="ghost" data-discard="${p.id}">Discard</button>` : ""}
       </div>
+    </div>
+  </div>`;
+}
+
+// The campaign a chat turn just wrote, shown inline in the conversation instead of only as
+// a link to go find it on the calendar. Each row expands into the same postHtml() used
+// everywhere else, so there is exactly one place that knows how to render a post.
+function campaignCardHtml(campaign) {
+  const posts = (campaign.posts || []).map(p => ({...p, campaign_title: campaign.title}));
+  const rows = posts.map(p => {
+    const {date, time} = localParts(p.scheduled_at);
+    return `<div data-camprow="${p.id}">
+      <button class="ap-camprowhead" data-togglepost="${p.id}">
+        <span class="d">Day ${p.day}</span>
+        <span class="w">${date} · ${time}</span>
+        <span class="a">${esc(p.angle)}</span>
+        <span class="pl">${p.platforms.map(x => x.replace("_", " ")).join(", ")}</span>
+        <span class="status s-${p.status}">${p.status.replace("_", " ")}</span>
+      </button>
+      <div class="ap-camprowbody" data-postbody="${p.id}" hidden>${postHtml(p)}</div>
+    </div>`;
+  }).join("");
+  return `<div class="ap-campcard" data-campcard="${campaign.id}">
+    <div class="camp-head">
+      <h2>${esc(campaign.title)}</h2>
+      <p>${esc(campaign.goal || campaign.summary || "")}</p>
+    </div>
+    <div class="ap-camprows">${rows}</div>
+    <div class="ap-row" style="margin-top:12px">
+      <button data-approvecamp="${campaign.id}">Approve all ${posts.length} posts</button>
+      <button class="ghost" data-opencal="${posts[0] ? localParts(posts[0].scheduled_at).date : ""}">Open in calendar</button>
     </div>
   </div>`;
 }
@@ -1193,6 +1407,67 @@ async function handleClick(e) {
   if (!t) return;
   const d = t.dataset;
 
+  if (d.togglepost) {
+    const body = t.closest("[data-camprow]").querySelector(`[data-postbody="${d.togglepost}"]`);
+    body.hidden = !body.hidden;
+    return;
+  }
+  if (d.approvecamp) {
+    return act(async () => {
+      await api(`/api/campaigns/${d.approvecamp}/approve`, {method: "POST"});
+      const fresh = await api(`/api/campaigns/${d.approvecamp}`);
+      const card = document.querySelector(`[data-campcard="${d.approvecamp}"]`);
+      if (card) card.outerHTML = campaignCardHtml(fresh);
+    }, "Approved — each post publishes at its time");
+  }
+  if (d.opencal) { showView("calendar"); if (d.opencal) openDay(d.opencal); return; }
+
+  // Platform tab and inline-edit toggles are pure UI state -- they must not go through
+  // act()/loadAll(), which would re-render the drawer from server data and throw away
+  // whatever the customer just typed into an open textarea.
+  if (d.tab) {
+    const card = t.closest("[data-post]");
+    card.querySelectorAll(".ap-ptab").forEach(b => b.classList.toggle("active", b === t));
+    card.querySelectorAll(".ap-pane").forEach(p => p.hidden = p.dataset.pane !== d.tab);
+    return;
+  }
+  if (d.editbtn) {
+    const pane = t.closest(".ap-pane");
+    pane.querySelector(`[data-view]`).hidden = true;
+    pane.querySelectorAll(`textarea[data-edit], input[data-edit]`).forEach(el => el.hidden = false);
+    pane.querySelector(`textarea[data-edit="${d.editbtn}"]`).focus();
+    t.hidden = true;
+    pane.querySelector(`[data-savebtn="${d.editbtn}"]`).hidden = false;
+    pane.querySelector(`[data-cancelbtn="${d.editbtn}"]`).hidden = false;
+    return;
+  }
+  if (d.cancelbtn) {
+    const pane = t.closest(".ap-pane");
+    const area = pane.querySelector(`textarea[data-edit="${d.cancelbtn}"]`);
+    area.value = area.dataset.original;
+    const tagsInput = pane.querySelector(`input[data-edit="hashtags"]`);
+    if (tagsInput) tagsInput.value = tagsInput.dataset.original;
+    pane.querySelector(`[data-view]`).hidden = false;
+    pane.querySelectorAll(`textarea[data-edit], input[data-edit]`).forEach(el => el.hidden = true);
+    pane.querySelector(`[data-editbtn="${d.cancelbtn}"]`).hidden = false;
+    t.hidden = true;
+    pane.querySelector(`[data-savebtn="${d.cancelbtn}"]`).hidden = true;
+    updateCount(pane, d.cancelbtn);
+    return;
+  }
+  if (d.savebtn) {
+    const post = t.closest("[data-post]");
+    const pane = t.closest(".ap-pane");
+    const body = {[d.savebtn]: pane.querySelector(`textarea[data-edit="${d.savebtn}"]`).value};
+    const tagsInput = pane.querySelector(`input[data-edit="hashtags"]`);
+    if (tagsInput) body.hashtags = tagsInput.value.trim().split(/\s+/).filter(Boolean);
+    return act(() => api(`/api/posts/${post.dataset.post}/edit`, {method: "POST", body: JSON.stringify(body)}), "Saved");
+  }
+  if (d.discard) {
+    if (!confirm("Discard this post? This can't be undone.")) return;
+    return act(() => api(`/api/posts/${d.discard}/discard`, {method: "POST"}), "Discarded");
+  }
+
   if (d.filter) { POST_FILTER = d.filter; return renderPosts(); }
   if (d.delref) return act(() => api(`/api/brand/assets/${d.delref}`, {method: "DELETE"}).then(renderBrand), "Removed");
   if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved");
@@ -1221,10 +1496,34 @@ async function handleClick(e) {
     const first = POSTS.filter(p => p.status === "awaiting_approval").sort(byTime)[0];
     if (first) { showView("calendar"); openDay(localParts(first.scheduled_at).date); }
   }
+  if (t.id === "reviewExpired") { POST_FILTER = "expired"; showView("posts"); }
 }
 
 document.querySelector(".ap-main").addEventListener("click", handleClick);
 $("drawerHost").addEventListener("click", handleClick);
+
+// Live character count against the platform's real limit while editing, so a customer
+// finds out a caption is too long before Save refuses it, not after.
+function updateCount(pane, field) {
+  const area = pane.querySelector(`textarea[data-edit="${field}"]`);
+  const counter = pane.querySelector(`[data-count="${field}"]`);
+  if (!area || !counter) return;
+  const limit = Object.values(PLATFORM_META).find(m => m.field === field)?.limit || 99999;
+  const tagsInput = pane.querySelector(`input[data-edit="hashtags"]`);
+  const tagsLen = tagsInput && !tagsInput.hidden ? tagsInput.value.trim().split(/\s+/).filter(Boolean).join(" ").length + 2 : 0;
+  const len = area.value.length + tagsLen;
+  counter.textContent = `${len} / ${limit}`;
+  counter.classList.toggle("over", len > limit);
+}
+$("drawerHost").addEventListener("input", e => {
+  const area = e.target.closest("textarea[data-edit], input[data-edit]");
+  if (!area) return;
+  const pane = area.closest(".ap-pane");
+  const field = area.dataset.edit === "hashtags"
+    ? pane.querySelector("textarea[data-edit]").dataset.edit
+    : area.dataset.edit;
+  updateCount(pane, field);
+});
 
 // --- wiring -------------------------------------------------------------------------------------------------
 
