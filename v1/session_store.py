@@ -29,7 +29,7 @@ import db
 
 log = logging.getLogger(__name__)
 
-_COLUMNS = ("business_id", "campaign_id", "prompt", "source_texts", "messages", "usage")
+_COLUMNS = ("business_id", "campaign_id", "prompt", "source_texts", "messages", "usage", "origin")
 
 _disabled_for_tests = False
 
@@ -110,6 +110,7 @@ def save(session) -> None:
         "source_texts": ctx.source_texts,
         "messages": _serialize_messages(session.messages),
         "usage": session.usage.as_dict(),
+        "origin": ctx.origin,
     }
     placeholders = ", ".join(["%s"] * (len(_COLUMNS) + 1))
     assignments = ", ".join(f"{c} = EXCLUDED.{c}" for c in _COLUMNS) + ", updated_at = now()"
@@ -156,10 +157,11 @@ def load(session_id: str, business_id: str):
     from campaigns import tools
     from campaigns.agent import Session
 
-    _, biz_id, campaign_id, prompt, source_texts, messages, usage = row
+    _, biz_id, campaign_id, prompt, source_texts, messages, usage, origin = row
     ctx = tools.ToolContext(session_id=session_id, business_id=biz_id,
                             source_texts=list(source_texts or []),
-                            campaign_id=campaign_id, prompt=prompt or "")
+                            campaign_id=campaign_id, prompt=prompt or "",
+                            origin=origin or "customer")
     session = Session(id=session_id, ctx=ctx, messages=list(messages or []))
     # Only the four counters are real fields -- Usage.as_dict() also includes a computed
     # cost_usd key, and cost_usd is a *method* on the dataclass: setattr-ing it generically

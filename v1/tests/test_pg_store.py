@@ -194,6 +194,25 @@ def test_array_columns_round_trip_as_lists(tenants):
     assert post["hashtags"] == ["#a", "#b"]
 
 
+def test_source_defaults_to_customer_when_the_caller_omits_it(tenants):
+    """make_post/make_campaign (this file's own helpers, and plenty of hand-built dicts
+    elsewhere) never set `source` -- posts.source and campaigns.source are NOT NULL, so an
+    omitted key must default sensibly rather than send an explicit NULL and fail the
+    constraint on every test in this file, not just this one."""
+    assert tenants.alpha.get_post(tenants.a1)["source"] == "customer"
+    assert tenants.alpha.get_campaign(tenants.a_cmp)["source"] == "customer"
+
+
+def test_source_is_respected_when_the_caller_sets_it(tenants):
+    tag = tenants.tag
+    cid, pid = f"cmp_baseline_{tag}", f"pst_baseline_{tag}"
+    tenants.alpha.save_campaign(
+        {**make_campaign(cid, tenants.a_id), "source": "baseline"},
+        [{**make_post(pid, tenants.a_id, cid, 1, FUTURE), "source": "baseline"}])
+    assert tenants.alpha.get_post(pid)["source"] == "baseline"
+    assert tenants.alpha.get_campaign(cid)["source"] == "baseline"
+
+
 def test_results_jsonb_round_trips(tenants):
     tenants.alpha.update_post(tenants.a2, results={
         "instagram": {"status": "published", "external_id": "x1",

@@ -95,6 +95,7 @@ def test_save_then_load_round_trips_a_session(enabled, business):
     assert got.ctx.business_id == business
     assert got.ctx.prompt == "New listing, 7 days"
     assert got.ctx.source_texts == ["New listing, 7 days"]
+    assert got.ctx.origin == "customer"   # the default, nothing had to opt in
     assert got.usage.input_tokens == 1200 and got.usage.requests == 2
 
     assert got.messages[0] == {"role": "user", "content": "New listing, 7 days"}
@@ -119,6 +120,14 @@ def test_a_response_only_field_does_not_survive_the_round_trip(enabled, business
     saved_text_block = got.messages[-1]["content"][0]
     assert saved_text_block == {"type": "text", "text": "Here you go."}
     assert "parsed_output" not in saved_text_block
+
+
+def test_a_baseline_sessions_origin_survives_the_round_trip(enabled, business):
+    session = make_session(business)
+    session.ctx.origin = "baseline"
+    session_store.save(session)
+    got = session_store.load(session.id, business)
+    assert got.ctx.origin == "baseline"
 
 
 def test_load_is_scoped_to_the_owning_business(enabled, business):

@@ -45,17 +45,25 @@ class Session:
 _sessions: dict[str, Session] = {}
 
 
-def _new_session(business_id: str) -> Session:
+def _new_session(business_id: str, origin: str = "customer") -> Session:
     sid = f"ses_{uuid.uuid4().hex[:10]}"
-    s = Session(id=sid, ctx=tools.ToolContext(session_id=sid, business_id=business_id))
+    s = Session(id=sid, ctx=tools.ToolContext(session_id=sid, business_id=business_id, origin=origin))
     _sessions[sid] = s
     return s
 
 
 def handle_message(text: str, session_id: str | None = None, business_id: str | None = None,
-                   on_event=None) -> dict:
+                   on_event=None, origin: str = "customer") -> dict:
     """Send the customer's message to the agent. Returns its reply, and the campaign if one
-    was saved during this turn."""
+    was saved during this turn.
+
+    `origin` only matters the moment a session is first created -- it marks every campaign
+    that session ever saves as customer-initiated or auto-generated-at-signup. A resumed
+    session ignores it and keeps whatever it already had; there is no real caller today
+    that would pass "baseline" on anything but a session's very first message, but silently
+    overwriting an existing session's origin on a later call would be the wrong default if
+    one ever did.
+    """
     business_id = business_id or get_profile()["id"]
 
     try:
@@ -85,7 +93,7 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             if session is not None:
                 _sessions[session.id] = session
         if session is None:
-            session = _new_session(business_id)
+            session = _new_session(business_id, origin=origin)
 
         with session.lock:   # one turn at a time per conversation
             ctx = session.ctx
@@ -156,7 +164,8 @@ _FINISHED = {
 _REJECTED = "Some posts broke the rules — fixing them"
 
 
-def stream_message(text: str, session_id: str | None = None, business_id: str | None = None):
+def stream_message(text: str, session_id: str | None = None, business_id: str | None = None,
+                   origin: str = "customer"):
     """Run a turn, yielding (event, data) as it happens, for server-sent events.
 
     `handle_message` is synchronous and reports progress through a callback, so the work
@@ -176,7 +185,8 @@ def stream_message(text: str, session_id: str | None = None, business_id: str | 
 
     def work() -> None:
         try:
-            events.put(("result", handle_message(text, session_id, business_id, on_event=on_event)))
+            events.put(("result", handle_message(text, session_id, business_id,
+                                                 on_event=on_event, origin=origin)))
         except Exception as exc:                      # never leave the stream hanging
             log.exception("streamed turn failed")
             events.put(("error", {"message": str(exc)}))

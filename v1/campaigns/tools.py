@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from business.profile import get_profile, profile_text
 from campaigns import rules
 from campaigns.playbooks import CAMPAIGN_TYPES
-from contracts import PLATFORMS
+from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
 from media import placeholder
 from store import get_store, new_id, utcnow
@@ -40,6 +40,10 @@ class ToolContext:
     campaign_id: str | None = None
     prompt: str = ""                                         # the first request, verbatim
     now: datetime | None = None                              # injectable for tests
+    # "customer" for a real conversation, "baseline" for the auto-generated-at-signup
+    # pipeline: both run through this exact same agent loop, just with a system-authored
+    # brief instead of a typed one, so this is the only thing that tells them apart.
+    origin: CampaignSource = "customer"
     # Reset to False at the start of every turn (agent.py). save_campaign and edit_post both
     # set it on a successful write -- it's how the caller knows a fresh campaign is worth
     # sending back, since edit_post leaves post_ids unchanged and so can't be detected by
@@ -196,8 +200,10 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     now = ctx.now_local()
     profile = get_profile(ctx.business_id)
 
-    source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
-    problems = rules.validate_campaign(args, now_local=now, source_text=source)
+    # Named rule_source, not source: ctx.source (customer/baseline) is a different concept
+    # -- this is the text rules.py checks proposed figures against, not who started the turn.
+    rule_source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
+    problems = rules.validate_campaign(args, now_local=now, source_text=rule_source)
     if problems:
         return ToolReply(
             "NOT SAVED. Fix every problem below, then call save_campaign again:\n"
@@ -247,6 +253,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
             "results": {},
             "error": None,
             "approved_at": None,
+            "source": ctx.origin,
         }
         post["media_path"] = str(placeholder.render(post=post, business_name=profile["name"],
                                                     total_days=total, local_dt=local_dt))
@@ -262,6 +269,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         "prompt": ctx.prompt,
         "created_at": existing["created_at"] if existing else utcnow().isoformat(),
         "post_ids": [p["id"] for p in posts],
+        "source": ctx.origin,
     }
     store.save_campaign(campaign, posts)
     ctx.campaign_id = campaign_id
@@ -302,8 +310,10 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
     candidate = {**post, **fields}
 
     profile = get_profile(ctx.business_id)
-    source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
-    problems = rules.validate_post_edit(candidate, source_text=source)
+    # Named rule_source, not source: ctx.source (customer/baseline) is a different concept
+    # -- this is the text rules.py checks proposed figures against, not who started the turn.
+    rule_source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
+    problems = rules.validate_post_edit(candidate, source_text=rule_source)
     if problems:
         return ToolReply(
             f"NOT SAVED. Day {args['day']} has problems:\n" + "\n".join(f"- {p}" for p in problems),

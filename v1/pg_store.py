@@ -25,12 +25,12 @@ _POST_COLUMNS = (
     "business_id", "campaign_id", "day", "scheduled_at", "timezone", "angle", "platforms",
     "instagram_caption", "facebook_post", "google_business_post", "hashtags",
     "image_headline", "image_brief", "rationale", "media_path", "status", "attempts",
-    "results", "error", "approved_at",
+    "results", "error", "approved_at", "source",
 )
 _POST_SELECT = "id, " + ", ".join(_POST_COLUMNS)
 
 _CAMPAIGN_COLUMNS = ("business_id", "campaign_type", "title", "goal", "summary", "prompt",
-                     "created_at")
+                     "created_at", "source")
 _CAMPAIGN_SELECT = "id, " + ", ".join(_CAMPAIGN_COLUMNS)
 
 
@@ -54,10 +54,18 @@ def _campaign_row(row) -> dict:
     return d
 
 
-def _param(source, column: str):
-    """`results` is jsonb; everything else goes across as-is."""
-    value = source.get(column)
-    return json.dumps(value) if column == "results" else value
+def _param(post: dict, column: str):
+    """`results` is jsonb, encoded here. `source` is NOT NULL with no per-row default in
+    code before this -- a post dict that omits it (hand-built in a test, mostly) would
+    otherwise send an explicit NULL and fail the column's NOT NULL constraint, since a
+    default only applies when a column is left out of the INSERT entirely, not when NULL
+    is passed explicitly. Everything else goes across as-is.
+    """
+    if column == "results":
+        return json.dumps(post.get(column))
+    if column == "source":
+        return post.get(column) or "customer"
+    return post.get(column)
 
 
 def ensure_business(profile: dict) -> None:
@@ -115,13 +123,14 @@ class PgStore:
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO campaigns (id, business_id, campaign_type, title, goal,"
-                    " summary, prompt, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)"
+                    " summary, prompt, created_at, source) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)"
                     " ON CONFLICT (id) DO UPDATE SET campaign_type = EXCLUDED.campaign_type,"
                     " title = EXCLUDED.title, goal = EXCLUDED.goal,"
                     " summary = EXCLUDED.summary, prompt = EXCLUDED.prompt",
                     (campaign["id"], campaign["business_id"], campaign["campaign_type"],
                      campaign["title"], campaign.get("goal"), campaign.get("summary"),
-                     campaign.get("prompt"), campaign["created_at"]),
+                     campaign.get("prompt"), campaign["created_at"],
+                     campaign.get("source", "customer")),
                 )
                 for post in posts:
                     cur.execute(
