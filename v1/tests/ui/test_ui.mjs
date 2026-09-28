@@ -111,6 +111,7 @@ function sseBody(frames) {
 }
 
 let nextStreamFrames = null;   // set by a test just before calling send()
+let nextBaselineFrames = null;   // set by a test just before submitting onboarding
 
 function fakeFetch(url, opts = {}) {
   const path = String(url).split("?")[0];
@@ -119,6 +120,16 @@ function fakeFetch(url, opts = {}) {
 
   if (path === "/api/chat/stream") {
     return Promise.resolve({ok: true, status: 200, body: sseBody(nextStreamFrames || [])});
+  }
+  if (path === "/api/campaigns/first-two-weeks") {
+    return Promise.resolve({ok: true, status: 200, body: sseBody(nextBaselineFrames || [])});
+  }
+  if (path === "/api/onboarding" && method === "POST") {
+    const sent = JSON.parse(opts.body);
+    return Promise.resolve({ok: true, status: 200, json: async () => ({
+      business: sent.name, business_id: "test-biz", timezone: "Australia/Sydney",
+      needs_onboarding: false, start_posting: sent.start_posting,
+    })});
   }
   // A hand-edit, reschedule, discard or approve doesn't need its own fixture: these tests
   // check the request was made and the UI's own state (not a re-fetched server truth).
@@ -406,6 +417,44 @@ check("Approve all calls the campaign's real approve endpoint",
 $("reset").click();
 check("starting a new conversation clears the panel back to empty",
   $("campPanel").querySelector(".ap-camp-empty") !== null);
+
+console.log("\nOnboarding: start posting today (K6)");
+check("\"today\" is preselected", $("obForm").querySelector('input[name="obStartPosting"][value="today"]').checked);
+check("\"I'll start it myself\" is offered",
+  !!$("obForm").querySelector('input[name="obStartPosting"][value="manual"]'));
+
+function fillRequiredOnboardingFields() {
+  $("obName").value = "Bella Cafe";
+  $("obIndustry").value = "cafe";
+  $("obSuburb").value = "Fremantle";
+  $("obState").value = "WA";
+}
+
+fillRequiredOnboardingFields();
+nextBaselineFrames = [
+  ["status", {label: "Reading your business profile"}],
+  ["status", {label: "Writing the campaign", done: true}],
+  ["result", {campaign: {id: "cmp_baseline", posts: new Array(14).fill({})}}],
+];
+calls.length = 0;
+$("obForm").dispatchEvent(new window.Event("submit", {bubbles: true, cancelable: true}));
+await wait(250);
+check("submitting with \"today\" selected calls /api/onboarding",
+  calls.some(c => c.path === "/api/onboarding" && c.method === "POST"));
+check("...and then starts writing the first two weeks",
+  calls.some(c => c.path === "/api/campaigns/first-two-weeks" && c.method === "POST"));
+check("the dashboard banner ends up hidden again once the campaign is ready", $("dashBaseline").hidden);
+check("the toast announces the finished campaign", $("toast").textContent.includes("first two weeks"));
+
+fillRequiredOnboardingFields();
+calls.length = 0;
+window.document.querySelector('input[name="obStartPosting"][value="manual"]').checked = true;
+$("obForm").dispatchEvent(new window.Event("submit", {bubbles: true, cancelable: true}));
+await wait(150);
+check("submitting with \"manual\" selected still calls /api/onboarding",
+  calls.some(c => c.path === "/api/onboarding" && c.method === "POST"));
+check("...but never calls the first-two-weeks endpoint",
+  !calls.some(c => c.path === "/api/campaigns/first-two-weeks"));
 
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);
