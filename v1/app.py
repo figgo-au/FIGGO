@@ -296,6 +296,19 @@ def _median(values: list[float]) -> float | None:
     return (ordered[mid - 1] + ordered[mid]) / 2
 
 
+def _week_start(dt: datetime) -> str:
+    """The Monday (UTC) of dt's week, as YYYY-MM-DD -- a stable bucket key for a weekly chart."""
+    monday = dt.date() - timedelta(days=dt.weekday())
+    return monday.isoformat()
+
+
+def _approval_rate(posts: list, decided_statuses: tuple) -> float | None:
+    approved = sum(1 for p in posts if p["status"] in decided_statuses)
+    expired = sum(1 for p in posts if p["status"] == "expired")
+    total = approved + expired
+    return round(approved / total, 3) if total else None
+
+
 @app.get("/api/stats")
 def stats() -> dict:
     """What the dashboard counts. Only things we can actually measure.
@@ -326,9 +339,7 @@ def stats() -> dict:
     # hasn't been decided either way, so it counts in neither an approval rate nor a
     # per-type breakdown -- only expired (decided by inaction) is the other side of that rate.
     decided_statuses = ("scheduled", "publishing", "published", "failed")
-    approved_count = sum(1 for p in posts if p["status"] in decided_statuses)
     expired_count = sum(1 for p in posts if p["status"] == "expired")
-    decided_total = approved_count + expired_count
 
     approve_seconds = []
     approved_types: dict[str, int] = {}
@@ -346,6 +357,35 @@ def stats() -> dict:
         if p["status"] == "failed" and p.get("error"):
             failure_reasons[p["error"]] = failure_reasons.get(p["error"], 0) + 1
 
+    # Customer-initiated vs auto-written-at-signup (K7's source tag): how many of each,
+    # and whether one gets approved more than the other -- Nikhil's own §3 ask. .get()
+    # defaults, not bracket access: the JSON store is schema-less, so a campaign/post from
+    # before K7 shipped (or a test fixture that predates it) may simply not have the key,
+    # same reasoning as pg_store._param()'s NOT NULL default for the same field.
+    campaigns_by_source: dict[str, int] = {}
+    for c in campaigns:
+        src = c.get("source", "customer")
+        campaigns_by_source[src] = campaigns_by_source.get(src, 0) + 1
+    approval_rate_by_source = {
+        src: _approval_rate([p for p in posts if p.get("source", "customer") == src], decided_statuses)
+        for src in ("customer", "baseline") if any(p.get("source", "customer") == src for p in posts)
+    }
+
+    # Last 12 weeks including the current one, per platform -- for K9's chart. Weeks with
+    # genuinely zero published posts still appear with a real, measured 0, not omitted --
+    # a chart needs a continuous axis, and a real 0 is not the invented-number problem the
+    # rest of this endpoint avoids.
+    weeks = sorted({_week_start(now - timedelta(weeks=n)) for n in range(12)})
+    by_week: dict[str, dict[str, int]] = {w: {} for w in weeks}
+    for p in published:
+        w = _week_start(datetime.fromisoformat(p["scheduled_at"]))
+        if w not in by_week:
+            continue   # older than the 12-week window
+        for platform, r in (p.get("results") or {}).items():
+            if r.get("status") == "published":
+                by_week[w][platform] = by_week[w].get(platform, 0) + 1
+    published_by_week = [{"week_start": w, "by_platform": by_week[w]} for w in weeks]
+
     return {
         "campaigns": len(campaigns),
         "posts_total": len(posts),
@@ -360,10 +400,13 @@ def stats() -> dict:
         "next_7_days": sum(1 for p in posts if upcoming(p)),
         "by_platform": by_platform,
         "failure_reasons": failure_reasons,
-        "approval_rate": round(approved_count / decided_total, 3) if decided_total else None,
+        "approval_rate": _approval_rate(posts, decided_statuses),
         "approved_campaign_types": approved_types,
         "median_approve_minutes": (round(_median(approve_seconds) / 60, 1)
                                    if approve_seconds else None),
+        "campaigns_by_source": campaigns_by_source,
+        "approval_rate_by_source": approval_rate_by_source,
+        "published_by_week": published_by_week,
         "engagement_available": False,
         "usage_today": usage_guard.today(current_business_id()),
     }
