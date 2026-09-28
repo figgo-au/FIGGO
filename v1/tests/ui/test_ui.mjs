@@ -342,6 +342,9 @@ const card = $("campPanel").querySelector(".ap-campcard");
 check("the campaign appears as a card in the panel instead", !!card);
 check("it names the campaign", card.textContent.includes("Spring open homes"));
 check("it lists one row per post", card.querySelectorAll(".ap-camprowhead").length === 2);
+check("each row carries a thumbnail", card.querySelectorAll(".ap-camprowhead .thumb").length === 2);
+check("each row's status pill is its own flex item, not sharing a line with the platforms text",
+  [...card.querySelectorAll(".ap-camprowhead")].every(r => r.querySelector(".status") && r.querySelector(".line2")));
 check("it offers to approve everything at once",
   !!card.querySelector('[data-approvecamp="cmp_chat"]') &&
   card.querySelector('[data-approvecamp="cmp_chat"]').textContent.includes("2"));
