@@ -102,6 +102,64 @@ def instagram_text(post: dict) -> str:
     return f"{post['instagram_caption'].strip()}\n\n{tags}".strip()
 
 
+def validate_post_edit(post: dict, *, source_text: str) -> list[str]:
+    """The same content checks `validate_campaign` runs per post, for a customer hand-editing
+    one post's copy after the fact (`POST /api/posts/{id}/edit`).
+
+    Deliberately narrower than the full campaign check: it has no sibling posts to compare
+    against, so it cannot catch two days opening the same way. Everything that depends only
+    on this post -- platform limits, hashtag shape, banned claims, and above all no invented
+    price or percentage -- still applies. A hand-edited caption is not exempt from the reason
+    these rules exist.
+    """
+    errors: list[str] = []
+    platforms = post.get("platforms") or []
+    supplied = source_numbers(source_text)
+    tags = post.get("hashtags") or []
+
+    if "instagram" in platforms:
+        if not post.get("instagram_caption", "").strip():
+            errors.append("Instagram is selected but the caption is empty.")
+        if not HASHTAGS_MIN <= len(tags) <= HASHTAGS_MAX:
+            errors.append(f"Use {HASHTAGS_MIN}-{HASHTAGS_MAX} hashtags; got {len(tags)}.")
+        bad_tags = [t for t in tags if not _HASHTAG.match(t)]
+        if bad_tags:
+            errors.append(f"Hashtags must be '#Word' with no spaces or punctuation: {bad_tags}.")
+        full = instagram_text(post)
+        if len(full) > INSTAGRAM_CAPTION_MAX:
+            errors.append(
+                f"Instagram caption plus hashtags is {len(full)} characters; "
+                f"the limit is {INSTAGRAM_CAPTION_MAX}. Shorten it."
+            )
+
+    if "facebook" in platforms:
+        if not post.get("facebook_post", "").strip():
+            errors.append("Facebook is selected but the post is empty.")
+        elif len(post["facebook_post"]) > FACEBOOK_MAX:
+            errors.append(f"Facebook post is over {FACEBOOK_MAX} characters.")
+
+    if "google_business" in platforms:
+        if not post.get("google_business_post", "").strip():
+            errors.append("Google Business is selected but the post is empty.")
+        elif len(post["google_business_post"]) > GOOGLE_BUSINESS_MAX:
+            errors.append(
+                f"Google Business post is {len(post['google_business_post'])} characters; "
+                f"the limit is {GOOGLE_BUSINESS_MAX}."
+            )
+
+    copy = " ".join([post.get("instagram_caption", ""), post.get("facebook_post", ""),
+                     post.get("google_business_post", "")])
+    for problem in _banned(copy):
+        errors.append(f"Remove {problem}.")
+    invented = unverified_figures(copy, supplied)
+    if invented:
+        errors.append(
+            f"These figures don't appear anywhere in what you told us, so we can't post "
+            f"them as fact: {', '.join(invented)}."
+        )
+    return errors
+
+
 def validate_campaign(
     campaign: dict,
     *,

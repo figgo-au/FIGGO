@@ -6,6 +6,13 @@ fixed rules, or save. Writing is the model's job, so there is no "write caption"
 image model will join this list as `generate_image` in the next phase, because Claude can't
 make images.
 
+Two ways to write, on purpose: save_campaign is a full rewrite -- it deletes every post in
+the draft and mints new ones, and refuses outright the moment any post has been approved.
+That's right for "make it 5 days instead of 7", wrong for "I don't like the Tuesday post" --
+which would rewrite six unrelated posts to change one, and stop working entirely the moment
+the customer had approved anything. edit_post is the scalpel: same post id, same day, same
+schedule, every other day untouched, still allowed after other days are approved.
+
 Tool order is fixed so the request prefix stays byte-identical and cacheable.
 """
 
@@ -33,6 +40,11 @@ class ToolContext:
     campaign_id: str | None = None
     prompt: str = ""                                         # the first request, verbatim
     now: datetime | None = None                              # injectable for tests
+    # Reset to False at the start of every turn (agent.py). save_campaign and edit_post both
+    # set it on a successful write -- it's how the caller knows a fresh campaign is worth
+    # sending back, since edit_post leaves post_ids unchanged and so can't be detected by
+    # diffing them the way a full resave can.
+    changed_this_turn: bool = False
 
     def now_local(self) -> datetime:
         tz = ZoneInfo(get_profile(self.business_id)["timezone"])
@@ -109,7 +121,34 @@ SAVE_CAMPAIGN = {
     },
 }
 
-TOOLS: list[dict] = [GET_BUSINESS_PROFILE, GET_SCHEDULING_CONTEXT, SAVE_CAMPAIGN]
+EDIT_POST = {
+    "name": "edit_post",
+    "description": (
+        "Change one post in the campaign you already saved this conversation, without "
+        "touching any other day or its schedule. Use this -- never save_campaign -- when "
+        "the customer points at a specific day ('change day 2', 'shorten Tuesday's caption', "
+        "'I don't like the Saturday post, redo it'). Send only the fields that actually "
+        "change; leave the rest null and they stay exactly as they were. Refused if that "
+        "day has already been approved or published."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "day": {"type": "integer", "description": "Which day to change -- the day number from save_campaign."},
+            "instagram_caption": {"type": ["string", "null"], "description": "New caption, or null to leave unchanged."},
+            "facebook_post": {"type": ["string", "null"], "description": "New Facebook post, or null to leave unchanged."},
+            "google_business_post": {"type": ["string", "null"], "description": "New Google Business post, or null to leave unchanged."},
+            "hashtags": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New 3-5 hashtags, or null to leave unchanged."},
+        },
+        "required": ["day", "instagram_caption", "facebook_post", "google_business_post", "hashtags"],
+        "additionalProperties": False,
+    },
+}
+
+# Tool order is fixed for caching (see the module docstring); EDIT_POST is appended rather
+# than interleaved so the prefix through SAVE_CAMPAIGN never moves.
+TOOLS: list[dict] = [GET_BUSINESS_PROFILE, GET_SCHEDULING_CONTEXT, SAVE_CAMPAIGN, EDIT_POST]
 
 # General Australian guidance, not measured for any particular account. Replace with the
 # account's own engagement data once there is some.
@@ -226,11 +265,54 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     }
     store.save_campaign(campaign, posts)
     ctx.campaign_id = campaign_id
+    ctx.changed_this_turn = True
 
     return ToolReply(
         f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
         "Nothing publishes until they approve. Now tell the customer, briefly."
     )
+
+
+_EDITABLE_FIELDS = ("instagram_caption", "facebook_post", "google_business_post", "hashtags")
+
+
+def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
+    """Change one post's own copy in place: same id, same day, same schedule. The scalpel
+    next to save_campaign's full rewrite -- see the module docstring on why a full resave is
+    the wrong tool for a one-day change."""
+    if not ctx.campaign_id:
+        return ToolReply("NOT SAVED. There's no campaign in this conversation yet to edit.", is_error=True)
+    campaign = get_store().get_campaign(ctx.campaign_id)
+    if not campaign:
+        return ToolReply("NOT SAVED. That campaign no longer exists.", is_error=True)
+    post = next((p for p in campaign["posts"] if p["day"] == args["day"]), None)
+    if post is None:
+        return ToolReply(f"NOT SAVED. There is no day {args['day']} in this campaign.", is_error=True)
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
+        return ToolReply(
+            f"NOT SAVED. Day {args['day']} is already {post['status']} and can't be changed "
+            "this way. Tell the customer they can still edit it directly from the calendar "
+            "if it hasn't published yet.",
+            is_error=True,
+        )
+
+    fields = {k: args[k] for k in _EDITABLE_FIELDS if args.get(k) is not None}
+    if not fields:
+        return ToolReply("Nothing to change -- every field was left null.", is_error=True)
+    candidate = {**post, **fields}
+
+    profile = get_profile(ctx.business_id)
+    source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
+    problems = rules.validate_post_edit(candidate, source_text=source)
+    if problems:
+        return ToolReply(
+            f"NOT SAVED. Day {args['day']} has problems:\n" + "\n".join(f"- {p}" for p in problems),
+            is_error=True,
+        )
+
+    get_store().update_post(post["id"], **fields)
+    ctx.changed_this_turn = True
+    return ToolReply(f"Day {args['day']} updated. Every other day in the campaign is untouched.")
 
 
 def dispatch(name: str, args: dict, ctx: ToolContext) -> ToolReply:
@@ -240,4 +322,6 @@ def dispatch(name: str, args: dict, ctx: ToolContext) -> ToolReply:
         return _scheduling_context(ctx)
     if name == "save_campaign":
         return _save_campaign(ctx, args)
+    if name == "edit_post":
+        return _edit_post(ctx, args)
     return ToolReply(f"Unknown tool {name!r}.", is_error=True)

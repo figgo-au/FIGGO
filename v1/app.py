@@ -27,9 +27,9 @@ import db
 import scheduler
 import usage_guard
 from business.onboarding import OnboardingIn, to_profile
-from business.profile import DEMO_BUSINESS, current_business_id, get_profile
+from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
 from pg_store import ensure_business
-from campaigns import agent
+from campaigns import agent, rules
 from campaigns.starters import starters_for
 from publishing import get_publisher
 from store import get_store
@@ -73,6 +73,13 @@ class ChatIn(BaseModel):
 class RescheduleIn(BaseModel):
     date: str   # YYYY-MM-DD, business-local
     time: str   # HH:MM, business-local
+
+
+class PostEditIn(BaseModel):
+    instagram_caption: str | None = None
+    facebook_post: str | None = None
+    google_business_post: str | None = None
+    hashtags: list[str] | None = None
 
 
 def _tz() -> ZoneInfo:
@@ -417,6 +424,29 @@ def reschedule(post_id: str, body: RescheduleIn) -> dict:
     fields = {"scheduled_at": local.astimezone(timezone.utc).isoformat()}
     if post["status"] == "expired":
         fields["status"] = "awaiting_approval"   # a new time makes it actionable again
+    return get_store().update_post(post_id, **fields)
+
+
+@app.post("/api/posts/{post_id}/edit")
+def edit_post(post_id: str, body: PostEditIn) -> dict:
+    """Hand-edit a post's own copy. Re-validated exactly as a freshly-written post would be:
+    a customer's edit can break a platform limit or slip in a figure nobody supplied just as
+    easily as the model can, and the rule doesn't stop applying because a human typed it."""
+    post = _post_or_404(post_id)
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
+        raise HTTPException(409, f"can't edit a post that is {post['status']}")
+
+    fields = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not fields:
+        return post
+    candidate = {**post, **fields}
+
+    campaign = get_store().get_campaign(post["campaign_id"])
+    source = (campaign or {}).get("prompt", "") + "\n" + profile_text(get_profile())
+    problems = rules.validate_post_edit(candidate, source_text=source)
+    if problems:
+        raise HTTPException(400, "; ".join(problems))
+
     return get_store().update_post(post_id, **fields)
 
 

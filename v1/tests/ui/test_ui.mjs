@@ -46,11 +46,24 @@ const CAMPAIGN = {
   id: "cmp_1", business_id: "demo", campaign_type: "new_listing", title: "14 Cameron St launch",
   goal: "Fill the open home", summary: "Seven days.", prompt: "…",
   created_at: new Date().toISOString(),
-  post_ids: ["p1", "p2", "p3"],
+  post_ids: ["p1", "p2", "p3", "p4"],
   posts: [
     post("p1", 1, "awaiting_approval", "Just listed", soon(1, 9)),
     post("p2", 2, "scheduled", "Renovated kitchen", soon(2, 18)),
     post("p3", 3, "published", "Neighbourhood", soon(-2, 9)),
+    post("p4", 4, "expired", "Open home reminder", soon(-1, 9)),
+  ],
+};
+
+// A second, smaller campaign, as if it had just been written by a chat turn -- used to
+// exercise the inline campaign card that appears in the conversation.
+const CHAT_CAMPAIGN = {
+  id: "cmp_chat", business_id: "demo", campaign_type: "new_listing", title: "Spring open homes",
+  goal: "Fill two open homes this weekend", summary: "Two days.", prompt: "…",
+  created_at: new Date().toISOString(), post_ids: ["q1", "q2"],
+  posts: [
+    post("q1", 1, "awaiting_approval", "Saturday open home", soon(1, 10)),
+    post("q2", 2, "awaiting_approval", "Sunday open home", soon(2, 10)),
   ],
 };
 
@@ -63,9 +76,10 @@ const ROUTES = {
     signed_in: true, auth_required: false, needs_onboarding: false,
   },
   "/api/campaigns": [CAMPAIGN],
+  "/api/campaigns/cmp_chat": CHAT_CAMPAIGN,
   "/api/stats": {
-    campaigns: 1, posts_total: 3, published: 1, published_30d: 1, scheduled: 1,
-    awaiting: 1, failed: 0, next_7_days: 2, by_platform: {instagram: 1},
+    campaigns: 1, posts_total: 4, published: 1, published_30d: 1, scheduled: 1,
+    awaiting: 1, expired: 1, failed: 0, next_7_days: 2, by_platform: {instagram: 1},
     engagement_available: false,
   },
   "/api/starters": [
@@ -84,9 +98,30 @@ const ROUTES = {
 
 const calls = [];
 
+// A server-sent-events body shaped exactly like chat_stream()'s output, so send()'s real
+// reader.getReader() / TextDecoder loop runs unmodified against it.
+function sseBody(frames) {
+  const enc = new TextEncoder();
+  const chunks = frames.map(([event, data]) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+  let i = 0;
+  return { getReader: () => ({ read: async () => i < chunks.length ? {value: chunks[i++], done: false} : {value: undefined, done: true} }) };
+}
+
+let nextStreamFrames = null;   // set by a test just before calling send()
+
 function fakeFetch(url, opts = {}) {
   const path = String(url).split("?")[0];
-  calls.push({path, method: opts.method || "GET"});
+  const method = opts.method || "GET";
+  calls.push({path, method});
+
+  if (path === "/api/chat/stream") {
+    return Promise.resolve({ok: true, status: 200, body: sseBody(nextStreamFrames || [])});
+  }
+  // A hand-edit, reschedule, discard or approve doesn't need its own fixture: these tests
+  // check the request was made and the UI's own state (not a re-fetched server truth).
+  if (method !== "GET" && (/^\/api\/posts\//.test(path) || /^\/api\/campaigns\/.+\/approve$/.test(path))) {
+    return Promise.resolve({ok: true, status: 200, json: async () => ({})});
+  }
   const body = ROUTES[path];
   if (body === undefined) {
     return Promise.resolve({ok: false, status: 404, json: async () => ({detail: "not found"})});
@@ -104,6 +139,9 @@ const dom = new JSDOM(readFileSync(PAGE, "utf8"), {
     win.fetch = fakeFetch;
     win.confirm = () => true;
     win.alert = () => {};
+    // jsdom doesn't implement these; send() needs them to read the streamed response.
+    win.TextDecoder = TextDecoder;
+    win.TextEncoder = TextEncoder;
   },
 });
 
@@ -145,34 +183,122 @@ console.log("\nDashboard content");
 check("stat tiles rendered", $("dashTiles").children.length >= 4);
 check("shows 2 posts in the next 7 days", $("dashTiles").textContent.includes("2"));
 check("needs-you strip mentions the waiting post", $("dashNeeds").textContent.includes("1 post"));
+check("needs-you strip mentions the expired post", $("dashNeeds").textContent.includes("1") && $("dashNeeds").textContent.toLowerCase().includes("expired"));
 check("upcoming list is populated", $("dashUpcoming").querySelectorAll(".ap-item").length > 0);
 check("recently published is populated", $("dashRecent").querySelectorAll(".ap-item").length > 0);
 check("is honest that engagement numbers are not available",
   $("dashRecent").textContent.toLowerCase().includes("not reading them back"));
+check("dashboard tiles surface the expired count", $("dashTiles").textContent.toLowerCase().includes("expired"));
+
+// The expired-post bug: a post whose time passed unapproved must be recoverable, not stuck.
+console.log("\nExpired posts (the bug real demo data exposed)");
+$("reviewExpired").click();
+await wait(120);
+check("Review expired switches to the Posts view", shown($("v-posts")));
+check("...with the Expired filter selected and the one expired post shown",
+  $("postList").querySelectorAll(".ap-item").length === 1);
 
 console.log("\nCalendar");
 window.document.querySelector('#apNav button[data-view="calendar"]').click();
 await wait(120);
 check("month grid drew 7 headers + 42 cells", $("cal").children.length === 49);
-check("posts appear as pills", $("cal").querySelectorAll(".ap-pill").length >= 3);
+check("posts appear as pills", $("cal").querySelectorAll(".ap-pill").length >= 4);
+check("pills show a thumbnail image", !!$("cal").querySelector(".ap-pill.thumb img"));
+check("a past day is visually distinguished from a future one",
+  $("cal").querySelectorAll(".ap-cell.past").length > 0);
 // Specifically the day holding the post that still needs approving: a published post
 // correctly offers no Approve button, and picking the first pill found lands on it.
 const withPost = [...$("cal").querySelectorAll(".ap-cell")]
   .find(c => c.querySelector(".ap-pill.awaiting_approval"));
 check("a day with a post awaiting approval is on the grid", !!withPost);
+check("its pill is draggable, so it can be reschedule by dragging to another day",
+  !!withPost.querySelector(".ap-pill[draggable=\"true\"]"));
 withPost.click();
 await wait(120);
 check("clicking a day opens the drawer", !!$("drawerBody"));
 check("the drawer shows the post", $("drawerBody").querySelectorAll(".ap-pv").length > 0);
 check("the drawer offers Approve", !!$("drawerBody").querySelector("[data-approve]"));
+
+console.log("\nPost preview: platform tabs and inline editing");
+// p1 carries instagram + facebook, so it should offer tabs between them.
+const tabs = $("drawerBody").querySelectorAll(".ap-ptab");
+check("platform tabs are offered", tabs.length === 2);
+check("instagram tab starts active", tabs[0].classList.contains("active"));
+check("the instagram pane is visible, facebook's is not",
+  !$("drawerBody").querySelector('[data-pane="instagram"]').hidden &&
+  $("drawerBody").querySelector('[data-pane="facebook"]').hidden);
+tabs[1].click();
+check("clicking the Facebook tab swaps the visible pane",
+  $("drawerBody").querySelector('[data-pane="facebook"]').hidden === false &&
+  $("drawerBody").querySelector('[data-pane="instagram"]').hidden === true);
+check("...and moves the active class to it", tabs[1].classList.contains("active") && !tabs[0].classList.contains("active"));
+
+const fbPane = $("drawerBody").querySelector('[data-pane="facebook"]');
+const editBtn = fbPane.querySelector('[data-editbtn="facebook_post"]');
+check("an Edit button is offered on an editable post's copy", !!editBtn);
+editBtn.click();
+const area = fbPane.querySelector('textarea[data-edit="facebook_post"]');
+check("editing reveals a textarea with the original text", !area.hidden && area.value === "FB 1");
+check("...and hides the Edit button, showing Save and Cancel instead",
+  editBtn.hidden && !fbPane.querySelector('[data-savebtn="facebook_post"]').hidden &&
+  !fbPane.querySelector('[data-cancelbtn="facebook_post"]').hidden);
+
+area.value = "A shorter, punchier version";
+area.dispatchEvent(new window.Event("input", {bubbles: true}));
+check("the character count updates live as the customer types",
+  fbPane.querySelector('[data-count="facebook_post"]').textContent.includes("A shorter, punchier version".length));
+
+fbPane.querySelector('[data-cancelbtn="facebook_post"]').click();
+check("Cancel restores the original text", area.value === "FB 1");
+check("...and shows Edit again", !fbPane.querySelector('[data-editbtn="facebook_post"]').hidden && area.hidden);
+
+editBtn.click();
+fbPane.querySelector('textarea[data-edit="facebook_post"]').value = "Saved version";
+fbPane.querySelector('[data-savebtn="facebook_post"]').click();
+await wait(80);
+check("Save posts the edit to the real endpoint",
+  calls.some(c => c.path === "/api/posts/p1/edit" && c.method === "POST"));
+
+check("Discard is offered on an unapproved post", !!$("drawerBody").querySelector('[data-discard="p1"]'));
+
 $("drawerClose").click();
 await wait(80);
 check("closing the drawer empties it", !$("drawerBody"));
 
+// p4 is the expired post: its time passed before anyone approved it.
+const expiredCell = [...$("cal").querySelectorAll(".ap-cell")].find(c => c.querySelector(".ap-pill.expired"));
+check("the expired post is on the grid, styled distinctly", !!expiredCell);
+expiredCell.click();
+await wait(120);
+check("the drawer explains what happened to an expired post",
+  $("drawerBody").textContent.includes("never published"));
+check("...and offers Reschedule instead of Save time",
+  $("drawerBody").querySelector('[data-save="p4"]').textContent.trim() === "Reschedule");
+check("...and Discard", !!$("drawerBody").querySelector('[data-discard="p4"]'));
+check("...but not Approve -- its time has already passed", !$("drawerBody").querySelector('[data-approve="p4"]'));
+$("drawerClose").click();
+await wait(80);
+
+console.log("\nCalendar: drag a pill to another day to reschedule it");
+window.document.querySelector('#apNav button[data-view="calendar"]').click();
+await wait(120);
+const dragPill = $("cal").querySelector('.ap-pill[draggable="true"]');
+const fromDay = dragPill.closest("[data-day]").dataset.day;
+const targetCell = [...$("cal").querySelectorAll("[data-day]")]
+  .find(c => c.dataset.day > fromDay && !c.classList.contains("past"));
+dragPill.dispatchEvent(new window.Event("dragstart", {bubbles: true}));
+targetCell.dispatchEvent(new window.Event("dragover", {bubbles: true, cancelable: true}));
+targetCell.dispatchEvent(new window.Event("drop", {bubbles: true, cancelable: true}));
+await wait(80);
+check("dropping a pill on another day PATCHes that post's schedule",
+  calls.some(c => c.method === "PATCH" && /^\/api\/posts\//.test(c.path)));
+
 console.log("\nPosts");
 window.document.querySelector('#apNav button[data-view="posts"]').click();
 await wait(120);
-check("all three posts listed", $("postList").querySelectorAll(".ap-item").length === 3);
+window.document.querySelector('[data-filter="all"]').click();
+await wait(120);
+check("all four posts listed", $("postList").querySelectorAll(".ap-item").length === 4);
 window.document.querySelector('[data-filter="published"]').click();
 await wait(120);
 check("filtering to published leaves one", $("postList").querySelectorAll(".ap-item").length === 1);
@@ -192,6 +318,75 @@ window.document.querySelector('#apNav button[data-view="chat"]').click();
 await wait(100);
 check("example chips rendered", $("chips").querySelectorAll(".chip").length === 3);
 check("composer is present", !!$("input") && !!$("send"));
+
+console.log("\nChat: a saved campaign renders in the panel beside the chat, not stacked into the log");
+check("the panel starts empty", $("campPanel").querySelector(".ap-camp-empty") !== null);
+
+nextStreamFrames = [
+  ["status", {label: "Reading your business profile…", done: false}],
+  ["delta", {text: "Here is your two-day plan for the weekend."}],
+  ["status", {label: "Done", done: true}],
+  ["result", {
+    session_id: "s1", reply: "Here is your two-day plan for the weekend.",
+    campaign: CHAT_CAMPAIGN, campaign_id: CHAT_CAMPAIGN.id,
+    usage: {requests: 3, input_tokens: 1000, output_tokens: 500, cost_usd: 0.24}, seconds: 91.4,
+  }],
+];
+$("input").value = "Plan this weekend's two open homes";
+$("send").click();
+await wait(200);
+
+check("the reply appears as a short chat bubble", $("log").textContent.includes("two-day plan for the weekend"));
+check("...and the log does NOT also get a giant card", !$("log").querySelector(".ap-campcard"));
+const card = $("campPanel").querySelector(".ap-campcard");
+check("the campaign appears as a card in the panel instead", !!card);
+check("it names the campaign", card.textContent.includes("Spring open homes"));
+check("it lists one row per post", card.querySelectorAll(".ap-camprowhead").length === 2);
+check("each row carries a thumbnail", card.querySelectorAll(".ap-camprowhead .thumb").length === 2);
+check("each row's status pill is its own flex item, not sharing a line with the platforms text",
+  [...card.querySelectorAll(".ap-camprowhead")].every(r => r.querySelector(".status") && r.querySelector(".line2")));
+check("it offers to approve everything at once",
+  !!card.querySelector('[data-approvecamp="cmp_chat"]') &&
+  card.querySelector('[data-approvecamp="cmp_chat"]').textContent.includes("2"));
+check("the toast announces a new campaign", $("toast").textContent.includes("2-day campaign"));
+
+const row1 = card.querySelector('[data-togglepost="q1"]');
+const body1 = card.querySelector('[data-postbody="q1"]');
+check("a row's post is collapsed until clicked", body1.hidden);
+row1.click();
+check("clicking a row expands it into the full post preview",
+  !body1.hidden && body1.querySelectorAll(".ap-pv").length === 1);
+
+console.log("\nChat: editing one day updates the panel in place, not a second card");
+nextStreamFrames = [
+  ["result", {
+    session_id: "s1", reply: "Done — only Saturday changed.",
+    campaign: {...CHAT_CAMPAIGN, posts: [
+      {...CHAT_CAMPAIGN.posts[0], instagram_caption: "A punchier Saturday caption"},
+      CHAT_CAMPAIGN.posts[1],
+    ]},
+    campaign_id: CHAT_CAMPAIGN.id,
+    usage: {requests: 1, input_tokens: 400, output_tokens: 120, cost_usd: 0.04}, seconds: 8.1,
+  }],
+];
+$("input").value = "I don't like the Saturday post, punch it up";
+$("send").click();
+await wait(200);
+check("only one campaign card exists -- the edit updated it, it didn't add another",
+  $("campPanel").querySelectorAll(".ap-campcard").length === 1);
+check("the updated copy is what's shown", $("campPanel").textContent.includes("A punchier Saturday caption"));
+check("the toast says the campaign was updated, not that a new one was made",
+  $("toast").textContent === "Campaign updated");
+
+const approveBtn = $("campPanel").querySelector('[data-approvecamp="cmp_chat"]');
+approveBtn.click();
+await wait(150);
+check("Approve all calls the campaign's real approve endpoint",
+  calls.some(c => c.path === "/api/campaigns/cmp_chat/approve" && c.method === "POST"));
+
+$("reset").click();
+check("starting a new conversation clears the panel back to empty",
+  $("campPanel").querySelector(".ap-camp-empty") !== null);
 
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);

@@ -26,7 +26,26 @@ customer asks for a different length. The first post goes out today.
 4. Write every post, then submit the whole campaign with save_campaign. If save_campaign \
 returns problems, fix every one of them and submit again.
 5. When it saves, reply to the customer in two or three sentences: what the campaign does, \
-and that each post is waiting for their approval, with a time they can change.
+and that each post is waiting for their approval, with a time they can change. Follow it \
+with one short line per day — day number, weekday, and the angle in a few words, nothing \
+more — as a markdown list. This is the customer's reference for talking about the campaign \
+afterwards: it's what lets them say "change day 2" or "I don't like the Saturday one" and \
+mean something specific, instead of having to reread the whole campaign to remember what \
+each day even was.
+
+Changing a campaign you already saved, later in the same conversation:
+- If the customer points at one specific day ("change day 2", "make Tuesday shorter", "I \
+don't like the Saturday post, redo it"), call edit_post for that day. Never call \
+save_campaign for a one-day change — it rewrites every other day too, for no reason, and it \
+is refused outright the instant any day has been approved, which edit_post is not.
+- If they want the whole campaign redone — a different length, a different angle running \
+through it, a different property — call save_campaign again. It replaces the whole draft, \
+as long as nothing in it has been approved yet.
+- If edit_post reports the day can no longer be changed this way, say so plainly and tell \
+the customer they can still edit it themselves from the calendar if it hasn't published.
+- After edit_post succeeds, reply in one short sentence saying what changed on that day — \
+not the full day-by-day list again, just that one line's worth, so the customer can tell at \
+a glance whether it's what they meant.
 
 Campaign types and their shape:
 {playbooks_text()}

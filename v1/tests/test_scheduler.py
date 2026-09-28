@@ -225,3 +225,41 @@ def test_stats_counts_expired_separately_from_awaiting(isolated):
     stats = TestClient(app_module.app).get("/api/stats").json()
     assert stats["awaiting"] == 1
     assert stats["expired"] == 1
+
+
+# --- editing a post's own copy ------------------------------------------------------------
+
+def test_editing_a_caption_is_saved(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/edit", json={"instagram_caption": "New copy here"})
+    assert r.status_code == 200
+    assert isolated.store.get_post(pid)["instagram_caption"] == "New copy here"
+
+
+def test_an_edit_cannot_invent_a_figure_nobody_supplied(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(
+        f"/api/posts/{pid}/edit", json={"instagram_caption": "Prices up 12.4% this quarter!"})
+    assert r.status_code == 400
+    assert "12.4%" in r.json()["detail"]
+    assert isolated.store.get_post(pid)["instagram_caption"] == "Hello"   # unchanged
+
+
+def test_an_edit_cannot_break_the_instagram_length_limit(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(
+        f"/api/posts/{pid}/edit", json={"instagram_caption": "x" * 2200})
+    assert r.status_code == 400
+
+
+def test_a_published_post_cannot_be_edited(isolated):
+    pid = seed_post(isolated.store, status="published", minutes_from_now=-60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/edit", json={"instagram_caption": "New"})
+    assert r.status_code == 409
+
+
+def test_editing_with_no_fields_is_a_no_op(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/edit", json={})
+    assert r.status_code == 200
+    assert r.json()["instagram_caption"] == "Hello"
