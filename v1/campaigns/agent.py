@@ -94,6 +94,7 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             ctx.source_texts.append(text)
             before = ctx.campaign_id and get_store().get_campaign(ctx.campaign_id)
             before_ids = set(before["post_ids"]) if before else set()
+            ctx.changed_this_turn = False
 
             session.messages.append({"role": "user", "content": text})
             try:
@@ -118,7 +119,10 @@ def handle_message(text: str, session_id: str | None = None, business_id: str | 
             cost_this_turn = result.usage.cost_usd()
 
             campaign = get_store().get_campaign(ctx.campaign_id) if ctx.campaign_id else None
-            saved_now = bool(campaign) and set(campaign["post_ids"]) != before_ids
+            # A full resave changes post_ids; edit_post doesn't (same posts, in place) but
+            # still sets changed_this_turn -- either one means the frontend has something new
+            # to show.
+            saved_now = bool(campaign) and (set(campaign["post_ids"]) != before_ids or ctx.changed_this_turn)
             session_store.save(session)
 
         log.info("turn done in %.1fs, %d requests, $%.4f", result.seconds, result.usage.requests,

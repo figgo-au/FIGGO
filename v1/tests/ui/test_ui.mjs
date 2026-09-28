@@ -319,7 +319,9 @@ await wait(100);
 check("example chips rendered", $("chips").querySelectorAll(".chip").length === 3);
 check("composer is present", !!$("input") && !!$("send"));
 
-console.log("\nChat: a saved campaign renders inline, not just as a link to go find it");
+console.log("\nChat: a saved campaign renders in the panel beside the chat, not stacked into the log");
+check("the panel starts empty", $("campPanel").querySelector(".ap-camp-empty") !== null);
+
 nextStreamFrames = [
   ["status", {label: "Reading your business profile…", done: false}],
   ["delta", {text: "Here is your two-day plan for the weekend."}],
@@ -334,14 +336,16 @@ $("input").value = "Plan this weekend's two open homes";
 $("send").click();
 await wait(200);
 
-check("the reply appears as a chat bubble", $("log").textContent.includes("two-day plan for the weekend"));
-const card = $("log").querySelector(".ap-campcard");
-check("the campaign appears as a card in the conversation, not just a link", !!card);
+check("the reply appears as a short chat bubble", $("log").textContent.includes("two-day plan for the weekend"));
+check("...and the log does NOT also get a giant card", !$("log").querySelector(".ap-campcard"));
+const card = $("campPanel").querySelector(".ap-campcard");
+check("the campaign appears as a card in the panel instead", !!card);
 check("it names the campaign", card.textContent.includes("Spring open homes"));
 check("it lists one row per post", card.querySelectorAll(".ap-camprowhead").length === 2);
 check("it offers to approve everything at once",
   !!card.querySelector('[data-approvecamp="cmp_chat"]') &&
   card.querySelector('[data-approvecamp="cmp_chat"]').textContent.includes("2"));
+check("the toast announces a new campaign", $("toast").textContent.includes("2-day campaign"));
 
 const row1 = card.querySelector('[data-togglepost="q1"]');
 const body1 = card.querySelector('[data-postbody="q1"]');
@@ -350,10 +354,36 @@ row1.click();
 check("clicking a row expands it into the full post preview",
   !body1.hidden && body1.querySelectorAll(".ap-pv").length === 1);
 
-card.querySelector('[data-approvecamp="cmp_chat"]').click();
+console.log("\nChat: editing one day updates the panel in place, not a second card");
+nextStreamFrames = [
+  ["result", {
+    session_id: "s1", reply: "Done — only Saturday changed.",
+    campaign: {...CHAT_CAMPAIGN, posts: [
+      {...CHAT_CAMPAIGN.posts[0], instagram_caption: "A punchier Saturday caption"},
+      CHAT_CAMPAIGN.posts[1],
+    ]},
+    campaign_id: CHAT_CAMPAIGN.id,
+    usage: {requests: 1, input_tokens: 400, output_tokens: 120, cost_usd: 0.04}, seconds: 8.1,
+  }],
+];
+$("input").value = "I don't like the Saturday post, punch it up";
+$("send").click();
+await wait(200);
+check("only one campaign card exists -- the edit updated it, it didn't add another",
+  $("campPanel").querySelectorAll(".ap-campcard").length === 1);
+check("the updated copy is what's shown", $("campPanel").textContent.includes("A punchier Saturday caption"));
+check("the toast says the campaign was updated, not that a new one was made",
+  $("toast").textContent === "Campaign updated");
+
+const approveBtn = $("campPanel").querySelector('[data-approvecamp="cmp_chat"]');
+approveBtn.click();
 await wait(150);
 check("Approve all calls the campaign's real approve endpoint",
   calls.some(c => c.path === "/api/campaigns/cmp_chat/approve" && c.method === "POST"));
+
+$("reset").click();
+check("starting a new conversation clears the panel back to empty",
+  $("campPanel").querySelector(".ap-camp-empty") !== null);
 
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);

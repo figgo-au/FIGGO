@@ -129,6 +129,105 @@ def test_a_session_id_cannot_be_reused_by_a_different_business(isolated):
     assert agent._sessions[sid].ctx.business_id == "business-a"         # left untouched
 
 
+def test_edit_post_changes_one_day_without_touching_the_rest(isolated):
+    first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                           response(text("Saved."))))
+    before_ids = first["campaign"]["post_ids"]
+
+    fake = FakeClaude(
+        response(tool_use("edit_post", {
+            "day": 2, "instagram_caption": "A punchier version of day 2.",
+            "facebook_post": None, "google_business_post": None, "hashtags": None,
+        }, "t1"), stop="tool_use"),
+        response(text("Done — only day 2 changed.")),
+    )
+    out = run(fake, "Change day 2, I don't like it", session_id=first["session_id"])
+
+    # Same campaign, same post ids -- edit_post is a scalpel, not a rewrite.
+    assert out["campaign"]["id"] == first["campaign"]["id"]
+    assert out["campaign"]["post_ids"] == before_ids
+    day2 = next(p for p in out["campaign"]["posts"] if p["day"] == 2)
+    assert day2["instagram_caption"] == "A punchier version of day 2."
+    other_days = [p for p in out["campaign"]["posts"] if p["day"] != 2]
+    assert all(p["instagram_caption"].startswith("Post number") for p in other_days)
+
+
+def test_edit_post_is_refused_once_that_day_has_published(isolated):
+    """Editing a *scheduled* (approved but not yet live) post is allowed on purpose -- it's
+    the same rule the calendar drawer's own Edit button follows, and a single-post edit
+    doesn't carry the risk a whole-campaign resave does. Once it's actually gone out,
+    though, there's nothing left to edit."""
+    first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                           response(text("Saved."))))
+    day2_id = next(p["id"] for p in first["campaign"]["posts"] if p["day"] == 2)
+    isolated.store.update_post(day2_id, status="published")
+
+    fake = FakeClaude(
+        response(tool_use("edit_post", {
+            "day": 2, "instagram_caption": "New copy", "facebook_post": None,
+            "google_business_post": None, "hashtags": None,
+        }, "t1"), stop="tool_use"),
+        response(text("Can't change it now.")),
+    )
+    run(fake, "Change day 2", session_id=first["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "already" in result["content"]
+
+
+def test_edit_post_can_touch_an_already_approved_day(isolated):
+    """A single-post edit doesn't carry the danger a whole-campaign resave does, so unlike
+    save_campaign it stays available once the day it's touching has been approved -- as
+    long as that day hasn't actually gone out yet."""
+    first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                           response(text("Saved."))))
+    day2_id = next(p["id"] for p in first["campaign"]["posts"] if p["day"] == 2)
+    isolated.store.update_post(day2_id, status="scheduled")   # approved
+
+    fake = FakeClaude(
+        response(tool_use("edit_post", {
+            "day": 2, "instagram_caption": "A punchier version.", "facebook_post": None,
+            "google_business_post": None, "hashtags": None,
+        }, "t1"), stop="tool_use"),
+        response(text("Updated day 2.")),
+    )
+    out = run(fake, "Change day 2", session_id=first["session_id"])
+    assert out["campaign"] is not None
+    day2 = next(p for p in out["campaign"]["posts"] if p["day"] == 2)
+    assert day2["instagram_caption"] == "A punchier version." and day2["status"] == "scheduled"
+
+
+def test_edit_post_still_enforces_the_rules(isolated):
+    """A hand-picked chat edit is held to the same bar as a freshly written post -- no
+    invented figures just because the model, not the customer, produced this text."""
+    first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
+                           response(text("Saved."))))
+    fake = FakeClaude(
+        response(tool_use("edit_post", {
+            # The customer never gave this number -- if the model invents one while
+            # "punching up" the copy, that's exactly what this rule exists to catch.
+            "day": 1, "instagram_caption": "Prices in the area are up 12.4% this year!",
+            "facebook_post": None, "google_business_post": None, "hashtags": None,
+        }, "t1"), stop="tool_use"),
+        response(text("Couldn't do that.")),
+    )
+    run(fake, "Make day 1 punchier", session_id=first["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "12.4%" in result["content"]
+
+
+def test_edit_post_with_no_saved_campaign_is_refused(isolated):
+    fake = FakeClaude(
+        response(tool_use("edit_post", {
+            "day": 1, "instagram_caption": "x", "facebook_post": None,
+            "google_business_post": None, "hashtags": None,
+        }, "t1"), stop="tool_use"),
+        response(text("There's nothing to edit yet.")),
+    )
+    run(fake, "Change day 1")
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "no campaign" in result["content"]
+
+
 def test_an_approved_campaign_cannot_be_replaced(isolated):
     first = run(FakeClaude(response(tool_use("save_campaign", make_campaign(), "t1"), stop="tool_use"),
                            response(text("Saved."))))

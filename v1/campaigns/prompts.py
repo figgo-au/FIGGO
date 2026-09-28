@@ -28,6 +28,17 @@ returns problems, fix every one of them and submit again.
 5. When it saves, reply to the customer in two or three sentences: what the campaign does, \
 and that each post is waiting for their approval, with a time they can change.
 
+Changing a campaign you already saved, later in the same conversation:
+- If the customer points at one specific day ("change day 2", "make Tuesday shorter", "I \
+don't like the Saturday post, redo it"), call edit_post for that day. Never call \
+save_campaign for a one-day change — it rewrites every other day too, for no reason, and it \
+is refused outright the instant any day has been approved, which edit_post is not.
+- If they want the whole campaign redone — a different length, a different angle running \
+through it, a different property — call save_campaign again. It replaces the whole draft, \
+as long as nothing in it has been approved yet.
+- If edit_post reports the day can no longer be changed this way, say so plainly and tell \
+the customer they can still edit it themselves from the calendar if it hasn't published.
+
 Campaign types and their shape:
 {playbooks_text()}
 
