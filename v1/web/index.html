@@ -58,6 +58,9 @@
   .field { margin-bottom:15px; }
   .field label { display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
   .field .hint { font-size:12px; color:var(--muted); font-weight:400; margin-top:5px; }
+  .obRadio { display:flex; align-items:flex-start; gap:8px; font-size:13px; font-weight:400 !important;
+             margin-bottom:8px; cursor:pointer; }
+  .obRadio input { margin-top:2px; flex:none; }
   .req { color:var(--accent); }
   input[type=text], input[type=email], input[type=password], input[type=tel], input[type=url], select,
   .gate textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:9px; font:inherit; background:var(--surface); color:var(--ink); }
@@ -210,6 +213,7 @@
   .ap-pill.published { background:#E3F6E9; color:var(--ok); }
   .ap-pill.failed { background:#FDECEC; color:var(--danger); }
   .ap-pill.expired { background:#F1E1E1; color:#8A2B2B; }
+  .ap-pill.source-baseline { background:var(--brand-soft); color:var(--brand); }
   .ap-pill.thumb { display:flex; align-items:center; gap:4px; white-space:normal; }
   .ap-pill.thumb img { width:14px; height:14px; border-radius:3px; object-fit:cover; flex:none; }
   .ap-pill.thumb span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; }
@@ -432,6 +436,15 @@
         <input type="text" id="obAvoid" placeholder="Superlatives, fake urgency, more than one emoji">
         <div class="hint">Separate with commas.</div>
       </div>
+      <div class="field">
+        <label>When should we start posting for you?</label>
+        <label class="obRadio"><input type="radio" name="obStartPosting" value="today" checked>
+          Start today — we write and schedule your first two weeks right away</label>
+        <label class="obRadio"><input type="radio" name="obStartPosting" value="manual">
+          I'll start it myself — I'll pick what to write from here</label>
+        <div class="hint">Writing your first two weeks costs us a little to generate, same as any
+          campaign you'd ask for yourself — happy either way, just so you know it's not free to us.</div>
+      </div>
       <button class="wide" id="obSubmit" type="submit">Start writing campaigns</button>
     </form>
   </div>
@@ -471,6 +484,9 @@
       <h1 class="ap-h1" id="dashHi">Dashboard</h1>
       <p class="ap-lede" id="dashLede"></p>
       <div id="dashNeeds"></div>
+      <div class="ap-card ap-status" id="dashBaseline" hidden>
+        <span class="dot"></span><span class="txt"></span>
+      </div>
       <div class="ap-tiles" id="dashTiles"></div>
       <div class="ap-card">
         <h3>Coming up</h3>
@@ -524,6 +540,7 @@
       <h1 class="ap-h1">Posts</h1>
       <p class="ap-lede">Everything written for you, newest first.</p>
       <div class="ap-row" id="postFilters"></div>
+      <div class="ap-row" id="postSourceFilters"></div>
       <div class="ap-card"><div id="postList"></div></div>
     </section>
 
@@ -734,6 +751,7 @@ $("obForm").addEventListener("submit", async (e) => {
     instagram_handle: $("obInsta").value.trim() || null,
     brand_voice: $("obVoice").value.trim() || null,
     avoid: commaList("obAvoid"),
+    start_posting: document.querySelector('input[name="obStartPosting"]:checked').value,
   };
   for (const [field, label] of [["name","your business name"], ["industry","what you do"],
                                 ["suburb","your suburb"], ["state","your state"]]) {
@@ -741,9 +759,12 @@ $("obForm").addEventListener("submit", async (e) => {
   }
   $("obSubmit").disabled = true; $("obSubmit").textContent = "Setting up…";
   try {
-    await api("/api/onboarding", {method: "POST", body: JSON.stringify(payload)});
+    const result = await api("/api/onboarding", {method: "POST", body: JSON.stringify(payload)});
     await boot();
     toast("You are all set");
+    // Never blocks onboarding on it -- boot() has already shown the dashboard by the time
+    // this starts, and the customer watches it happen rather than staring at a blank screen.
+    if (result.start_posting === "today") runBaseline();
   } catch (err) {
     $("obErr").hidden = false; $("obErr").textContent = err.message;
   } finally {
@@ -754,7 +775,7 @@ $("obForm").addEventListener("submit", async (e) => {
 // --- app shell --------------------------------------------------------------------------
 
 let VIEW = "dash", POSTS = [], CAMPAIGNS = [], STATS = {}, PROFILE = null;
-let CAL_MONTH = null, DRAWER_DAY = null, POST_FILTER = "all", AUTH_ON = false;
+let CAL_MONTH = null, DRAWER_DAY = null, POST_FILTER = "all", POST_SOURCE_FILTER = "all", AUTH_ON = false;
 
 const VIEWS = ["dash", "calendar", "chat", "posts", "brand", "accounts"];
 
@@ -858,6 +879,54 @@ function setStatus(label, done) {
   $("log").scrollTop = 1e9;
 }
 function clearStatus() { const el = $("liveStatus"); if (el) el.remove(); }
+
+// Same status-event shape as the chat stream, a different target: this narrates on the
+// dashboard, not into a chat log that a brand-new customer hasn't opened yet.
+function setDashStatus(label, done) {
+  const el = $("dashBaseline");
+  el.hidden = false;
+  el.querySelector(".txt").textContent = label;
+  el.classList.toggle("done", !!done);
+}
+function clearDashStatus() { $("dashBaseline").hidden = true; }
+
+// Kicked off right after onboarding when the owner said "start today" -- writes and
+// schedules the first two weeks through the real agent, same server-sent-events shape as
+// send() above, just against a different endpoint and narrated on the dashboard instead
+// of in a chat bubble, since there is no conversation yet for a brand-new customer to see.
+async function runBaseline() {
+  setDashStatus("Writing your first two weeks…");
+  try {
+    const res = await fetch("/api/campaigns/first-two-weeks", {method: "POST"});
+    if (!res.ok) {
+      if (res.status === 409) return clearDashStatus();   // already done, nothing to show
+      const body = await res.json().catch(() => ({}));
+      throw new Error(errorText(body, res.status));
+    }
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let acc = "";
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      acc += dec.decode(value, {stream: true});
+      let i;
+      while ((i = acc.indexOf("\n\n")) >= 0) {
+        const {event, data} = parseFrame(acc.slice(0, i));
+        acc = acc.slice(i + 2);
+        if (event === "status") setDashStatus(data.label, data.done);
+        else if (event === "error") { clearDashStatus(); toast("Couldn't write your first two weeks — you can still ask for a campaign any time."); }
+        else if (event === "result" && data.campaign) {
+          clearDashStatus();
+          await loadAll();
+          toast(`Your first two weeks are ready — ${(data.campaign.posts || []).length} posts waiting for your approval`);
+        }
+      }
+    }
+  } catch (e) {
+    clearDashStatus();
+    toast("Couldn't write your first two weeks — you can still ask for a campaign any time.");
+  }
+}
 
 function parseFrame(raw) {
   let event = "message", data = "";
@@ -997,11 +1066,16 @@ function needsHtml() {
 function itemHtml(p) {
   const {time, weekday} = localParts(p.scheduled_at);
   const d = new Date(p.scheduled_at).toLocaleDateString("en-AU", {timeZone: TZ, day: "numeric", month: "short"});
+  // Customer-initiated is the default, expected case and stays unlabelled; a badge only
+  // for baseline (auto-written at signup) is the thing worth calling out.
+  const sourceBadge = p.source === "baseline"
+    ? `<span class="ap-pill source-baseline">written for you</span>` : "";
   return `<div class="ap-item" data-open="${localParts(p.scheduled_at).date}">
     <img src="/media/${p.id}.jpg" alt="" loading="lazy">
     <span class="when">${weekday.slice(0, 3)} ${d}, ${time}</span>
     <span class="what">${esc(p.angle)} — <span class="ap-note">${esc(p.campaign_title)}</span></span>
     <span class="ap-pill ${p.status}">${p.status.replace("_", " ")}</span>
+    ${sourceBadge}
   </div>`;
 }
 
@@ -1141,12 +1215,22 @@ function wireDragDrop() {
 const FILTERS = [["all", "All"], ["awaiting_approval", "Awaiting approval"], ["scheduled", "Scheduled"],
                  ["published", "Published"], ["expired", "Expired"], ["failed", "Failed"]];
 
+// Alongside the status filter, not merged into it -- a different question ("who wrote
+// this") from "what state is it in", so a post can be filtered on both at once.
+const SOURCE_FILTERS = [["all", "All"], ["customer", "From your conversations"],
+                        ["baseline", "Written for you automatically"]];
+
 function renderPosts() {
   $("postFilters").innerHTML = FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.status === k).length;
     return `<button class="chip" data-filter="${k}" ${POST_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
   }).join("");
-  const list = POSTS.filter(p => POST_FILTER === "all" || p.status === POST_FILTER)
+  $("postSourceFilters").innerHTML = SOURCE_FILTERS.map(([k, label]) => {
+    const n = k === "all" ? POSTS.length : POSTS.filter(p => p.source === k).length;
+    return `<button class="chip" data-source-filter="${k}" ${POST_SOURCE_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+  }).join("");
+  const list = POSTS.filter(p => (POST_FILTER === "all" || p.status === POST_FILTER)
+                                && (POST_SOURCE_FILTER === "all" || p.source === POST_SOURCE_FILTER))
                     .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at));
   $("postList").innerHTML = list.length
     ? `<div class="ap-list">${list.map(itemHtml).join("")}</div>`
@@ -1305,8 +1389,10 @@ function campaignCardHtml(campaign) {
 function renderCampaignPanel(campaign) {
   ACTIVE_CAMPAIGN = campaign;
   CAMPAIGN_ID = campaign ? campaign.id : null;
+  const sourceBadge = campaign && campaign.source === "baseline"
+    ? `<span class="ap-pill source-baseline">written for you</span>` : "";
   $("campPanel").innerHTML = campaign
-    ? `<div class="ap-camp-panel-head"><h4>Current campaign</h4></div>${campaignCardHtml(campaign)}`
+    ? `<div class="ap-camp-panel-head"><h4>Current campaign</h4>${sourceBadge}</div>${campaignCardHtml(campaign)}`
     : `<div class="ap-camp-empty">Write a campaign and it will appear here — every day, editable, with nothing lost in the conversation above it.</div>`;
 }
 
@@ -1512,6 +1598,7 @@ async function handleClick(e) {
   }
 
   if (d.filter) { POST_FILTER = d.filter; return renderPosts(); }
+  if (d.sourceFilter) { POST_SOURCE_FILTER = d.sourceFilter; return renderPosts(); }
   if (d.delref) return act(() => api(`/api/brand/assets/${d.delref}`, {method: "DELETE"}).then(renderBrand), "Removed");
   if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved");
   if (d.unapprove) return act(() => api(`/api/posts/${d.unapprove}/unapprove`, {method: "POST"}), "Back to awaiting approval");

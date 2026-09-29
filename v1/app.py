@@ -28,9 +28,9 @@ import scheduler
 import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
-from pg_store import ensure_business
+from pg_store import ensure_business, mark_baseline_generated
 from campaigns import agent, rules
-from campaigns.starters import starters_for
+from campaigns.starters import baseline_brief, starters_for
 from publishing import get_publisher
 from store import get_store
 
@@ -220,7 +220,10 @@ def onboarding(body: OnboardingIn) -> dict:
     auth.set_identity(auth.Identity(user_id=identity.user_id, email=identity.email,
                                     business_id=profile["id"]))
     return {"business": profile["name"], "business_id": profile["id"],
-            "timezone": profile["timezone"], "needs_onboarding": False}
+            "timezone": profile["timezone"], "needs_onboarding": False,
+            # Tells the front end whether to call /api/campaigns/first-two-weeks right
+            # after landing on the dashboard. Onboarding itself never waits on generation.
+            "start_posting": body.start_posting}
 
 
 # --- Agent -----------------------------------------------------------------------------
@@ -251,16 +254,74 @@ def chat_stream(body: ChatIn):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+@app.post("/api/campaigns/first-two-weeks")
+def first_two_weeks():
+    """Write and schedule this business's first 14 days, the moment they say "start
+    today" at signup -- same server-sent-events shape as /api/chat/stream, same agent, same
+    rules, just kicked off with a system-authored brief instead of a typed one.
+
+    Exactly once per business: baseline_generated_at is checked before starting and only
+    set once the campaign is actually saved, not before -- a failed attempt (the agent asks
+    a question instead of saving, which its brief is written not to need) leaves the door
+    open to retry rather than refusing forever. Two overlapping calls for the same business
+    can't both write a campaign either way: agent.handle_message's usage_guard already
+    refuses a second turn while one is in flight.
+    """
+    business_id = current_business_id()
+    profile = get_profile(business_id)
+    if profile.get("baseline_generated_at"):
+        raise HTTPException(409, "the first two weeks have already been written for this business")
+    brief = baseline_brief(profile, days=14)
+
+    def events():
+        saved = False
+        for kind, data in agent.stream_message(brief, business_id=business_id, origin="baseline"):
+            if kind == "result" and data.get("campaign"):
+                saved = True
+            yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+        if saved:
+            mark_baseline_generated(business_id)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def _week_start(dt: datetime) -> str:
+    """The Monday (UTC) of dt's week, as YYYY-MM-DD -- a stable bucket key for a weekly chart."""
+    monday = dt.date() - timedelta(days=dt.weekday())
+    return monday.isoformat()
+
+
+def _approval_rate(posts: list, decided_statuses: tuple) -> float | None:
+    approved = sum(1 for p in posts if p["status"] in decided_statuses)
+    expired = sum(1 for p in posts if p["status"] == "expired")
+    total = approved + expired
+    return round(approved / total, 3) if total else None
+
+
 @app.get("/api/stats")
 def stats() -> dict:
     """What the dashboard counts. Only things we can actually measure.
 
     There are no engagement numbers here on purpose: likes, reach and follower growth come
     from the platforms, and we are not reading them back yet. Inventing them, or quietly
-    showing zeroes as though they were real, is worse than saying so.
+    showing zeroes as though they were real, is worse than saying so. The same rule holds
+    for the numbers below it: a rate or a median with nothing to compute from is None, not
+    a zero that would read as "nothing gets approved" or "everything is instant".
     """
     now = datetime.now(timezone.utc)
-    posts = [p for c in get_store().list_campaigns() for p in c["posts"]]
+    campaigns = get_store().list_campaigns()
+    posts = [p for c in campaigns for p in c["posts"]]
     published = [p for p in posts if p["status"] == "published"]
     week_ahead = now + timedelta(days=7)
 
@@ -273,18 +334,79 @@ def stats() -> dict:
     def upcoming(p) -> bool:
         return p["status"] in ("scheduled", "awaiting_approval") and             now <= datetime.fromisoformat(p["scheduled_at"]) <= week_ahead
 
+    # "Approved" = ever left awaiting_approval by the customer's own action, whatever
+    # happened next (published, failed, still scheduled). A post still awaiting_approval
+    # hasn't been decided either way, so it counts in neither an approval rate nor a
+    # per-type breakdown -- only expired (decided by inaction) is the other side of that rate.
+    decided_statuses = ("scheduled", "publishing", "published", "failed")
+    expired_count = sum(1 for p in posts if p["status"] == "expired")
+
+    approve_seconds = []
+    approved_types: dict[str, int] = {}
+    for c in campaigns:
+        created = datetime.fromisoformat(c["created_at"])
+        for p in c["posts"]:
+            if p["status"] in decided_statuses:
+                approved_types[c["campaign_type"]] = approved_types.get(c["campaign_type"], 0) + 1
+            if p.get("approved_at"):
+                approve_seconds.append((datetime.fromisoformat(p["approved_at"]) - created)
+                                       .total_seconds())
+
+    failure_reasons: dict[str, int] = {}
+    for p in posts:
+        if p["status"] == "failed" and p.get("error"):
+            failure_reasons[p["error"]] = failure_reasons.get(p["error"], 0) + 1
+
+    # Customer-initiated vs auto-written-at-signup (K7's source tag): how many of each,
+    # and whether one gets approved more than the other -- Nikhil's own §3 ask. .get()
+    # defaults, not bracket access: the JSON store is schema-less, so a campaign/post from
+    # before K7 shipped (or a test fixture that predates it) may simply not have the key,
+    # same reasoning as pg_store._param()'s NOT NULL default for the same field.
+    campaigns_by_source: dict[str, int] = {}
+    for c in campaigns:
+        src = c.get("source", "customer")
+        campaigns_by_source[src] = campaigns_by_source.get(src, 0) + 1
+    approval_rate_by_source = {
+        src: _approval_rate([p for p in posts if p.get("source", "customer") == src], decided_statuses)
+        for src in ("customer", "baseline") if any(p.get("source", "customer") == src for p in posts)
+    }
+
+    # Last 12 weeks including the current one, per platform -- for K9's chart. Weeks with
+    # genuinely zero published posts still appear with a real, measured 0, not omitted --
+    # a chart needs a continuous axis, and a real 0 is not the invented-number problem the
+    # rest of this endpoint avoids.
+    weeks = sorted({_week_start(now - timedelta(weeks=n)) for n in range(12)})
+    by_week: dict[str, dict[str, int]] = {w: {} for w in weeks}
+    for p in published:
+        w = _week_start(datetime.fromisoformat(p["scheduled_at"]))
+        if w not in by_week:
+            continue   # older than the 12-week window
+        for platform, r in (p.get("results") or {}).items():
+            if r.get("status") == "published":
+                by_week[w][platform] = by_week[w].get(platform, 0) + 1
+    published_by_week = [{"week_start": w, "by_platform": by_week[w]} for w in weeks]
+
     return {
-        "campaigns": len(get_store().list_campaigns()),
+        "campaigns": len(campaigns),
         "posts_total": len(posts),
+        "posts_per_campaign": round(len(posts) / len(campaigns), 1) if campaigns else None,
         "published": len(published),
         "published_30d": sum(1 for p in published
                              if datetime.fromisoformat(p["scheduled_at"]) >= now - timedelta(days=30)),
         "scheduled": sum(1 for p in posts if p["status"] == "scheduled"),
         "awaiting": sum(1 for p in posts if p["status"] == "awaiting_approval"),
         "failed": sum(1 for p in posts if p["status"] == "failed"),
-        "expired": sum(1 for p in posts if p["status"] == "expired"),
+        "expired": expired_count,
         "next_7_days": sum(1 for p in posts if upcoming(p)),
         "by_platform": by_platform,
+        "failure_reasons": failure_reasons,
+        "approval_rate": _approval_rate(posts, decided_statuses),
+        "approved_campaign_types": approved_types,
+        "median_approve_minutes": (round(_median(approve_seconds) / 60, 1)
+                                   if approve_seconds else None),
+        "campaigns_by_source": campaigns_by_source,
+        "approval_rate_by_source": approval_rate_by_source,
+        "published_by_week": published_by_week,
         "engagement_available": False,
         "usage_today": usage_guard.today(current_business_id()),
     }
@@ -422,7 +544,8 @@ def approve(post_id: str) -> dict:
         raise HTTPException(409, f"post is already {post['status']}")
     if datetime.fromisoformat(post["scheduled_at"]) < datetime.now(timezone.utc):
         raise HTTPException(409, "its time has passed — change the time first, or use Publish now")
-    return get_store().update_post(post_id, status="scheduled", error=None)
+    return get_store().update_post(post_id, status="scheduled", error=None,
+                                   approved_at=datetime.now(timezone.utc).isoformat())
 
 
 @app.post("/api/posts/{post_id}/unapprove")
@@ -430,7 +553,7 @@ def unapprove(post_id: str) -> dict:
     post = _post_or_404(post_id)
     if post["status"] != "scheduled":
         raise HTTPException(409, f"post is {post['status']}")
-    return get_store().update_post(post_id, status="awaiting_approval")
+    return get_store().update_post(post_id, status="awaiting_approval", approved_at=None)
 
 
 @app.post("/api/campaigns/{campaign_id}/approve")
@@ -440,7 +563,8 @@ def approve_all(campaign_id: str) -> dict:
     approved, skipped = [], []
     for p in c["posts"]:
         if p["status"] == "awaiting_approval" and datetime.fromisoformat(p["scheduled_at"]) > now:
-            get_store().update_post(p["id"], status="scheduled", error=None)
+            get_store().update_post(p["id"], status="scheduled", error=None,
+                                    approved_at=now.isoformat())
             approved.append(p["id"])
         elif p["status"] == "awaiting_approval":
             skipped.append(p["id"])

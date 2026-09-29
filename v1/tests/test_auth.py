@@ -336,6 +336,108 @@ def test_onboarding_twice_is_refused(signed_in):
             cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
 
 
+@pg
+def test_onboarding_echoes_back_start_posting(signed_in):
+    """The front end decides whether to call /api/campaigns/first-two-weeks right after
+    landing on the dashboard from this alone -- onboarding itself never waits on generation."""
+    user_id = str(uuid.uuid4())
+    created = None
+    try:
+        with TestClient(app_module.app) as client:
+            signed_in(client, user_id, None)
+            r = client.post("/api/onboarding", json={
+                "name": "Manual Start Cafe", "industry": "cafe", "suburb": "Newtown",
+                "state": "NSW", "start_posting": "manual"})
+            assert r.status_code == 200, r.text
+            created = r.json()["business_id"]
+            assert r.json()["start_posting"] == "manual"
+    finally:
+        if created:
+            with db.connect() as conn, conn.cursor() as cur:
+                cur.execute("DELETE FROM users WHERE id = %s", (uuid.UUID(user_id),))
+                cur.execute("DELETE FROM businesses WHERE id = %s", (created,))
+
+
+@pg
+def test_first_two_weeks_writes_a_baseline_campaign_and_marks_it_done(signed_in):
+    """The whole point of K6: a real HTTP call, through the real streaming shape, into the
+    real agent, ending with a campaign tagged "baseline" and the one-way switch flipped so
+    it can never run twice for this business."""
+    from campaigns import agent as agent_module
+    from core import claude
+    from tests.conftest import FakeClaude, make_post, response, text, tool_use
+
+    tag = uuid.uuid4().hex[:8]
+    bid = f"apitest-baseline-{tag}"
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("INSERT INTO businesses (id, name, industry, timezone)"
+                    " VALUES (%s,%s,%s,%s)", (bid, "First Weeks Cafe", "cafe", "Australia/Sydney"))
+    try:
+        # make_campaign()'s default post content is real-estate-flavoured with hardcoded
+        # prices ("$2.1m to $2.3m") -- fine for the agent's own BRIEF constant, which
+        # supplies those figures, but baseline_brief() here is a cafe introduction that
+        # supplies none of them, so rules.py correctly rejects invented numbers. Figure-free
+        # content instead, matching what the brief actually supports.
+        cafe_campaign = {
+            "campaign_type": "promotion", "title": "First Weeks Cafe launch",
+            "goal": "Introduce the cafe to people nearby.",
+            "summary": "Introduce, what we serve, the space, the people, why come back.",
+            "posts": [make_post(d, instagram_caption=f"Come say hello, day {d} of the cafe.",
+                                facebook_post="", google_business_post="")
+                     for d in range(1, 15)],
+        }
+        fake = FakeClaude(
+            response(tool_use("get_business_profile", {}, "t1"),
+                    tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+            response(tool_use("save_campaign", cafe_campaign, "t3"), stop="tool_use"),
+            response(text("Your first two weeks are ready for approval.")),
+        )
+        claude.set_client(fake)
+        agent_module._sessions.clear()
+        try:
+            with TestClient(app_module.app) as client:
+                signed_in(client, str(uuid.uuid4()), bid)
+                r = client.post("/api/campaigns/first-two-weeks")
+                assert r.status_code == 200, r.text
+                assert "event: result" in r.text
+                assert "Your first two weeks are ready" in r.text
+
+                again = client.post("/api/campaigns/first-two-weeks")
+                assert again.status_code == 409
+        finally:
+            claude.set_client(None)
+
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT baseline_generated_at FROM businesses WHERE id = %s", (bid,))
+            assert cur.fetchone()[0] is not None
+            cur.execute("SELECT source, count(*) FROM campaigns WHERE business_id = %s GROUP BY source",
+                       (bid,))
+            assert cur.fetchall() == [("baseline", 1)]
+            cur.execute("SELECT count(*) FROM posts WHERE business_id = %s AND source != 'baseline'",
+                       (bid,))
+            assert cur.fetchone()[0] == 0
+    finally:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
+
+
+@pg
+def test_first_two_weeks_is_refused_if_already_done(signed_in):
+    tag = uuid.uuid4().hex[:8]
+    bid = f"apitest-baselinedone-{tag}"
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("INSERT INTO businesses (id, name, timezone, baseline_generated_at)"
+                    " VALUES (%s,%s,%s, now())", (bid, "Already Written Cafe", "Australia/Sydney"))
+    try:
+        with TestClient(app_module.app) as client:
+            signed_in(client, str(uuid.uuid4()), bid)
+            r = client.post("/api/campaigns/first-two-weeks")
+            assert r.status_code == 409
+    finally:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
+
+
 # --- when the key server is unreachable ------------------------------------------------
 
 def _jwks_is_down(monkeypatch):

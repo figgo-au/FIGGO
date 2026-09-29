@@ -25,6 +25,20 @@ Kalam proposes, pending Nikhil:
   as actionable -- real data from Nikhil's demo showed four posts stuck like this at once.
   A sweep in `scheduler.py` moves it here automatically; from `expired`, rescheduling a
   new time sends it back to `awaiting_approval`, or it can be discarded.
+- `approved_at` on `Post`. Analytics needs "median time from generated to approved"
+  (`v1/docs/HANDOVER_UI.md` §4), and nothing recorded *when* a post was approved --
+  `scheduled_at` is the intended posting time, not the approval moment. Set by
+  `POST /api/posts/{id}/approve` and its all-in-one sibling; cleared by unapprove.
+  Starts empty for every post approved before this shipped -- the metric is honest about
+  having no history, not backfilled with a guess.
+- `source` on both `Campaign` and `Post` (Nikhil's own proposal, 2026-09-29 handover):
+  `"customer"` for a real conversation, `"baseline"` for the auto-generated-at-signup
+  campaigns planned next. Denormalised onto `Post` too for the same reason as
+  `business_id` -- the Posts tab filters posts directly, and a filter that needs a join
+  back to its campaign is a filter that's easy to leave out. Unlike `expired`/
+  `approved_at`, this one backfills safely: every campaign that exists today really was
+  customer-initiated (the auto-generator doesn't exist yet), so the migration default is
+  `'customer'`, not null.
 """
 
 from __future__ import annotations
@@ -39,6 +53,8 @@ PostStatus = Literal[
     "failed",              # nothing went live and retries are exhausted
     "expired",             # still awaiting approval when its scheduled time passed
 ]
+
+CampaignSource = Literal["customer", "baseline"]   # a real conversation vs auto-written at signup
 
 Platform = Literal["instagram", "facebook", "google_business"]
 PLATFORMS: tuple[str, ...] = ("instagram", "facebook", "google_business")
@@ -74,6 +90,8 @@ class Post(TypedDict):
     attempts: int
     results: dict[str, PlatformResult]
     error: str | None
+    approved_at: str | None    # UTC ISO-8601, set on approval. None until approved once.
+    source: CampaignSource      # denormalised from Campaign -- see the note at the top
 
 
 class Campaign(TypedDict):
@@ -86,3 +104,4 @@ class Campaign(TypedDict):
     prompt: str                 # what the customer asked for, verbatim
     created_at: str             # UTC ISO-8601
     post_ids: list[str]
+    source: CampaignSource

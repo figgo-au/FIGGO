@@ -39,6 +39,10 @@ DEMO_BUSINESS = {
         "Pressure tactics and fake urgency ('won't last!')",
         "Emojis beyond one per post",
     ],
+    # Demo bypasses onboarding entirely (see app.py), so the first-two-weeks
+    # auto-generator never applies to it -- explicit here rather than left to .get()
+    # defaults, since the whole point of this field is being checked before that endpoint runs.
+    "baseline_generated_at": None,
 }
 
 
@@ -86,7 +90,8 @@ def get_profile(business_id: str | None = None) -> dict:
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT id, name, industry, suburb, state, country, timezone, areas_served,"
-            " phone, website, instagram_handle, team, brand_voice, avoid, is_demo"
+            " phone, website, instagram_handle, team, brand_voice, avoid, is_demo,"
+            " baseline_generated_at"
             " FROM businesses WHERE id = %s", (business_id,))
         row = cur.fetchone()
     if row is None:
@@ -94,8 +99,11 @@ def get_profile(business_id: str | None = None) -> dict:
 
     columns = ("id", "name", "industry", "suburb", "state", "country", "timezone",
                "areas_served", "phone", "website", "instagram_handle", "team",
-               "brand_voice", "avoid", "is_demo")
-    return dict(zip(columns, row))
+               "brand_voice", "avoid", "is_demo", "baseline_generated_at")
+    profile = dict(zip(columns, row))
+    if profile["baseline_generated_at"] is not None:
+        profile["baseline_generated_at"] = profile["baseline_generated_at"].isoformat()
+    return profile
 
 
 INDUSTRY_LABELS = {

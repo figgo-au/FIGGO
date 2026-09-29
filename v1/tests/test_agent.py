@@ -18,9 +18,9 @@ def _fresh_sessions():
     claude.set_client(None)
 
 
-def run(fake: FakeClaude, message: str = BRIEF, session_id=None) -> dict:
+def run(fake: FakeClaude, message: str = BRIEF, session_id=None, origin="customer") -> dict:
     claude.set_client(fake)
-    return agent.handle_message(message, session_id=session_id)
+    return agent.handle_message(message, session_id=session_id, origin=origin)
 
 
 def test_happy_path_saves_a_campaign_awaiting_approval(isolated):
@@ -39,6 +39,42 @@ def test_happy_path_saves_a_campaign_awaiting_approval(isolated):
     assert all(Path(p["media_path"]).exists() for p in c["posts"])
     # Stored in UTC: 18:30 Sydney (AEST, +10) is 08:30 UTC.
     assert c["posts"][0]["scheduled_at"].startswith("2026-09-23T08:30:00")
+    # Every real conversation is customer-initiated by default -- nothing has to opt in.
+    assert c["source"] == "customer"
+    assert all(p["source"] == "customer" for p in c["posts"])
+
+
+def test_a_baseline_session_tags_its_campaign_and_posts_as_baseline(isolated):
+    """The auto-generated-at-signup pipeline (planned next) reuses this exact agent loop,
+    just with origin="baseline" on the session's first message -- this is the only thing
+    that tells its campaigns apart from a real conversation."""
+    fake = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t3"), stop="tool_use"),
+        response(text("Written.")),
+    )
+    out = run(fake, origin="baseline")
+    c = out["campaign"]
+    assert c["source"] == "baseline"
+    assert all(p["source"] == "baseline" for p in c["posts"])
+
+
+def test_a_second_message_in_a_baseline_session_keeps_its_origin(isolated):
+    """origin only matters when a session is first created -- a later call passing the
+    (wrong) default must not flip an existing baseline session back to customer."""
+    fake1 = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(), "t3"), stop="tool_use"),
+        response(text("Written.")),
+    )
+    first = run(fake1, origin="baseline")
+    sid = first["session_id"]
+
+    fake2 = FakeClaude(response(text("Sure, what would you like changed?")))
+    run(fake2, message="thanks", session_id=sid)   # origin defaults to "customer" on this call
+    assert agent._sessions[sid].ctx.origin == "baseline"
 
 
 def test_parallel_tool_results_go_back_in_one_message(isolated):
