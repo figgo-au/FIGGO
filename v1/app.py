@@ -28,9 +28,10 @@ import scheduler
 import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
-from pg_store import ensure_business, mark_baseline_generated
-from campaigns import agent, rules
+from pg_store import ensure_business
+from campaigns import agent, rules, slots
 from campaigns.starters import baseline_brief, starters_for
+from campaigns.tools import slot_views
 from publishing import get_publisher
 from store import get_store
 
@@ -260,8 +261,12 @@ def first_two_weeks():
     today" at signup -- same server-sent-events shape as /api/chat/stream, same agent, same
     rules, just kicked off with a system-authored brief instead of a typed one.
 
-    Exactly once per business: baseline_generated_at is checked before starting and only
-    set once the campaign is actually saved, not before -- a failed attempt (the agent asks
+    Exactly once per business: baseline_generated_at is checked before starting, and set by
+    campaigns.tools._save_campaign itself in the same call that saves the campaign -- not
+    here. A browser that drops mid-stream can otherwise leave a genuinely saved campaign
+    with the flag never set (this happened: BuddyBuilders had a saved baseline campaign and
+    an empty baseline_generated_at), because this generator function can be torn down by
+    the disconnect before a line after its loop ever runs. A failed attempt (the agent asks
     a question instead of saving, which its brief is written not to need) leaves the door
     open to retry rather than refusing forever. Two overlapping calls for the same business
     can't both write a campaign either way: agent.handle_message's usage_guard already
@@ -274,13 +279,8 @@ def first_two_weeks():
     brief = baseline_brief(profile, days=14)
 
     def events():
-        saved = False
         for kind, data in agent.stream_message(brief, business_id=business_id, origin="baseline"):
-            if kind == "result" and data.get("campaign"):
-                saved = True
             yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
-        if saved:
-            mark_baseline_generated(business_id)
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -499,6 +499,16 @@ def reschedule(post_id: str, body: RescheduleIn) -> dict:
         raise HTTPException(400, "date must be YYYY-MM-DD and time HH:MM")
     if local < datetime.now(_tz()) + MIN_LEAD:
         raise HTTPException(400, "that time is in the past — pick at least a minute from now")
+
+    # Same one-post-per-platform-per-day rule as saving a campaign, checked here too so a
+    # drag can't create the double-posting a chat save would have refused.
+    existing = slot_views(_tz())
+    me = next((v for v in existing if v.id == post_id), None)
+    if me is not None:
+        err = slots.move_error(me, local.date(), existing)
+        if err:
+            raise HTTPException(409, err)
+
     fields = {"scheduled_at": local.astimezone(timezone.utc).isoformat()}
     if post["status"] == "expired":
         fields["status"] = "awaiting_approval"   # a new time makes it actionable again

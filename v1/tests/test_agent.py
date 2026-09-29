@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from campaigns import agent, tools
 from core import claude
-from tests.conftest import (BRIEF, FakeClaude, make_campaign, response, text, tool_use)
+from tests.conftest import (BRIEF, NOW, SYDNEY, FakeClaude, make_campaign, response, text, tool_use)
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +59,49 @@ def test_a_baseline_session_tags_its_campaign_and_posts_as_baseline(isolated):
     c = out["campaign"]
     assert c["source"] == "baseline"
     assert all(p["source"] == "baseline" for p in c["posts"])
+
+
+def test_customer_campaign_beats_baseline_without_double_booking_a_platform_day(isolated):
+    """The end-to-end version of campaigns/slots.py's own pure-logic test (which proves the
+    scheduling math): a 14-day baseline, then a 7-day customer campaign from today, through
+    the real agent loop and the real store -- proves the wiring, not just the algorithm."""
+    baseline_fake = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(14), "t3"), stop="tool_use"),
+        response(text("Written.")),
+    )
+    run(baseline_fake, origin="baseline")
+
+    customer_fake = FakeClaude(
+        response(tool_use("get_business_profile", {}, "t1"),
+                 tool_use("get_scheduling_context", {}, "t2"), stop="tool_use"),
+        response(tool_use("save_campaign", make_campaign(7), "t3"), stop="tool_use"),
+        response(text("Your campaign is ready.")),
+    )
+    out = run(customer_fake)
+    campaign = out["campaign"]
+    assert campaign and len(campaign["posts"]) == 7
+    assert all(p["source"] == "customer" for p in campaign["posts"])
+
+    all_posts = [p for c in tools.get_store().list_campaigns() for p in c["posts"]]
+    occupying = ("awaiting_approval", "scheduled", "publishing", "published")
+    seen = set()
+    for p in all_posts:
+        if p["status"] not in occupying:
+            continue
+        day = datetime.fromisoformat(p["scheduled_at"]).astimezone(SYDNEY).date()
+        for platform in p["platforms"]:
+            key = (platform, day)
+            assert key not in seen, f"double-booked: {key}"
+            seen.add(key)
+
+    baseline_posts = [p for p in all_posts if p["source"] == "baseline"]
+    assert len(baseline_posts) == 14                             # nothing deleted
+    last_original_day = NOW.date() + timedelta(days=13)
+    moved = [p for p in baseline_posts
+             if datetime.fromisoformat(p["scheduled_at"]).astimezone(SYDNEY).date() > last_original_day]
+    assert moved, "expected at least one baseline post pushed past the original 14 days"
 
 
 def test_a_second_message_in_a_baseline_session_keeps_its_origin(isolated):

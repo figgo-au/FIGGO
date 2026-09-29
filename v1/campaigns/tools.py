@@ -19,15 +19,16 @@ Tool order is fixed so the request prefix stays byte-identical and cacheable.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from business.profile import get_profile, profile_text
-from campaigns import rules
+from campaigns import rules, slots
 from campaigns.playbooks import CAMPAIGN_TYPES
 from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
 from media import compositor
+from pg_store import mark_baseline_generated
 from store import get_store, new_id, utcnow
 
 
@@ -169,6 +170,17 @@ def _business_profile(ctx: ToolContext) -> ToolReply:
     return ToolReply(profile_text(get_profile(ctx.business_id)))
 
 
+def slot_views(tz) -> list:
+    """Every post the business has, as slots.py's PostView -- the one place that knows
+    how a campaign dict (source, title) and its embedded posts map onto that module."""
+    views = []
+    for c in get_store().list_campaigns():
+        for p in c["posts"]:
+            views.append(slots.view_from_post(p, source=c.get("source") or "customer", tz=tz,
+                                               campaign_name=c.get("title", "")))
+    return views
+
+
 def _scheduling_context(ctx: ToolContext) -> ToolReply:
     now = ctx.now_local()
     tz = now.tzinfo
@@ -179,19 +191,13 @@ def _scheduling_context(ctx: ToolContext) -> ToolReply:
         "",
         "Suggested posting times (general Australian guidance, not yet measured for this account):",
     ]
-    for platform, slots in SUGGESTED_TIMES.items():
-        lines.append(f"- {platform}: weekdays {', '.join(slots['weekday'])}; weekends {', '.join(slots['weekend'])}")
+    for platform, windows in SUGGESTED_TIMES.items():
+        lines.append(f"- {platform}: weekdays {', '.join(windows['weekday'])}; weekends {', '.join(windows['weekend'])}")
 
-    upcoming = []
-    horizon = now + timedelta(days=14)
-    for p in get_store().posts_with_status("awaiting_approval", "scheduled"):
-        at = datetime.fromisoformat(p["scheduled_at"]).astimezone(tz)
-        if now <= at <= horizon and p.get("campaign_id") != ctx.campaign_id:
-            upcoming.append(f"- {at.strftime('%a %d %b %H:%M')}: {p['angle']} ({', '.join(p['platforms'])})")
     lines.append("")
-    lines.append("Already scheduled in the next two weeks (avoid clashing on the same platform "
-                 "within the same hour):")
-    lines.extend(sorted(upcoming) or ["- nothing"])
+    lines.append(slots.scheduling_context_lines(
+        slot_views(tz), today=now.date(), for_source=ctx.origin,
+        ignore_campaign_id=ctx.campaign_id))
     return ToolReply("\n".join(lines))
 
 
@@ -224,6 +230,9 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
 
     campaign_id = ctx.campaign_id or new_id("cmp")
     tz = now.tzinfo
+    # Snapshotted after the delete above, so a re-save of this same campaign never clashes
+    # with its own old posts -- ignore_campaign_id below is belt-and-suspenders for that.
+    existing_views = slot_views(tz)
     total = len(args["posts"])
     posts = []
     for raw in sorted(args["posts"], key=lambda p: p["day"]):
@@ -259,6 +268,35 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
                                                     total_days=total, local_dt=local_dt))
         posts.append(post)
 
+    # One post per platform per local day, across every campaign this business has. Customer
+    # campaigns beat the written-for-you baseline; see campaigns/slots.py's module docstring.
+    new_views = [slots.view_from_post(p, source=ctx.origin, tz=tz) for p in posts]
+    err = slots.slot_error(new_views, existing_views, new_source=ctx.origin,
+                           ignore_campaign_id=campaign_id)
+    if err:
+        return ToolReply(f"NOT SAVED. {err}", is_error=True)
+
+    note = ""
+    if ctx.origin != "baseline":
+        # A baseline post still awaiting approval is flexible: it moves or loses the
+        # clashing platform rather than blocking the customer's own campaign.
+        plan = slots.plan_baseline_bumps(new_views, existing_views, ignore_campaign_id=campaign_id)
+        if plan.unplaced:
+            return ToolReply(
+                "NOT SAVED. There's no free day in the next 60 days to move a written-for-you "
+                "post out of the way. Shorten the campaign.",
+                is_error=True,
+            )
+        for m in plan.moves:
+            moved = store.get_post(m.post_id)
+            store.update_post(m.post_id, scheduled_at=slots.reschedule_to_day(
+                moved["scheduled_at"], m.to_day, tz).isoformat())
+        for d in plan.drops:
+            trimmed = store.get_post(d.post_id)
+            store.update_post(d.post_id,
+                              platforms=[x for x in trimmed["platforms"] if x not in d.platforms])
+        note = slots.summarize_bumps(plan)
+
     campaign = {
         "id": campaign_id,
         "business_id": ctx.business_id,
@@ -272,13 +310,20 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         "source": ctx.origin,
     }
     store.save_campaign(campaign, posts)
+    if ctx.origin == "baseline":
+        # Set in the same call that saves the campaign, not the SSE loop that streams the
+        # reply back -- a dropped connection mid-generation must not leave this unset while
+        # the campaign itself is already saved (that combination is a customer stuck on an
+        # empty dashboard with no way back in).
+        mark_baseline_generated(ctx.business_id)
     ctx.campaign_id = campaign_id
     ctx.changed_this_turn = True
 
-    return ToolReply(
-        f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
-        "Nothing publishes until they approve. Now tell the customer, briefly."
-    )
+    message = (f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
+               "Nothing publishes until they approve.")
+    if note:
+        message += f" {note}"
+    return ToolReply(message + " Now tell the customer, briefly.")
 
 
 _EDITABLE_FIELDS = ("instagram_caption", "facebook_post", "google_business_post", "hashtags")

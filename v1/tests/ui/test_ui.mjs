@@ -456,5 +456,26 @@ check("submitting with \"manual\" selected still calls /api/onboarding",
 check("...but never calls the first-two-weeks endpoint",
   !calls.some(c => c.path === "/api/campaigns/first-two-weeks"));
 
+console.log("\nDashboard: nothing written yet (K12 item 2 -- an abandoned or never-started run)");
+ROUTES["/api/campaigns"] = [];   // no posts, and the fixture never sets baseline_generated_at
+await window.loadAll();
+check("the empty-state card is shown", !$("dashEmpty").hidden);
+
+calls.length = 0;
+nextBaselineFrames = [["result", {campaign: null}]];   // a refusal: the model asked a question instead
+$("writeFirstTwoWeeks").click();
+check("the button disables itself immediately", $("writeFirstTwoWeeks").disabled);
+await wait(150);
+check("clicking it calls the first-two-weeks endpoint",
+  calls.some(c => c.path === "/api/campaigns/first-two-weeks" && c.method === "POST"));
+check("a run that saves nothing leaves the button usable again", !$("writeFirstTwoWeeks").disabled);
+check("...and the empty-state card is still shown, since nothing was written", !$("dashEmpty").hidden);
+
+ROUTES["/api/campaigns"] = [CAMPAIGN];   // restore, so a saved run hides the card again
+nextBaselineFrames = [["result", {campaign: {id: "cmp_baseline2", posts: new Array(14).fill({})}}]];
+$("writeFirstTwoWeeks").click();
+await wait(150);
+check("a run that actually saves a campaign hides the empty-state card", $("dashEmpty").hidden);
+
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);

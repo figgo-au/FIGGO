@@ -214,6 +214,9 @@
   .ap-pill.failed { background:#FDECEC; color:var(--danger); }
   .ap-pill.expired { background:#F1E1E1; color:#8A2B2B; }
   .ap-pill.source-baseline { background:var(--brand-soft); color:var(--brand); }
+  /* On the calendar, a baseline pill keeps its status colour (awaiting/scheduled/etc.) --
+     only a thin brand-coloured accent marks it as written-for-you, not a full colour swap. */
+  .ap-pill.thumb.source-baseline { box-shadow:inset 3px 0 0 var(--brand); }
   .ap-pill.thumb { display:flex; align-items:center; gap:4px; white-space:normal; }
   .ap-pill.thumb img { width:14px; height:14px; border-radius:3px; object-fit:cover; flex:none; }
   .ap-pill.thumb span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; }
@@ -486,6 +489,13 @@
       <div id="dashNeeds"></div>
       <div class="ap-card ap-status" id="dashBaseline" hidden>
         <span class="dot"></span><span class="txt"></span>
+      </div>
+      <div class="ap-card" id="dashEmpty" hidden>
+        <h3>Nothing written yet</h3>
+        <p class="ap-note" style="margin-bottom:12px">No posts and nothing in progress -- an
+          earlier attempt may not have finished. Write your first two weeks now, at no
+          extra cost beyond what a normal campaign costs.</p>
+        <button id="writeFirstTwoWeeks">Write my first two weeks</button>
       </div>
       <div class="ap-tiles" id="dashTiles"></div>
       <div class="ap-card">
@@ -890,6 +900,13 @@ function setDashStatus(label, done) {
 }
 function clearDashStatus() { $("dashBaseline").hidden = true; }
 
+// A failed or abandoned run must not leave "Write my first two weeks" stuck disabled --
+// that combination is a customer on an empty calendar with no way back in.
+function reenableWriteFirstTwoWeeks() {
+  const btn = document.getElementById("writeFirstTwoWeeks");
+  if (btn) btn.disabled = false;
+}
+
 // Kicked off right after onboarding when the owner said "start today" -- writes and
 // schedules the first two weeks through the real agent, same server-sent-events shape as
 // send() above, just against a different endpoint and narrated on the dashboard instead
@@ -914,16 +931,24 @@ async function runBaseline() {
         const {event, data} = parseFrame(acc.slice(0, i));
         acc = acc.slice(i + 2);
         if (event === "status") setDashStatus(data.label, data.done);
-        else if (event === "error") { clearDashStatus(); toast("Couldn't write your first two weeks — you can still ask for a campaign any time."); }
+        else if (event === "error") { clearDashStatus(); reenableWriteFirstTwoWeeks(); toast("Couldn't write your first two weeks — you can still ask for a campaign any time."); }
         else if (event === "result" && data.campaign) {
           clearDashStatus();
           await loadAll();
           toast(`Your first two weeks are ready — ${(data.campaign.posts || []).length} posts waiting for your approval`);
+        } else if (event === "result") {
+          // The agent replied without saving (asked a question, or nothing fit the
+          // schedule) -- baseline_generated_at is still unset, so leave the empty-state
+          // card up and let the owner try again rather than looking stuck.
+          clearDashStatus();
+          reenableWriteFirstTwoWeeks();
+          toast("Didn't manage to write anything that time — try again, or ask for a campaign in chat.");
         }
       }
     }
   } catch (e) {
     clearDashStatus();
+    reenableWriteFirstTwoWeeks();
     toast("Couldn't write your first two weeks — you can still ask for a campaign any time.");
   }
 }
@@ -1085,6 +1110,11 @@ function renderDash() {
   $("dashLede").textContent = `Here is what is happening at ${name}.`;
   $("dashNeeds").innerHTML = needsHtml();
 
+  // No posts and nothing generated -- either "start today" never finished (a dropped
+  // connection, item 2) or the owner chose to start manually and hasn't yet. Either way
+  // they get the same way back in, from the same dashboard branch.
+  $("dashEmpty").hidden = !!(POSTS.length || (PROFILE && PROFILE.baseline_generated_at));
+
   const t = (n, l, cls) => `<div class="ap-tile ${cls || ""}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   $("dashTiles").innerHTML =
     t(STATS.next_7_days ?? 0, "posts in the next 7 days") +
@@ -1162,7 +1192,7 @@ function renderCalendar() {
     if (key === todayKey) cls.push("today");
     html += `<div class="${cls.join(" ")}" data-open="${key}" data-day="${key}">
       <div class="num">${day.getDate()}</div>
-      ${mine.slice(0, 3).map(p => `<span class="ap-pill thumb ${p.status}" ${draggable.has(p.status) ? `draggable="true" data-drag="${p.id}"` : ""}>
+      ${mine.slice(0, 3).map(p => `<span class="ap-pill thumb ${p.status}${p.source === "baseline" ? " source-baseline" : ""}" ${draggable.has(p.status) ? `draggable="true" data-drag="${p.id}"` : ""}>
           <img src="/media/${p.id}.jpg" alt="" loading="lazy"><span>${localParts(p.scheduled_at).time} ${esc(p.angle)}</span></span>`).join("")}
       ${mine.length > 3 ? `<div class="ap-more">+${mine.length - 3} more</div>` : ""}
       ${!mine.length ? `<div class="ap-cell-add" data-open="${key}">+</div>` : ""}
@@ -1627,6 +1657,7 @@ async function handleClick(e) {
     if (first) { showView("calendar"); openDay(localParts(first.scheduled_at).date); }
   }
   if (t.id === "reviewExpired") { POST_FILTER = "expired"; showView("posts"); }
+  if (t.id === "writeFirstTwoWeeks") { t.disabled = true; runBaseline(); }
 }
 
 document.querySelector(".ap-main").addEventListener("click", handleClick);
