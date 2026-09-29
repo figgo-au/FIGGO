@@ -1024,15 +1024,29 @@ const postsOn = (key) => POSTS.filter(p => localParts(p.scheduled_at).date === k
                               .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
 const byTime = (a, b) => a.scheduled_at.localeCompare(b.scheduled_at);
 
-async function loadAll() {
+// `poll: true` is the 10-second background refresh. It must never pull the rug out from
+// under someone mid-action: rebuilding the drawer throws away a caption being typed, and
+// rebuilding the calendar mid-drag removes the very elements being dragged and dropped on.
+// An explicit refresh (after Save, Approve...) still redraws everything -- that's the point.
+async function loadAll(opts = {}) {
   CAMPAIGNS = await api("/api/campaigns");
   POSTS = [];
   for (const c of CAMPAIGNS) for (const p of c.posts) POSTS.push({...p, campaign_title: c.title});
   try { STATS = await api("/api/stats"); } catch { STATS = {}; }
   renderDash();
-  renderCalendar();
+  if (!(opts.poll && DRAGGING)) renderCalendar();
   if (VIEW === "posts") renderPosts();
-  if (DRAWER_DAY) openDay(DRAWER_DAY, true);
+  if (DRAWER_DAY && !(opts.poll && drawerIsBusy())) openDay(DRAWER_DAY, true);
+}
+
+let DRAGGING = false;
+
+function drawerIsBusy() {
+  const d = $("drawerBody");
+  if (!d) return false;
+  if (d.querySelector("textarea[data-edit]:not([hidden]), input[data-edit]:not([hidden])")) return true;
+  const a = document.activeElement;
+  return !!a && d.contains(a) && ["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName);
 }
 
 // --- dashboard ---------------------------------------------------------------------------------
@@ -1183,10 +1197,11 @@ function wireDragDrop() {
   $("cal").querySelectorAll("[data-drag]").forEach(pill => {
     pill.addEventListener("dragstart", e => {
       draggedId = pill.dataset.drag;
+      DRAGGING = true;
       pill.classList.add("dragging");
       if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
     });
-    pill.addEventListener("dragend", () => pill.classList.remove("dragging"));
+    pill.addEventListener("dragend", () => { DRAGGING = false; pill.classList.remove("dragging"); });
   });
   $("cal").querySelectorAll("[data-day]").forEach(cell => {
     cell.addEventListener("dragover", e => {
@@ -1202,6 +1217,7 @@ function wireDragDrop() {
       const post = POSTS.find(p => p.id === draggedId);
       const targetDay = cell.dataset.day;
       draggedId = null;
+      DRAGGING = false;
       if (!post || targetDay === localParts(post.scheduled_at).date) return;
       const time = localParts(post.scheduled_at).time;
       act(() => api(`/api/posts/${post.id}`, {method: "PATCH", body: JSON.stringify({date: targetDay, time})}),
@@ -1401,6 +1417,15 @@ function openDay(key, keepScroll) {
   const mine = postsOn(key);
   const when = new Date(key + "T12:00:00").toLocaleDateString("en-AU", {weekday: "long", day: "numeric", month: "long"});
   const prev = keepScroll && $("drawerBody") ? $("drawerBody").scrollTop : 0;
+  // A redraw keeps whichever platform tab each post was showing -- otherwise every refresh
+  // snaps a customer reading the Facebook copy back to Instagram.
+  const tabs = {};
+  if (keepScroll && $("drawerBody")) {
+    $("drawerBody").querySelectorAll("[data-post]").forEach(card => {
+      const t = card.querySelector(".ap-ptab.active");
+      if (t) tabs[card.dataset.post] = t.dataset.tab;
+    });
+  }
   $("drawerHost").innerHTML = `
     <div class="ap-scrim" id="scrim"></div>
     <aside class="ap-drawer" id="drawerBody">
@@ -1409,6 +1434,12 @@ function openDay(key, keepScroll) {
       <p class="ap-note">${mine.length ? `${mine.length} post${mine.length > 1 ? "s" : ""}` : "Nothing scheduled."}</p>
       ${mine.map(postHtml).join("")}
     </aside>`;
+  for (const [pid, tab] of Object.entries(tabs)) {
+    const card = $("drawerBody").querySelector(`[data-post="${pid}"]`);
+    if (!card) continue;
+    card.querySelectorAll(".ap-ptab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    card.querySelectorAll(".ap-pane").forEach(p => p.hidden = p.dataset.pane !== tab);
+  }
   if (prev) $("drawerBody").scrollTop = prev;
   $("scrim").onclick = closeDay;
   $("drawerClose").onclick = closeDay;
@@ -1661,7 +1692,7 @@ $("send").onclick = () => send();
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
 $("reset").onclick = () => { SESSION = null; renderCampaignPanel(null); addMsgHtml("New conversation started.", "meta"); };
 
-function startPolling() { clearInterval(POLL); POLL = setInterval(() => { loadAll(); loadHealth(); }, 10000); }
+function startPolling() { clearInterval(POLL); POLL = setInterval(() => { loadAll({poll: true}); loadHealth(); }, 10000); }
 
 // --- boot ---------------------------------------------------------------------------------------------------
 

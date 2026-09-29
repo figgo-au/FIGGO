@@ -418,6 +418,33 @@ $("reset").click();
 check("starting a new conversation clears the panel back to empty",
   $("campPanel").querySelector(".ap-camp-empty") !== null);
 
+// The app refreshes every 10 seconds. That refresh used to rebuild the drawer from the
+// server, which threw away a caption someone was halfway through typing and snapped the
+// platform tab back to Instagram -- exactly the kind of thing that happens mid-demo.
+console.log("\nThe 10-second refresh never clobbers someone mid-edit");
+window.document.querySelector('#apNav button[data-view="calendar"]').click();
+await wait(120);
+[...$("cal").querySelectorAll(".ap-cell")].find(c => c.querySelector(".ap-pill.awaiting_approval")).click();
+await wait(120);
+const pv = $("drawerBody").querySelector('[data-post="p1"]');
+pv.querySelector('[data-editbtn="instagram_caption"]').click();
+pv.querySelector('textarea[data-edit="instagram_caption"]').value = "Half-typed new caption";
+await window.loadAll({poll: true});
+await wait(50);
+const areaAfter = $("drawerBody").querySelector('[data-post="p1"] textarea[data-edit="instagram_caption"]');
+check("a background refresh leaves an in-progress edit alone",
+  !!areaAfter && !areaAfter.hidden && areaAfter.value === "Half-typed new caption");
+
+$("drawerBody").querySelector('[data-post="p1"] [data-cancelbtn="instagram_caption"]').click();
+$("drawerBody").querySelector('[data-post="p1"] .ap-ptab[data-tab="facebook"]').click();
+await window.loadAll({poll: true});
+await wait(50);
+check("a refresh that does redraw the drawer keeps the tab the customer was reading",
+  $("drawerBody").querySelector('[data-post="p1"] .ap-ptab.active').dataset.tab === "facebook" &&
+  !$("drawerBody").querySelector('[data-post="p1"] [data-pane="facebook"]').hidden);
+$("drawerClose").click();
+await wait(50);
+
 console.log("\nOnboarding: start posting today (K6)");
 check("\"today\" is preselected", $("obForm").querySelector('input[name="obStartPosting"][value="today"]').checked);
 check("\"I'll start it myself\" is offered",
