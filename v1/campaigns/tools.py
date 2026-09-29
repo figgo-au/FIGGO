@@ -28,6 +28,7 @@ from campaigns.playbooks import CAMPAIGN_TYPES
 from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
 from media import compositor
+from pg_store import mark_baseline_generated
 from store import get_store, new_id, utcnow
 
 
@@ -330,6 +331,15 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     store.save_campaign(campaign, posts)
     ctx.campaign_id = campaign_id
     ctx.changed_this_turn = True
+    if ctx.origin == "baseline":
+        # Flipped here, the moment the campaign is actually committed -- not in app.py's
+        # SSE loop after the generator finishes, which depends on a client still being
+        # connected to drain it. This runs on the agent's own worker thread regardless of
+        # whether anyone's still listening, which is exactly the case that broke: a
+        # customer whose browser dropped mid-generation still got a saved campaign, but the
+        # flag never flipped, because nothing was left pulling events from the stream to
+        # reach the line that set it.
+        mark_baseline_generated(ctx.business_id)
 
     # Now that the new campaign is committed, move anything flexible it landed on top of.
     # `occupied` starts as every slot that's now taken -- the pre-existing fixed ones plus

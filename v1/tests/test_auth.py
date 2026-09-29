@@ -236,14 +236,21 @@ pg = pytest.mark.skipif(not db.is_enabled(),
 
 
 @pytest.fixture
-def signed_in(monkeypatch, hs256):
+def real_database(monkeypatch):
+    """Undo conftest's blanking of DATABASE_URL for a test that needs the real thing --
+    on its own, for tests that touch the database but have no need for signed_in's cookie
+    and identity stubbing."""
+    monkeypatch.setenv("DATABASE_URL", _REAL_DATABASE_URL)
+    store_module.set_store(None)          # undo conftest's JSON override: use Postgres
+
+
+@pytest.fixture
+def signed_in(real_database, hs256, monkeypatch):
     """A TestClient whose cookie is accepted, with the store override removed.
 
     Only the crypto and the user lookup are stubbed. `require_session` itself runs for
     real, so the allowlist, the cookie handling and the identity all get exercised.
     """
-    monkeypatch.setenv("DATABASE_URL", _REAL_DATABASE_URL)   # undo conftest's blanking too
-    store_module.set_store(None)          # undo conftest's JSON override: use Postgres
     users: dict[str, str | None] = {}
 
     def as_user(client, user_id, business_id, email="owner@example.com"):
@@ -424,6 +431,64 @@ def test_first_two_weeks_writes_a_baseline_campaign_and_marks_it_done(signed_in)
             cur.execute("SELECT count(*) FROM posts WHERE business_id = %s AND source != 'baseline'",
                        (bid,))
             assert cur.fetchone()[0] == 0
+    finally:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
+
+
+@pg
+def test_the_baseline_flag_is_set_by_the_save_not_by_app_py(real_database, hs256):
+    """The real bug: a customer whose browser dropped mid-generation still got a saved
+    baseline campaign, but the flag never flipped -- because it lived in app.py's SSE loop,
+    which only runs the line that sets it once something is still connected to drain the
+    generator to the end. The save itself happens on the agent's own worker thread and does
+    not care whether anyone's listening. Proven here by never touching app.py or the HTTP
+    layer at all: call the agent directly, the same way the worker thread does, and check
+    the flag regardless. Needs hs256 (real auth.is_enabled()) as well as real_database --
+    current_business_id() falls back to the demo business whenever auth looks unconfigured,
+    identity or not, which would make this test's write and its own read-back land in two
+    different tenant scopes."""
+    from campaigns import agent as agent_module
+    from core import claude
+    from tests.conftest import FakeClaude, make_post, response, text, tool_use
+
+    tag = uuid.uuid4().hex[:8]
+    bid = f"apitest-baselineflag-{tag}"
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("INSERT INTO businesses (id, name, industry, timezone)"
+                    " VALUES (%s,%s,%s,%s)", (bid, "Flag Test Cafe", "cafe", "Australia/Sydney"))
+    try:
+        cafe_campaign = {
+            "campaign_type": "promotion", "title": "Flag Test Cafe launch",
+            "goal": "Introduce the cafe to people nearby.",
+            "summary": "Introduce, what we serve, the space, the people, why come back.",
+            "posts": [make_post(d, instagram_caption=f"Come say hello, day {d} of the cafe.",
+                                facebook_post="", google_business_post="")
+                     for d in range(1, 15)],
+        }
+        claude.set_client(FakeClaude(
+            response(tool_use("save_campaign", cafe_campaign, "t1"), stop="tool_use"),
+            response(text("Done.")),
+        ))
+        agent_module._sessions.clear()
+        # get_store() (called with no args, inside _save_campaign and elsewhere) resolves
+        # the tenant from the ambient identity, not from the business_id passed in below --
+        # that's what makes a real, authenticated /api/campaigns/first-two-weeks request
+        # correctly scoped without threading business_id through every internal call. This
+        # test isn't a real request, so it has to set that identity up itself or it would
+        # be exercising a different, wrong tenant.
+        auth.set_identity(auth.Identity(user_id="test-user", email="owner@example.com", business_id=bid))
+        try:
+            out = agent_module.handle_message("Write my first two weeks", business_id=bid,
+                                              origin="baseline")
+            assert out["campaign"] is not None
+        finally:
+            claude.set_client(None)
+            auth.set_identity(None)
+
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT baseline_generated_at FROM businesses WHERE id = %s", (bid,))
+            assert cur.fetchone()[0] is not None
     finally:
         with db.connect() as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM businesses WHERE id = %s", (bid,))
