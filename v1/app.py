@@ -499,6 +499,23 @@ def reschedule(post_id: str, body: RescheduleIn) -> dict:
         raise HTTPException(400, "date must be YYYY-MM-DD and time HH:MM")
     if local < datetime.now(_tz()) + MIN_LEAD:
         raise HTTPException(400, "that time is in the past — pick at least a minute from now")
+
+    # A manual drag is a direct, visible action -- unlike save_campaign's automatic
+    # baseline-post relocation, a collision here is refused outright rather than silently
+    # bumping something else out of the way. The customer can see what they're doing; the
+    # thing they're about to drop onto can't be moved without them seeing that too.
+    target_date = local.date()
+    for other in get_store().posts_with_status("awaiting_approval", "scheduled"):
+        if other["id"] == post_id:
+            continue
+        if datetime.fromisoformat(other["scheduled_at"]).astimezone(_tz()).date() != target_date:
+            continue
+        clash = set(other["platforms"]) & set(post["platforms"])
+        if clash:
+            raise HTTPException(
+                409, f"{'/'.join(sorted(clash))} already has a post on {target_date.isoformat()} "
+                     "— pick a different day, or edit that post's platforms first.")
+
     fields = {"scheduled_at": local.astimezone(timezone.utc).isoformat()}
     if post["status"] == "expired":
         fields["status"] = "awaiting_approval"   # a new time makes it actionable again

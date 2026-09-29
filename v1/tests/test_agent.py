@@ -146,6 +146,102 @@ def test_saving_again_replaces_an_unapproved_draft(isolated):
     assert not old_ids & set(second["campaign"]["post_ids"])
 
 
+# --- Cross-campaign scheduling: the bug Nikhil found in the real app --------------------
+# Baseline covered day 21-28, a customer campaign covered 22-28, and both put a post on
+# Instagram on the 22nd. Two things had to be true for that: nothing checked across
+# campaigns at all, and nothing distinguished "the customer's own campaign" (never touched)
+# from "an unapproved post the system wrote for them" (fine to move).
+
+def test_a_flexible_baseline_post_moves_out_of_the_way_of_a_new_customer_campaign(isolated):
+    from datetime import datetime, timedelta
+    from tests.conftest import NOW, SYDNEY
+
+    baseline = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Baseline written.")),
+    ), BRIEF, origin="baseline")
+    baseline_post_id = baseline["campaign"]["post_ids"][0]
+    assert isolated.store.get_post(baseline_post_id)["source"] == "baseline"
+
+    # A real conversation writes a 3-day campaign that also lands on today, instagram --
+    # exactly the collision from the real bug report.
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=3), "t1"), stop="tool_use"),
+        response(text("Done.")),
+    )
+    out = run(fake, BRIEF, origin="customer")
+
+    assert out["campaign"] is not None
+    moved = isolated.store.get_post(baseline_post_id)
+    assert moved["source"] == "baseline"              # still the same post, not replaced
+    assert moved["instagram_caption"]                  # content untouched
+    moved_date = datetime.fromisoformat(moved["scheduled_at"]).astimezone(SYDNEY).date()
+    # The new campaign runs today through today+2; the bumped post lands the day after.
+    assert moved_date == NOW.date() + timedelta(days=3)
+    # The tool result -- what the agent actually sees and can relay to the customer --
+    # says something moved. out["reply"] here is the FakeClaude script's own scripted
+    # final line, not a real model summarising the tool result, so that's not the place
+    # to look for it.
+    tool_result = fake.requests[1]["messages"][-1]["content"][0]
+    assert not tool_result["is_error"]
+    assert "moved" in tool_result["content"].lower()
+
+
+def test_an_approved_baseline_post_is_fixed_not_movable(isolated):
+    baseline = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Baseline written.")),
+    ), BRIEF, origin="baseline")
+    isolated.store.update_post(baseline["campaign"]["post_ids"][0], status="scheduled")
+
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Can't do it.")),
+    )
+    run(fake, BRIEF, origin="customer")
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"]
+    assert "instagram" in result["content"] and "already has a post" in result["content"]
+
+
+def test_a_new_customer_campaign_is_refused_over_another_customers_campaign(isolated):
+    first = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("First campaign saved.")),
+    ), BRIEF)
+    assert first["campaign"]["source"] == "customer"
+
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Can't do both.")),
+    )
+    run(fake, BRIEF)
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"]
+    assert "instagram" in result["content"] and "already has a post" in result["content"]
+
+
+def test_resaving_the_same_campaign_never_conflicts_with_its_own_old_posts(isolated):
+    """A campaign being replaced (e.g. "make it 5 days instead of 7") must not be treated
+    as colliding with itself -- own_ids has to exclude exactly this campaign's own posts."""
+    fake = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=7), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    )
+    first = run(fake)
+
+    fake2 = FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=7), "t1"), stop="tool_use"),
+        response(text("Still saved.")),
+    )
+    second = run(fake2, "Actually, redo it", session_id=first["session_id"])
+    assert second["campaign"] is not None
+    result = fake2.requests[-1]["messages"][-1]
+    # No tool-result error was sent back for this resave -- the campaign's own old posts
+    # must not register as a conflict with its own new ones.
+    assert not any(b.get("is_error") for b in result["content"] if isinstance(b, dict))
+
+
 def test_a_session_id_cannot_be_reused_by_a_different_business(isolated):
     """session_id is a bare string the browser echoes back on every /api/chat call. If the
     business that created it didn't have to match the business asking to continue it, one

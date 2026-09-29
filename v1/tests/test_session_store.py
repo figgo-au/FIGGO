@@ -8,6 +8,7 @@ don't have `model_dump()`, which is exactly the thing this file needs to prove w
 
 from __future__ import annotations
 
+import os
 import uuid
 from dataclasses import dataclass
 
@@ -21,6 +22,16 @@ from campaigns.tools import ToolContext
 
 pytestmark = pytest.mark.skipif(not db.is_enabled(),
                                 reason="needs DATABASE_URL: no Postgres configured")
+
+# Captured now, before conftest.py's `isolated` (autouse) blanks DATABASE_URL for every
+# test -- this file's whole point is running against a real database, so every test here
+# restores it. db.py reads the env var directly, not this module's own copy.
+_REAL_DATABASE_URL = os.environ.get("DATABASE_URL", "")
+
+
+@pytest.fixture(autouse=True)
+def _real_database(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", _REAL_DATABASE_URL)
 
 
 @dataclass

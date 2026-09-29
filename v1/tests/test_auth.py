@@ -13,6 +13,7 @@ is the part we own, which is the cookie and the identity.
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -27,6 +28,12 @@ import db
 import store as store_module
 from business import onboarding
 from business.profile import DEMO_BUSINESS, current_business_id
+
+# Captured now, before conftest.py's `isolated` (autouse) blanks DATABASE_URL for every
+# test -- the @pg-marked integration tests below need it back. Everything else in this
+# file mocks db.is_enabled() directly and never reads the env var, so it's untouched by
+# either state.
+_REAL_DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 SECRET = "test-secret-long-enough-for-hs256-in-tests"
 
@@ -235,6 +242,7 @@ def signed_in(monkeypatch, hs256):
     Only the crypto and the user lookup are stubbed. `require_session` itself runs for
     real, so the allowlist, the cookie handling and the identity all get exercised.
     """
+    monkeypatch.setenv("DATABASE_URL", _REAL_DATABASE_URL)   # undo conftest's blanking too
     store_module.set_store(None)          # undo conftest's JSON override: use Postgres
     users: dict[str, str | None] = {}
 

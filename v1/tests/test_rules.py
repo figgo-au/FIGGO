@@ -159,3 +159,32 @@ def test_two_captions_opening_the_same_way_are_rejected():
 def test_instagram_text_puts_hashtags_after_a_blank_line():
     post = make_post(1)
     assert rules.instagram_text(post).endswith("\n\n#BalmainRealEstate #InnerWestSydney #JustListed")
+
+
+# --- Cross-campaign scheduling: no platform gets two posts on the same day ----------------
+
+def test_a_fixed_slot_on_the_same_day_and_platform_is_a_conflict():
+    posts = [make_post(1, start=NOW.date())]
+    taken = {(NOW.date(), "instagram"): True}
+    errors = rules.schedule_conflicts(posts, taken)
+    assert len(errors) == 1 and "instagram" in errors[0] and str(NOW.date()) in errors[0]
+
+
+def test_a_flexible_slot_is_not_a_conflict():
+    # Callers never pass flexible slots as conflicts -- they relocate the flexible post
+    # instead and only report what's genuinely fixed.
+    posts = [make_post(1, start=NOW.date())]
+    taken = {(NOW.date(), "instagram"): False}
+    assert rules.schedule_conflicts(posts, taken) == []
+
+
+def test_no_entry_for_a_day_platform_is_not_a_conflict():
+    posts = [make_post(1, start=NOW.date())]
+    assert rules.schedule_conflicts(posts, {}) == []
+
+
+def test_a_conflict_on_one_platform_does_not_flag_a_post_s_other_platforms():
+    posts = [make_post(1, start=NOW.date(), platforms=["instagram", "facebook"])]
+    taken = {(NOW.date(), "instagram"): True}
+    errors = rules.schedule_conflicts(posts, taken)
+    assert len(errors) == 1 and "instagram" in errors[0] and "facebook" not in errors[0]

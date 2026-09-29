@@ -159,6 +159,44 @@ def test_rescheduling_into_the_past_is_refused(isolated):
     assert r.status_code == 400
 
 
+def _sydney_today():
+    from zoneinfo import ZoneInfo
+    return datetime.now(timezone.utc).astimezone(ZoneInfo("Australia/Sydney")).date()
+
+
+def test_dragging_a_post_onto_a_day_that_already_has_that_platform_is_refused(isolated):
+    seed_post(isolated.store, status="awaiting_approval", minutes_from_now=5, tmp=isolated.tmp,
+              platforms=("instagram",))
+    moving = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60 * 24 * 10, tmp=isolated.tmp,
+                       platforms=("instagram",))
+    r = TestClient(app_module.app).patch(
+        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": "12:00"})
+    assert r.status_code == 409
+    assert "instagram" in r.json()["detail"]
+
+
+def test_dragging_onto_a_day_with_only_a_different_platform_is_fine(isolated):
+    seed_post(isolated.store, status="awaiting_approval", minutes_from_now=5, tmp=isolated.tmp,
+              platforms=("facebook",))
+    moving = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60 * 24 * 10, tmp=isolated.tmp,
+                       platforms=("instagram",))
+    r = TestClient(app_module.app).patch(
+        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": "12:00"})
+    assert r.status_code == 200
+
+
+def test_rescheduling_a_post_to_its_own_current_day_is_not_a_self_conflict(isolated):
+    from zoneinfo import ZoneInfo
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    platforms=("instagram",))
+    # Re-submit the post's own current slot unchanged -- if it registered as a conflict
+    # with itself, even a no-op "reschedule" would be refused.
+    local = datetime.fromisoformat(isolated.store.get_post(pid)["scheduled_at"]).astimezone(ZoneInfo("Australia/Sydney"))
+    r = TestClient(app_module.app).patch(
+        f"/api/posts/{pid}", json={"date": local.date().isoformat(), "time": local.strftime("%H:%M")})
+    assert r.status_code == 200
+
+
 def test_publish_now_skips_the_queue(isolated):
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=600, tmp=isolated.tmp)
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/publish-now")

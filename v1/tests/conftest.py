@@ -27,11 +27,18 @@ BRIEF = ("New listing at 14 Cameron Street, Balmain. 3 bed terrace, price guide 
 def isolated(tmp_path, monkeypatch):
     """Every test gets its own store, media folder and a dry-run publisher. Nothing real."""
     monkeypatch.setattr(config, "MEDIA_DIR", tmp_path / "media")
-    # Tests run as though no accounts were configured, so they need no session. Without
-    # this, merely having a real SUPABASE_ANON_KEY in .env turns every API test red --
-    # the test suite would depend on which machine it ran on. tests/test_auth.py switches
-    # auth back on for itself.
+    # Tests run as though no accounts and no database were configured, so they need no
+    # session and never touch a real Postgres. Without this, merely having real credentials
+    # in .env turns tests red (or, worse, has them quietly write into a real database) --
+    # the suite would depend on which machine and which developer's .env it ran on.
+    # db.py reads DATABASE_URL straight from the environment, not from this config module,
+    # so it has to be blanked here as an env var, not a config attribute.
+    # tests/test_auth.py switches auth back on for itself; test_pg_store.py,
+    # test_session_store.py and test_usage_guard.py each restore the real DATABASE_URL for
+    # themselves (captured at import time, before this fixture ever runs) -- their whole
+    # point is testing against a real database.
     monkeypatch.setattr(config, "SUPABASE_ANON_KEY", "")
+    monkeypatch.setenv("DATABASE_URL", "")
     s = store_module.Store(tmp_path / "store.json")
     store_module.set_store(s)
     pub = DryRunPublisher()

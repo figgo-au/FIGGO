@@ -160,6 +160,30 @@ def validate_post_edit(post: dict, *, source_text: str) -> list[str]:
     return errors
 
 
+def schedule_conflicts(posts: list[dict], taken: dict[tuple[date, str], bool]) -> list[str]:
+    """Every (date, platform) in `posts` that collides with a *fixed* slot already on the
+    calendar -- another campaign's post that either wasn't ours to move (see the module
+    note above `_save_campaign` in campaigns/tools.py) or has already been approved.
+
+    `taken` maps (date, platform) -> is_fixed. A day/platform pair marked flexible (an
+    unapproved baseline post) is not a conflict here at all -- the caller relocates it
+    instead of refusing the new campaign, so it never reaches this check.
+    """
+    errors = []
+    for p in posts:
+        try:
+            d = date.fromisoformat(p["date"])
+        except (KeyError, ValueError):
+            continue   # already reported by validate_campaign's own date check
+        for plat in p.get("platforms") or []:
+            if taken.get((d, plat)):
+                errors.append(
+                    f"Day {p.get('day')}: {plat} already has a post on {d} from another "
+                    f"campaign. Choose a different platform for that day, or drop it."
+                )
+    return errors
+
+
 def validate_campaign(
     campaign: dict,
     *,

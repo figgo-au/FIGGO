@@ -182,16 +182,26 @@ def _scheduling_context(ctx: ToolContext) -> ToolReply:
     for platform, slots in SUGGESTED_TIMES.items():
         lines.append(f"- {platform}: weekdays {', '.join(slots['weekday'])}; weekends {', '.join(slots['weekend'])}")
 
-    upcoming = []
+    fixed, flexible = [], []
     horizon = now + timedelta(days=14)
     for p in get_store().posts_with_status("awaiting_approval", "scheduled"):
         at = datetime.fromisoformat(p["scheduled_at"]).astimezone(tz)
         if now <= at <= horizon and p.get("campaign_id") != ctx.campaign_id:
-            upcoming.append(f"- {at.strftime('%a %d %b %H:%M')}: {p['angle']} ({', '.join(p['platforms'])})")
+            line = f"- {at.strftime('%a %d %b')}: {', '.join(p['platforms'])} ({p['angle']})"
+            is_fixed = p.get("source") != "baseline" or p["status"] != "awaiting_approval"
+            (fixed if is_fixed else flexible).append(line)
     lines.append("")
-    lines.append("Already scheduled in the next two weeks (avoid clashing on the same platform "
-                 "within the same hour):")
-    lines.extend(sorted(upcoming) or ["- nothing"])
+    lines.append(
+        "Already on the calendar in the next two weeks -- one post per platform per day, "
+        "no exceptions. Days marked FIXED are someone else's conversation or already "
+        "approved: route around them yourself, save_campaign will refuse if you don't. "
+        "Days marked flexible are unapproved posts the system wrote automatically -- you "
+        "don't need to avoid these, save_campaign moves them out of the way for you."
+    )
+    lines.append("FIXED:")
+    lines.extend(sorted(fixed) or ["- nothing"])
+    lines.append("flexible (written for you, will move if you land on one):")
+    lines.extend(sorted(flexible) or ["- nothing"])
     return ToolReply("\n".join(lines))
 
 
@@ -220,10 +230,56 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
                 "be replaced. Tell them to start a new campaign instead.",
                 is_error=True,
             )
+    own_ids = set(existing["post_ids"]) if existing else set()
+    tz = now.tzinfo
+
+    # --- No platform gets two posts on the same day, ever -----------------------------
+    # A customer campaign is fixed: it must never overlap another business-day/platform
+    # slot that's already spoken for. Two kinds of "already spoken for":
+    #   fixed    -- another customer's own conversation wrote it, or it's been approved
+    #               regardless of who wrote it. Never touched. The new campaign has to
+    #               route around it (rules.schedule_conflicts refuses and says where).
+    #   flexible -- an unapproved post from the automatic baseline generator. The
+    #               customer's own campaign always wins here: it gets moved to the next
+    #               free day for that platform instead of blocking anything, and the
+    #               agent is told so it can mention it (see moved_notes below).
+    # Checked -- and refused, if it must be -- before anything is deleted or written, so a
+    # refusal here never destroys the draft being replaced.
+    others = [p for p in store.posts_with_status("awaiting_approval", "scheduled")
+              if p["id"] not in own_ids]
+    fixed: set[tuple[date, str]] = set()
+    flexible: dict[tuple[date, str], dict] = {}
+    for p in others:
+        d = datetime.fromisoformat(p["scheduled_at"]).astimezone(tz).date()
+        is_fixed = p.get("source") != "baseline" or p["status"] != "awaiting_approval"
+        for plat in p["platforms"]:
+            key = (d, plat)
+            if is_fixed:
+                fixed.add(key)
+                flexible.pop(key, None)
+            elif key not in fixed:
+                flexible[key] = p
+
+    conflicts = rules.schedule_conflicts(args["posts"], {k: True for k in fixed})
+    if conflicts:
+        return ToolReply(
+            "NOT SAVED. Fix every problem below, then call save_campaign again:\n"
+            + "\n".join(f"- {c}" for c in conflicts),
+            is_error=True,
+        )
+
+    bumped: dict[str, dict] = {}
+    for p in args["posts"]:
+        d = date.fromisoformat(p["date"])
+        for plat in p["platforms"]:
+            hit = flexible.get((d, plat))
+            if hit:
+                bumped[hit["id"]] = hit
+
+    if existing:
         store.delete_posts(existing["post_ids"])
 
     campaign_id = ctx.campaign_id or new_id("cmp")
-    tz = now.tzinfo
     total = len(args["posts"])
     posts = []
     for raw in sorted(args["posts"], key=lambda p: p["day"]):
@@ -275,10 +331,42 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     ctx.campaign_id = campaign_id
     ctx.changed_this_turn = True
 
-    return ToolReply(
-        f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
-        "Nothing publishes until they approve. Now tell the customer, briefly."
-    )
+    # Now that the new campaign is committed, move anything flexible it landed on top of.
+    # `occupied` starts as every slot that's now taken -- the pre-existing fixed ones plus
+    # every slot this new campaign itself just filled -- so two bumped posts can never be
+    # moved onto each other, and nothing lands back on a day the new campaign already uses.
+    moved_notes = []
+    if bumped:
+        occupied = set(fixed)
+        for p in posts:
+            local_at = datetime.fromisoformat(p["scheduled_at"]).astimezone(tz)
+            for plat in p["platforms"]:
+                occupied.add((local_at.date(), plat))
+        last_new_day = max(date.fromisoformat(p["date"]) for p in args["posts"])
+
+        for bumped_post in bumped.values():
+            old_local = datetime.fromisoformat(bumped_post["scheduled_at"]).astimezone(tz)
+            candidate = last_new_day + timedelta(days=1)
+            for _ in range(60):   # 60 days is far more headroom than this ever needs
+                if not any((candidate, plat) in occupied for plat in bumped_post["platforms"]):
+                    break
+                candidate += timedelta(days=1)
+            new_local = datetime.combine(candidate, old_local.time(), tz)
+            store.update_post(bumped_post["id"],
+                              scheduled_at=new_local.astimezone(timezone.utc).isoformat())
+            for plat in bumped_post["platforms"]:
+                occupied.add((candidate, plat))
+            moved_notes.append(f"\"{bumped_post['angle']}\" ({old_local.date().isoformat()} "
+                               f"→ {candidate.isoformat()})")
+
+    reply = (f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's "
+            "approval. Nothing publishes until they approve.")
+    if moved_notes:
+        reply += (f" This moved {len(moved_notes)} of the posts written for you automatically, "
+                 f"so nothing doubles up: {'; '.join(moved_notes)}. They still need approval "
+                 "at their new time.")
+    reply += " Now tell the customer, briefly."
+    return ToolReply(reply)
 
 
 _EDITABLE_FIELDS = ("instagram_caption", "facebook_post", "google_business_post", "hashtags")
