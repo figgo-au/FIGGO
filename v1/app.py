@@ -29,9 +29,10 @@ import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
 from pg_store import ensure_business
-from campaigns import agent, rules
+from campaigns import agent, rules, slots
 from campaigns.playbooks import REQUIRES_REAL_PHOTO
 from campaigns.starters import baseline_brief, starters_for
+from campaigns.tools import slot_views
 from media import compositor, generator, uploads
 from PIL import Image as PILImage, UnidentifiedImageError
 from publishing import get_publisher
@@ -274,14 +275,16 @@ def first_two_weeks():
     today" at signup -- same server-sent-events shape as /api/chat/stream, same agent, same
     rules, just kicked off with a system-authored brief instead of a typed one.
 
-    Exactly once per business: baseline_generated_at is checked before starting. It gets
-    set inside campaigns/tools.py::_save_campaign, the moment the campaign is actually
-    committed -- not here, and not gated on this generator finishing. A dropped connection
-    stops *this* generator being drained, but the agent's own worker thread (see
-    campaigns/agent.py::stream_message) keeps running and saves regardless of whether
-    anyone is still listening; code here that only ran after the loop exited would miss
-    exactly that case, which is how a real business ended up with a saved baseline campaign
-    and no flag ever set.
+    Exactly once per business: baseline_generated_at is checked before starting, and set by
+    campaigns.tools._save_campaign itself in the same call that saves the campaign -- not
+    here. A browser that drops mid-stream can otherwise leave a genuinely saved campaign
+    with the flag never set (this happened: BuddyBuilders had a saved baseline campaign and
+    an empty baseline_generated_at), because this generator function can be torn down by
+    the disconnect before a line after its loop ever runs. A failed attempt (the agent asks
+    a question instead of saving, which its brief is written not to need) leaves the door
+    open to retry rather than refusing forever. Two overlapping calls for the same business
+    can't both write a campaign either way: agent.handle_message's usage_guard already
+    refuses a second turn while one is in flight.
     """
     business_id = current_business_id()
     profile = get_profile(business_id)
@@ -551,21 +554,14 @@ def reschedule(post_id: str, body: RescheduleIn) -> dict:
     if local < datetime.now(_tz()) + MIN_LEAD:
         raise HTTPException(400, "that time is in the past — pick at least a minute from now")
 
-    # A manual drag is a direct, visible action -- unlike save_campaign's automatic
-    # baseline-post relocation, a collision here is refused outright rather than silently
-    # bumping something else out of the way. The customer can see what they're doing; the
-    # thing they're about to drop onto can't be moved without them seeing that too.
-    target_date = local.date()
-    for other in get_store().posts_with_status("awaiting_approval", "scheduled"):
-        if other["id"] == post_id:
-            continue
-        if datetime.fromisoformat(other["scheduled_at"]).astimezone(_tz()).date() != target_date:
-            continue
-        clash = set(other["platforms"]) & set(post["platforms"])
-        if clash:
-            raise HTTPException(
-                409, f"{'/'.join(sorted(clash))} already has a post on {target_date.isoformat()} "
-                     "— pick a different day, or edit that post's platforms first.")
+    # Same one-post-per-platform-per-day rule as saving a campaign, checked here too so a
+    # drag can't create the double-posting a chat save would have refused.
+    existing = slot_views(_tz())
+    me = next((v for v in existing if v.id == post_id), None)
+    if me is not None:
+        err = slots.move_error(me, local.date(), existing)
+        if err:
+            raise HTTPException(409, err)
 
     fields = {"scheduled_at": local.astimezone(timezone.utc).isoformat()}
     if post["status"] == "expired":

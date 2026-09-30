@@ -182,7 +182,7 @@ def test_dragging_a_post_onto_a_day_that_already_has_that_platform_is_refused(is
     r = TestClient(app_module.app).patch(
         f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": _sydney_safe_future_time()})
     assert r.status_code == 409
-    assert "instagram" in r.json()["detail"]
+    assert "Instagram" in r.json()["detail"]
 
 
 def test_dragging_onto_a_day_with_only_a_different_platform_is_fine(isolated):
