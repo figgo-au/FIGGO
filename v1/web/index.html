@@ -4,10 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CareTide — Campaigns</title>
+<script>
+  // Before first paint, so a saved theme never flashes the other one on load. No saved
+  // choice means "follow the OS". localStorage can throw (private windows, blocked site
+  // data) -- the page must still render, just without the remembered preference.
+  try {
+    const t = localStorage.getItem("ct-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
 <style>
+  /* Every colour on the page is one of these tokens -- no hex below this block. Dark mode
+     is its own palette, chosen for the dark surface, not an automatic inversion. It is
+     declared twice on purpose: once for the OS setting, once for the header toggle, which
+     has to win in both directions (the :not() guard lets an explicit "light" beat an
+     OS-level dark preference). */
   :root {
-    --ink:#14181F; --paper:#FBFAF7; --surface:#FFFFFF; --brand:#1F6F5C; --brand-soft:#E8F2EE;
-    --accent:#E87A3C; --muted:#6B7280; --line:#E5E3DE; --danger:#B42318; --ok:#157A41; --warn:#8A6100;
+    color-scheme: light;
+    --ink:#14181F; --ink-2:#4A5361; --paper:#FBFAF7; --surface:#FFFFFF; --line:#E5E3DE;
+    --muted:#6B7280; --fill-subtle:#EEF0F2; --img-placeholder:#E8E8E4; --link:#2B5C9E;
+    --brand:#1F6F5C; --brand-soft:#E8F2EE; --brand-line:#CFE3DB; --on-brand:#FFFFFF;
+    --accent:#E87A3C; --danger:#B42318; --ok:#157A41; --warn:#8A6100;
+    --st-awaiting-bg:#FFF3E3;  --st-awaiting-fg:#8A4B12;
+    --st-scheduled-bg:#E6EEFA; --st-scheduled-fg:#1E4FA0;
+    --st-publishing-bg:#F1E9FB; --st-publishing-fg:#5B2A9E;
+    --st-published-bg:#E3F6E9; --st-published-fg:#157A41;
+    --st-failed-bg:#FDECEC;    --st-failed-fg:#B42318;
+    --st-expired-bg:#F1E1E1;   --st-expired-fg:#8A2B2B;
+    --cell-hover:#FCFDFC; --cell-dim:#FAFAF8; --cell-past:#F5F4F1; --cell-past-num:#B7B5AE;
+    --cell-dragover:#FFF6EE;
+    --scrim:rgba(20,24,31,.35); --overlay:rgba(20,24,31,.72); --shadow:rgba(0,0,0,.09);
+    --on-overlay:#FFFFFF;   /* text on --overlay, which is dark in both themes */
+    /* Chart series: the validated categorical slots 1-3 (CVD-checked against this surface,
+       all pairs). Slot 3 is under 3:1 on white, so every chart also ships a table view. */
+    --series-1:#2A78D6; --series-2:#EB6834; --series-3:#1BAF7A;
+    --grid:#ECEBE6; --axis:#C3C2B7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ink:#E8EAED; --ink-2:#B8BEC7; --paper:#121416; --surface:#1B1E22; --line:#2C3036;
+      --muted:#9AA1AC; --fill-subtle:#262A30; --img-placeholder:#2A2E34; --link:#8FB6F0;
+      --brand:#5CC3A6; --brand-soft:#16302A; --brand-line:#24463C; --on-brand:#0B1F19;
+      --accent:#F08A52; --danger:#F2786B; --ok:#4CC47F; --warn:#E0B04A;
+      --st-awaiting-bg:#3A2A14;  --st-awaiting-fg:#F2C38A;
+      --st-scheduled-bg:#16263F; --st-scheduled-fg:#9BBEF2;
+      --st-publishing-bg:#2C1F42; --st-publishing-fg:#C8A8F0;
+      --st-published-bg:#15301F; --st-published-fg:#4CC47F;
+      --st-failed-bg:#3A1A18;    --st-failed-fg:#F2786B;
+      --st-expired-bg:#33201F;   --st-expired-fg:#E3A0A0;
+      --cell-hover:#20242A; --cell-dim:#16191C; --cell-past:#171A1D; --cell-past-num:#5A606A;
+      --cell-dragover:#3A2A1C;
+      --scrim:rgba(0,0,0,.55); --overlay:rgba(0,0,0,.72); --shadow:rgba(0,0,0,.4);
+      --series-1:#3987E5; --series-2:#D95926; --series-3:#199E70;
+      --grid:#2A2E33; --axis:#40454C;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink:#E8EAED; --ink-2:#B8BEC7; --paper:#121416; --surface:#1B1E22; --line:#2C3036;
+    --muted:#9AA1AC; --fill-subtle:#262A30; --img-placeholder:#2A2E34; --link:#8FB6F0;
+    --brand:#5CC3A6; --brand-soft:#16302A; --brand-line:#24463C; --on-brand:#0B1F19;
+    --accent:#F08A52; --danger:#F2786B; --ok:#4CC47F; --warn:#E0B04A;
+    --st-awaiting-bg:#3A2A14;  --st-awaiting-fg:#F2C38A;
+    --st-scheduled-bg:#16263F; --st-scheduled-fg:#9BBEF2;
+    --st-publishing-bg:#2C1F42; --st-publishing-fg:#C8A8F0;
+    --st-published-bg:#15301F; --st-published-fg:#4CC47F;
+    --st-failed-bg:#3A1A18;    --st-failed-fg:#F2786B;
+    --st-expired-bg:#33201F;   --st-expired-fg:#E3A0A0;
+    --cell-hover:#20242A; --cell-dim:#16191C; --cell-past:#171A1D; --cell-past-num:#5A606A;
+    --cell-dragover:#3A2A1C;
+    --scrim:rgba(0,0,0,.55); --overlay:rgba(0,0,0,.72); --shadow:rgba(0,0,0,.4);
+    --series-1:#3987E5; --series-2:#D95926; --series-3:#199E70;
+    --grid:#2A2E33; --axis:#40454C;
   }
   * { box-sizing:border-box; }
   /* The browser's own [hidden] rule is a user-agent style, so any author rule that sets
@@ -17,10 +86,10 @@
   body { margin:0; font:15px/1.5 -apple-system,"Segoe UI",Inter,Roboto,sans-serif; background:var(--paper); color:var(--ink); }
   header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px 22px; background:var(--surface); border-bottom:1px solid var(--line); }
   header h1 { font-size:17px; margin:0 12px 0 0; }
-  .badge { font-size:12px; font-weight:600; padding:3px 9px; border-radius:999px; background:#EEF0F2; color:var(--muted); }
-  .badge.live { background:#FDECEC; color:var(--danger); }
-  .badge.dry { background:#EEF0F2; color:#4A5361; }
-  .badge.demo { background:#FFF3E3; color:#8A4B12; }
+  .badge { font-size:12px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--fill-subtle); color:var(--muted); }
+  .badge.live { background:var(--st-failed-bg); color:var(--danger); }
+  .badge.dry { background:var(--fill-subtle); color:var(--ink-2); }
+  .badge.demo { background:var(--st-awaiting-bg); color:var(--st-awaiting-fg); }
   .badge.biz { background:var(--brand-soft); color:var(--brand); }
   .clock { margin-left:auto; font-size:13px; color:var(--muted); }
   header .who { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); }
@@ -31,14 +100,14 @@
   .chat { border-right:1px solid var(--line); background:var(--surface); display:flex; flex-direction:column; }
   .log { flex:1; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:10px; max-height:calc(100vh - 210px); }
   .msg { padding:10px 13px; border-radius:12px; max-width:92%; white-space:pre-wrap; font-size:14px; }
-  .msg.you { align-self:flex-end; background:var(--brand); color:#fff; border-bottom-right-radius:3px; }
+  .msg.you { align-self:flex-end; background:var(--brand); color:var(--on-brand); border-bottom-right-radius:3px; }
   .msg.ai { align-self:flex-start; background:var(--brand-soft); border-bottom-left-radius:3px; }
-  .msg.err { background:#FDECEC; color:var(--danger); }
+  .msg.err { background:var(--st-failed-bg); color:var(--danger); }
   .msg.meta { align-self:center; background:none; color:var(--muted); font-size:12px; padding:2px; }
   .composer { padding:14px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
   textarea { width:100%; min-height:92px; resize:vertical; padding:10px; border:1px solid var(--line); border-radius:10px; font:inherit; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  button { font:inherit; font-size:13px; font-weight:600; border:0; border-radius:8px; padding:8px 13px; cursor:pointer; background:var(--brand); color:#fff; }
+  button { font:inherit; font-size:13px; font-weight:600; border:0; border-radius:8px; padding:8px 13px; cursor:pointer; background:var(--brand); color:var(--on-brand); }
   button.ghost { background:transparent; color:var(--brand); border:1px solid var(--line); }
   button.warn { background:var(--accent); }
   button.link { background:none; color:var(--brand); padding:0; font-weight:600; text-decoration:underline; }
@@ -52,9 +121,9 @@
   .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:26px; }
   .gate h2 { margin:0 0 6px; font-size:21px; }
   .gate .lede { color:var(--muted); font-size:14px; margin:0 0 20px; }
-  .tabs { display:flex; gap:3px; margin-bottom:20px; background:#EEF0F2; padding:3px; border-radius:10px; }
+  .tabs { display:flex; gap:3px; margin-bottom:20px; background:var(--fill-subtle); padding:3px; border-radius:10px; }
   .tabs button { flex:1; background:transparent; color:var(--muted); }
-  .tabs button[aria-selected="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.09); }
+  .tabs button[aria-selected="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px var(--shadow); }
   .field { margin-bottom:15px; }
   .field label { display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
   .field .hint { font-size:12px; color:var(--muted); font-weight:400; margin-top:5px; }
@@ -67,7 +136,7 @@
   .gate textarea { min-height:74px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:13px; }
   @media (max-width: 560px) { .two { grid-template-columns:1fr; } }
-  .formerr { background:#FDECEC; color:var(--danger); font-size:13px; padding:9px 11px; border-radius:8px; margin-bottom:15px; }
+  .formerr { background:var(--st-failed-bg); color:var(--danger); font-size:13px; padding:9px 11px; border-radius:8px; margin-bottom:15px; }
   .formok { background:var(--brand-soft); color:var(--brand); font-size:13px; padding:9px 11px; border-radius:8px; margin-bottom:15px; }
   .wide { width:100%; justify-content:center; padding:11px; font-size:14px; }
   .tzline { font-size:12.5px; color:var(--brand); background:var(--brand-soft); padding:8px 11px; border-radius:8px; margin-bottom:15px; }
@@ -98,7 +167,7 @@
   .ap-camprowhead { display:flex; align-items:center; gap:11px; width:100%; text-align:left;
                     background:var(--surface); border:none; border-radius:0; padding:9px 11px; font:inherit; }
   .ap-camprowhead:hover { background:var(--paper); }
-  .ap-camprowhead .thumb { width:36px; height:36px; border-radius:8px; object-fit:cover; flex:none; background:#e8e8e4; }
+  .ap-camprowhead .thumb { width:36px; height:36px; border-radius:8px; object-fit:cover; flex:none; background:var(--img-placeholder); }
   .ap-camprowhead .info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
   .ap-camprowhead .line1 { font-size:13px; white-space:nowrap; }
   .ap-camprowhead .line2 { font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -109,32 +178,32 @@
   .ap-camprowbody .ap-pv { margin-bottom:0; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; }
   .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
-  .card img { width:100%; aspect-ratio:4/5; object-fit:cover; background:#ddd; display:block; }
+  .card img { width:100%; aspect-ratio:4/5; object-fit:cover; background:var(--img-placeholder); display:block; }
   .card .body { padding:13px 14px; display:flex; flex-direction:column; gap:8px; flex:1; }
   .day { font-weight:700; font-size:14px; }
   .angle { color:var(--muted); font-size:13px; }
   .when { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   .when input { font:inherit; font-size:13px; padding:5px 6px; border:1px solid var(--line); border-radius:6px; width:auto; }
-  .platforms span { font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:#EEF0F2; margin-right:4px; }
+  .platforms span { font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:var(--fill-subtle); margin-right:4px; }
   .caption { font-size:13.5px; white-space:pre-wrap; }
-  .tags { font-size:13px; color:#2B5C9E; }
+  .tags { font-size:13px; color:var(--link); }
   .why { font-size:12.5px; color:var(--muted); font-style:italic; }
   details { font-size:13px; } summary { cursor:pointer; color:var(--brand); font-weight:600; }
   details .caption { margin-top:6px; }
   .status { font-size:12px; font-weight:700; padding:3px 8px; border-radius:6px; align-self:flex-start; }
-  .s-awaiting_approval { background:#FFF3E3; color:#8A4B12; }
-  .s-scheduled { background:#E6EEFA; color:#1E4FA0; }
-  .s-publishing { background:#F1E9FB; color:#5B2A9E; }
-  .s-published { background:#E3F6E9; color:var(--ok); }
-  .s-failed { background:#FDECEC; color:var(--danger); }
-  .s-expired { background:#F1E1E1; color:#8A2B2B; }
-  .ap-expired-note { font-size:12.5px; color:#8A2B2B; background:#FBEDED; border-radius:8px; padding:8px 10px; margin:6px 0; }
+  .s-awaiting_approval { background:var(--st-awaiting-bg); color:var(--st-awaiting-fg); }
+  .s-scheduled { background:var(--st-scheduled-bg); color:var(--st-scheduled-fg); }
+  .s-publishing { background:var(--st-publishing-bg); color:var(--st-publishing-fg); }
+  .s-published { background:var(--st-published-bg); color:var(--st-published-fg); }
+  .s-failed { background:var(--st-failed-bg); color:var(--st-failed-fg); }
+  .s-expired { background:var(--st-expired-bg); color:var(--st-expired-fg); }
+  .ap-expired-note { font-size:12.5px; color:var(--st-expired-fg); background:var(--st-expired-bg); border-radius:8px; padding:8px 10px; margin:6px 0; }
   .results { font-size:12.5px; }
   .results a { color:var(--brand); font-weight:600; }
   .error { font-size:12.5px; color:var(--danger); }
-  .sim { font-size:11px; font-weight:600; color:var(--warn); background:#FFF3E3; padding:1px 6px; border-radius:5px; }
+  .sim { font-size:11px; font-weight:600; color:var(--warn); background:var(--st-awaiting-bg); padding:1px 6px; border-radius:5px; }
   .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px; }
-  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:8px; font-size:13px; display:none; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--paper); padding:9px 16px; border-radius:8px; font-size:13px; display:none; }
 
   /* =========================================================================
      The signed-in app. Every class here is prefixed `ap-`, because this file
@@ -152,7 +221,7 @@
   .ap-nav button:hover { background:var(--paper); color:var(--ink); }
   .ap-nav button.on { background:var(--brand-soft); color:var(--brand); }
   .ap-nav svg { width:17px; height:17px; flex:none; stroke:currentColor; fill:none; stroke-width:1.9; }
-  .ap-nav .ap-badge { margin-left:auto; background:var(--accent); color:#fff; font-size:11px;
+  .ap-nav .ap-badge { margin-left:auto; background:var(--accent); color:var(--on-brand); font-size:11px;
                       min-width:19px; text-align:center; border-radius:9px; padding:1px 5px; }
   .ap-sidelabel { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
                   color:var(--muted); padding:16px 11px 6px; }
@@ -176,7 +245,7 @@
 
   /* needs-you */
   .ap-needs { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--brand-soft);
-              border:1px solid #CFE3DB; border-radius:13px; padding:14px 17px; margin-bottom:18px; }
+              border:1px solid var(--brand-line); border-radius:13px; padding:14px 17px; margin-bottom:18px; }
   .ap-needs.calm { background:var(--surface); border-color:var(--line); color:var(--muted); }
 
   /* upcoming list */
@@ -185,7 +254,7 @@
   .ap-item:last-child { border-bottom:0; }
   .ap-item .when { width:132px; flex:none; color:var(--muted); font-size:13px; }
   .ap-item .what { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ap-item img { width:34px; height:42px; object-fit:cover; border-radius:5px; flex:none; background:#e8e8e4; }
+  .ap-item img { width:34px; height:42px; object-fit:cover; border-radius:5px; flex:none; background:var(--img-placeholder); }
 
   /* calendar */
   .ap-calhead { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
@@ -195,24 +264,24 @@
   .ap-dow { background:var(--surface); padding:8px 10px; font-size:11px; font-weight:700;
             color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
   .ap-cell { background:var(--surface); min-height:106px; padding:7px 8px; cursor:pointer; }
-  .ap-cell:hover { background:#FCFDFC; }
-  .ap-cell.dim { background:#FAFAF8; color:var(--muted); }
-  .ap-cell.past { background:#F5F4F1; }
-  .ap-cell.past .num { color:#B7B5AE; }
+  .ap-cell:hover { background:var(--cell-hover); }
+  .ap-cell.dim { background:var(--cell-dim); color:var(--muted); }
+  .ap-cell.past { background:var(--cell-past); }
+  .ap-cell.past .num { color:var(--cell-past-num); }
   .ap-cell.today { box-shadow:inset 0 0 0 2px var(--brand); }
   .ap-cell .num { font-size:12px; font-weight:700; color:var(--muted); }
   .ap-cell.today .num { color:var(--brand); }
-  .ap-cell.dragover { box-shadow:inset 0 0 0 2px var(--accent); background:#FFF6EE; }
+  .ap-cell.dragover { box-shadow:inset 0 0 0 2px var(--accent); background:var(--cell-dragover); }
   .ap-pill[draggable="true"] { cursor:grab; }
   .ap-pill.dragging { opacity:.4; }
   .ap-pill { display:block; margin-top:4px; padding:3px 6px; border-radius:6px; font-size:11px;
              line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ap-pill.awaiting_approval { background:#FFF3E3; color:#8A4B12; }
-  .ap-pill.scheduled { background:#E6EEFA; color:#1E4FA0; }
-  .ap-pill.publishing { background:#F1E9FB; color:#5B2A9E; }
-  .ap-pill.published { background:#E3F6E9; color:var(--ok); }
-  .ap-pill.failed { background:#FDECEC; color:var(--danger); }
-  .ap-pill.expired { background:#F1E1E1; color:#8A2B2B; }
+  .ap-pill.awaiting_approval { background:var(--st-awaiting-bg); color:var(--st-awaiting-fg); }
+  .ap-pill.scheduled { background:var(--st-scheduled-bg); color:var(--st-scheduled-fg); }
+  .ap-pill.publishing { background:var(--st-publishing-bg); color:var(--st-publishing-fg); }
+  .ap-pill.published { background:var(--st-published-bg); color:var(--st-published-fg); }
+  .ap-pill.failed { background:var(--st-failed-bg); color:var(--st-failed-fg); }
+  .ap-pill.expired { background:var(--st-expired-bg); color:var(--st-expired-fg); }
   .ap-pill.source-baseline { background:var(--brand-soft); color:var(--brand); }
   /* On the calendar, a baseline pill keeps its status colour (awaiting/scheduled/etc.) --
      only a thin brand-coloured accent marks it as written-for-you, not a full colour swap. */
@@ -226,13 +295,13 @@
   .ap-cell.past .ap-cell-add { display:none !important; }
 
   /* drawer */
-  .ap-scrim { position:fixed; inset:0; background:rgba(20,24,31,.35); z-index:40; }
+  .ap-scrim { position:fixed; inset:0; background:var(--scrim); z-index:40; }
   .ap-drawer { position:fixed; top:0; right:0; bottom:0; width:min(600px,100%); background:var(--paper);
                border-left:1px solid var(--line); z-index:41; overflow-y:auto; padding:20px 22px 44px; }
   .ap-drawer h2 { margin:0 0 4px; font-size:17px; }
   .ap-close { position:absolute; top:13px; right:15px; background:none; color:var(--muted); font-size:21px; padding:3px 8px; }
   .ap-pv { background:var(--surface); border:1px solid var(--line); border-radius:13px; overflow:hidden; margin-bottom:14px; }
-  .ap-pv img { width:100%; display:block; aspect-ratio:4/5; object-fit:cover; background:#e8e8e4; }
+  .ap-pv img { width:100%; display:block; aspect-ratio:4/5; object-fit:cover; background:var(--img-placeholder); }
   .ap-pvb { padding:15px 17px; display:flex; flex-direction:column; gap:11px; }
 
   /* platform tabs + per-platform preview */
@@ -243,15 +312,15 @@
   .ap-pane[hidden] { display:none; }
 
   /* an Instagram-shaped preview: what the customer will actually see land in their feed */
-  .ap-igcard { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .ap-igcard { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); }
   .ap-ighead { display:flex; align-items:center; gap:8px; padding:9px 10px; }
   .ap-igavatar { width:26px; height:26px; border-radius:50%; background:var(--brand-soft); flex:none; }
   .ap-ighandle { font-weight:700; font-size:13px; }
-  .ap-igimg { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; background:#e8e8e4; }
+  .ap-igimg { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; background:var(--img-placeholder); }
   .ap-igbody { padding:10px 11px; }
   .ap-igcap { font-size:15px; line-height:1.55; white-space:pre-wrap; }
   .ap-igcap b { margin-right:4px; }
-  .ap-igtags { font-size:14px; line-height:1.5; color:#2B5C9E; margin-top:6px; }
+  .ap-igtags { font-size:14px; line-height:1.5; color:var(--link); margin-top:6px; }
 
   .ap-genbody { font-size:15px; line-height:1.55; white-space:pre-wrap; padding:2px 0; }
   .ap-editarea { width:100%; font:inherit; font-size:15px; line-height:1.55; padding:10px 11px;
@@ -293,14 +362,14 @@
   .ap-md p { margin:0 0 8px; } .ap-md p:last-child { margin-bottom:0; }
   .ap-md ul,.ap-md ol { margin:4px 0 8px; padding-left:20px; } .ap-md li { margin:2px 0; }
   .ap-md h3 { font-size:15px; margin:10px 0 4px; }
-  .ap-md code { background:#EEF0F2; padding:1px 5px; border-radius:4px; font-size:13px; }
+  .ap-md code { background:var(--fill-subtle); padding:1px 5px; border-radius:4px; font-size:13px; }
   .ap-cursor::after { content:"▍"; color:var(--brand); animation:appulse 1s infinite; }
 
   /* brand references */
   .ap-refs { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:12px; }
   .ap-ref { border:1px solid var(--line); border-radius:11px; overflow:hidden; background:var(--surface); position:relative; }
   .ap-ref img { width:100%; aspect-ratio:1; object-fit:cover; display:block; }
-  .ap-ref .rm { position:absolute; top:6px; right:6px; background:rgba(20,24,31,.72); color:#fff;
+  .ap-ref .rm { position:absolute; top:6px; right:6px; background:var(--overlay); color:var(--on-overlay);
                 border-radius:6px; padding:2px 7px; font-size:12px; }
   .ap-ref .nt { font-size:12px; color:var(--muted); padding:6px 8px; }
   .ap-drop { border:2px dashed var(--line); border-radius:11px; padding:22px; text-align:center;
@@ -310,8 +379,63 @@
   .ap-kv { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:14px; }
   .ap-kv dt { color:var(--muted); } .ap-kv dd { margin:0; }
   .ap-conn span { font-size:12px; font-weight:600; padding:4px 10px; border-radius:999px; margin-right:7px; }
-  .ap-conn .yes { background:#E3F6E9; color:var(--ok); }
-  .ap-conn .no { background:#EEF0F2; color:var(--muted); }
+  .ap-conn .yes { background:var(--st-published-bg); color:var(--ok); }
+  .ap-conn .no { background:var(--fill-subtle); color:var(--muted); }
+  /* The active filter chip -- was an inline style, so it could never follow the theme. */
+  .chip[aria-pressed="true"] { background:var(--brand); color:var(--on-brand); }
+
+  .theme-toggle { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; }
+  .theme-toggle svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.9; }
+  .theme-toggle[aria-pressed="true"] { background:var(--brand-soft); border-color:var(--brand-line); }
+
+  /* analytics -- charts are inline SVG styled only through tokens, so a theme switch
+     restyles them with no re-render, and they run in the headless test suite too. */
+  .ap-tile .s { font-size:12px; color:var(--muted); margin-top:4px; }
+  .viz-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .viz-head h3 { margin:0; }
+  .viz-head .ap-note { margin:2px 0 0; }
+  .viz-toggle { font-size:12px; padding:5px 10px; }
+  .viz-legend { display:flex; flex-wrap:wrap; gap:6px 16px; margin:12px 0 4px; font-size:12.5px; color:var(--ink-2); }
+  .viz-legend span { display:inline-flex; align-items:center; gap:6px; }
+  .viz-sw { width:10px; height:10px; border-radius:3px; flex:none; display:inline-block; }
+  .viz-plot { position:relative; }
+  .viz-plot svg { display:block; width:100%; overflow:visible; }
+  .viz-grid { stroke:var(--grid); stroke-width:1; shape-rendering:crispEdges; }
+  .viz-base { stroke:var(--axis); stroke-width:1; shape-rendering:crispEdges; }
+  .viz-tick { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  .viz-s1 { fill:var(--series-1); background:var(--series-1); }
+  .viz-s2 { fill:var(--series-2); background:var(--series-2); }
+  .viz-s3 { fill:var(--series-3); background:var(--series-3); }
+  .viz-band { fill:var(--fill-subtle); opacity:0; }
+  .viz-col { outline:none; }
+  .viz-col:hover .viz-band, .viz-col:focus .viz-band { opacity:1; }
+  .viz-col:focus-visible .viz-band { opacity:1; stroke:var(--brand); stroke-width:2; }
+  .viz-hit { fill:transparent; }
+  .viz-tip { position:absolute; top:0; pointer-events:none; background:var(--surface); color:var(--ink);
+             border:1px solid var(--line); border-radius:9px; box-shadow:0 4px 14px var(--shadow);
+             padding:9px 11px; font-size:12.5px; min-width:150px; z-index:5; }
+  .viz-tip b { display:block; margin-bottom:5px; }
+  .viz-tip div { display:flex; align-items:center; gap:7px; }
+  .viz-tip div .v { margin-left:auto; font-variant-numeric:tabular-nums; font-weight:600; }
+  .viz-tip .tot { border-top:1px solid var(--line); margin-top:5px; padding-top:5px; }
+  .viz-table { width:100%; border-collapse:collapse; font-size:13px; margin-top:12px; }
+  .viz-table th, .viz-table td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right;
+                                 font-variant-numeric:tabular-nums; }
+  .viz-table th:first-child, .viz-table td:first-child { text-align:left; }
+  .viz-table th { color:var(--muted); font-weight:600; font-size:12px; }
+  .viz-hbars { display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+  .viz-hbar { display:grid; grid-template-columns:minmax(110px, 190px) 1fr auto; align-items:center; gap:12px; font-size:13px; }
+  .viz-hbar .lbl { color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .viz-hbar .track { height:14px; }
+  /* display:block matters: a bare inline <span> ignores width and height, which drew every
+     bar at zero size while the labels and numbers around it rendered fine. */
+  .viz-hbar .bar { display:block; height:100%; border-radius:0 4px 4px 0; min-width:2px; }
+  .viz-hbar .v { font-variant-numeric:tabular-nums; font-weight:600; min-width:2ch; text-align:right; }
+  .viz-meter { height:8px; border-radius:4px; background:var(--fill-subtle); overflow:hidden; margin-top:10px; }
+  .viz-meter span { display:block; height:100%; border-radius:4px; background:var(--series-1); }
+  .viz-meter.near span { background:var(--warn); }
+  .viz-two { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:13px; margin-top:12px; }
+  .viz-empty { color:var(--muted); font-size:14px; padding:18px 0 6px; }
   .ap-note { font-size:13px; color:var(--muted); }
   .ap-empty { color:var(--muted); font-size:14px; padding:14px 0; }
 </style>
@@ -327,6 +451,9 @@
   <span class="badge biz" id="biz" hidden></span>
   <span class="badge demo" id="demo" hidden></span>
   <span class="clock" id="clock"></span>
+  <button class="ghost theme-toggle" id="themeToggle" aria-pressed="false" type="button">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    Dark mode</button>
   <span class="who" id="who" hidden>
     <span id="whoEmail"></span>
     <button class="ghost" id="signout">Sign out</button>
@@ -471,6 +598,9 @@
       <button data-view="posts">
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 20V9"/></svg>
         Posts</button>
+      <button data-view="analytics">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>
+        Analytics</button>
 
       <div class="ap-sidelabel">Your business</div>
       <button data-view="brand">
@@ -553,6 +683,15 @@
       <div class="ap-row" id="postFilters"></div>
       <div class="ap-row" id="postSourceFilters"></div>
       <div class="ap-card"><div id="postList"></div></div>
+    </section>
+
+    <!-- Analytics -->
+    <section class="ap-view" id="v-analytics">
+      <h1 class="ap-h1">Analytics</h1>
+      <p class="ap-lede">What has actually happened with your posts. Reach, likes and followers
+        come from the platforms themselves, and we are not reading those back yet — so they
+        are not shown here rather than guessed.</p>
+      <div id="analyticsBody"></div>
     </section>
 
     <!-- Brand & style -->
@@ -809,7 +948,7 @@ $("obForm").addEventListener("submit", async (e) => {
 let VIEW = "dash", POSTS = [], CAMPAIGNS = [], STATS = {}, PROFILE = null;
 let CAL_MONTH = null, DRAWER_DAY = null, DRAWER_RETURN_FOCUS = null, POST_FILTER = "all", POST_SOURCE_FILTER = "all", AUTH_ON = false;
 
-const VIEWS = ["dash", "calendar", "chat", "posts", "brand", "accounts"];
+const VIEWS = ["dash", "calendar", "chat", "posts", "analytics", "brand", "accounts"];
 
 function showView(name) {
   VIEW = name;
@@ -822,6 +961,7 @@ function showView(name) {
   if (name === "brand") renderBrand();
   if (name === "accounts") renderAccounts();
   if (name === "posts") renderPosts();
+  if (name === "analytics") renderAnalytics(true);
   if (name === "chat") $("input").focus();
 }
 
@@ -1087,6 +1227,7 @@ async function loadAll(opts = {}) {
   renderDash();
   if (!(opts.poll && DRAGGING)) renderCalendar();
   if (VIEW === "posts") renderPosts();
+  if (VIEW === "analytics") renderAnalytics();
   if (DRAWER_DAY && !(opts.poll && drawerIsBusy())) openDay(DRAWER_DAY, true);
 }
 
@@ -1298,12 +1439,12 @@ function renderPosts() {
   $("postFilters").innerHTML = FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.status === k).length;
     const on = POST_FILTER === k;
-    return `<button class="chip" data-filter="${k}" aria-pressed="${on}" ${on ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+    return `<button class="chip" data-filter="${k}" aria-pressed="${on}">${label} ${n}</button>`;
   }).join("");
   $("postSourceFilters").innerHTML = SOURCE_FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.source === k).length;
     const on = POST_SOURCE_FILTER === k;
-    return `<button class="chip" data-source-filter="${k}" aria-pressed="${on}" ${on ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+    return `<button class="chip" data-source-filter="${k}" aria-pressed="${on}">${label} ${n}</button>`;
   }).join("");
   const list = POSTS.filter(p => (POST_FILTER === "all" || p.status === POST_FILTER)
                                 && (POST_SOURCE_FILTER === "all" || p.source === POST_SOURCE_FILTER))
@@ -1312,6 +1453,203 @@ function renderPosts() {
     ? `<div class="ap-list">${list.map(itemHtml).join("")}</div>`
     : `<div class="ap-empty">Nothing here.</div>`;
 }
+
+// --- analytics ----------------------------------------------------------------------------------------
+// Everything here is /api/stats, already fetched by loadAll(). Only measured numbers: a rate
+// or median with nothing to compute from is null there and shows as "—" here, never as 0.
+
+// Fixed order, never re-ranked: a platform keeps its colour whatever the data does.
+const VIZ_SERIES = [["instagram", "Instagram", "viz-s1"], ["facebook", "Facebook", "viz-s2"],
+                    ["google_business", "Google Business", "viz-s3"]];
+let ANALYTICS_KEY = null, ANALYTICS_TABLE_OPEN = false;
+
+const pct = (r) => r == null ? "—" : `${Math.round(r * 100)}%`;
+const humanType = (t) => t.replace(/_/g, " ").replace(/^\w/, c => c.toUpperCase());
+const weekLabel = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-AU", {day: "numeric", month: "short"});
+
+function fmtMinutes(m) {
+  if (m == null) return "—";
+  if (m < 60) return `${Math.round(m)} min`;
+  if (m < 60 * 24) return `${(m / 60).toFixed(1)} h`;
+  return `${(m / 60 / 24).toFixed(1)} days`;
+}
+
+// A readable axis: 1, 2 or 5 times a power of ten, about four gridlines.
+function niceStep(max) {
+  const rough = max / 4, mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  return [1, 2, 5, 10].map(m => m * mag).find(s => s >= rough) || mag * 10;
+}
+
+// Rounded at the data end only; the bottom stays square on the baseline.
+function roundTop(x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h));
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+function weeklyChartSvg(weeks, width) {
+  const padL = 34, padR = 8, padT = 12, plotH = 200, axisH = 26;
+  const plotW = width - padL - padR, band = plotW / weeks.length;
+  const barW = Math.min(30, band * 0.56);
+  const totals = weeks.map(w => VIZ_SERIES.reduce((n, [k]) => n + (w.by_platform[k] || 0), 0));
+  const step = niceStep(Math.max(...totals, 1)), top = Math.ceil(Math.max(...totals, 1) / step) * step;
+  const y = (v) => padT + plotH - (v / top) * plotH;
+  const everyOther = band < 46;
+
+  let out = "";
+  for (let v = 0; v <= top; v += step) {
+    out += `<line class="${v ? "viz-grid" : "viz-base"}" x1="${padL}" x2="${width - padR}" y1="${y(v)}" y2="${y(v)}"/>`
+         + `<text class="viz-tick" x="${padL - 7}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  weeks.forEach((w, i) => {
+    const cx = padL + band * i + band / 2, x0 = cx - barW / 2;
+    const parts = VIZ_SERIES.map(([k, name, cls]) => ({name, cls, n: w.by_platform[k] || 0})).filter(p => p.n);
+    const label = `Week of ${weekLabel(w.week_start)}: ` + (totals[i]
+      ? VIZ_SERIES.map(([k, name]) => `${w.by_platform[k] || 0} ${name}`).join(", ")
+      : "nothing published");
+    let segs = "", base = padT + plotH;
+    parts.forEach((p, j) => {
+      const h = (p.n / top) * plotH, gap = j ? 2 : 0;           // 2px surface gap between stacked fills
+      const segH = Math.max(h - gap, 2), segY = base - h;
+      segs += j === parts.length - 1
+        ? `<path class="${p.cls}" d="${roundTop(x0, segY, barW, segH, 4)}"/>`
+        : `<rect class="${p.cls}" x="${x0}" y="${segY}" width="${barW}" height="${segH}"/>`;
+      base -= h;
+    });
+    // The hover/focus target is the whole band, far bigger than the bar itself.
+    out += `<g class="viz-col" data-week="${i}" tabindex="0" role="img" aria-label="${esc(label)}">`
+         + `<rect class="viz-band" x="${padL + band * i + 2}" y="${padT}" width="${band - 4}" height="${plotH}" rx="4"/>`
+         + segs
+         + `<rect class="viz-hit" x="${padL + band * i}" y="${padT}" width="${band}" height="${plotH + axisH}"/>`
+         + `</g>`;
+    // Tight on space: label every other week, counting back from the latest so it's always named.
+    if (!everyOther || (weeks.length - 1 - i) % 2 === 0) {
+      out += `<text class="viz-tick" x="${cx}" y="${padT + plotH + 17}" text-anchor="middle">${weekLabel(w.week_start)}</text>`;
+    }
+  });
+  return `<svg viewBox="0 0 ${width} ${padT + plotH + axisH}" height="${padT + plotH + axisH}"
+    role="group" aria-label="Posts published per week, by platform, last 12 weeks">${out}</svg>`;
+}
+
+function weeklyTipHtml(w) {
+  let total = 0;
+  const rows = VIZ_SERIES.map(([k, name, cls]) => {
+    const n = w.by_platform[k] || 0; total += n;
+    return `<div><span class="viz-sw ${cls}"></span>${name}<span class="v">${n}</span></div>`;
+  }).join("");
+  return `<b>Week of ${weekLabel(w.week_start)}</b>${rows}<div class="tot">Total<span class="v">${total}</span></div>`;
+}
+
+function weeklyTableHtml(weeks) {
+  return `<table class="viz-table"><thead><tr><th scope="col">Week of</th>`
+    + VIZ_SERIES.map(([, name]) => `<th scope="col">${name}</th>`).join("") + `<th scope="col">Total</th></tr></thead><tbody>`
+    + weeks.map(w => {
+        const cells = VIZ_SERIES.map(([k]) => w.by_platform[k] || 0);
+        return `<tr><td>${weekLabel(w.week_start)}</td>${cells.map(n => `<td>${n}</td>`).join("")}`
+             + `<td>${cells.reduce((a, b) => a + b, 0)}</td></tr>`;
+      }).join("")
+    + `</tbody></table>`;
+}
+
+function renderAnalytics(force) {
+  const key = JSON.stringify(STATS || {});
+  if (!force && key === ANALYTICS_KEY) return;   // a poll with nothing new must not reset hover or table state
+  ANALYTICS_KEY = key;
+  const s = STATS || {}, host = $("analyticsBody");
+  const weeks = s.published_by_week || [];
+  const by = s.campaigns_by_source || {}, rate = s.approval_rate_by_source || {};
+  const t = (n, l, sub) => `<div class="ap-tile"><div class="n">${n}</div><div class="l">${l}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
+
+  const kpis = `<div class="ap-tiles">`
+    + t(s.published_30d ?? 0, "published in the last 30 days")
+    + t(pct(s.approval_rate), "approval rate", s.approval_rate == null ? "nothing decided yet" : "approved vs. left to expire")
+    + t(fmtMinutes(s.median_approve_minutes), "median time to approve", s.median_approve_minutes == null ? "no approvals yet" : "from written to approved")
+    + t(s.campaigns ?? 0, "campaigns", `${by.customer || 0} yours · ${by.baseline || 0} written for you`)
+    + `</div>`;
+
+  const series12 = weeks.reduce((acc, w) => { VIZ_SERIES.forEach(([k]) => acc[k] = (acc[k] || 0) + (w.by_platform[k] || 0)); return acc; }, {});
+  const anyPublished = VIZ_SERIES.some(([k]) => series12[k]);
+  const weekly = `<div class="ap-card">
+      <div class="viz-head"><div><h3>Published per week, by platform</h3>
+        <p class="ap-note">Last 12 weeks. Counts a platform only once it actually went live there.</p></div>
+        ${anyPublished ? `<button class="ghost viz-toggle" id="vizWeeklyTable" aria-expanded="${ANALYTICS_TABLE_OPEN}">${ANALYTICS_TABLE_OPEN ? "Show as chart" : "Show as table"}</button>` : ""}
+      </div>
+      ${!anyPublished ? `<div class="viz-empty">Nothing has published in the last 12 weeks yet. Approved posts show up here once they go out.</div>`
+        : `<div class="viz-legend">${VIZ_SERIES.map(([k, name, cls]) => `<span><span class="viz-sw ${cls}"></span>${name} · ${series12[k] || 0}</span>`).join("")}</div>
+           <div class="viz-plot" id="vizWeekly" ${ANALYTICS_TABLE_OPEN ? "hidden" : ""}><div class="viz-tip" id="vizTip" hidden></div></div>
+           <div id="vizWeeklyTableBody" ${ANALYTICS_TABLE_OPEN ? "" : "hidden"}>${weeklyTableHtml(weeks)}</div>`}
+    </div>`;
+
+  const head = (title, note, extra = "") => `<div class="viz-head"><div><h3>${title}</h3>
+      ${note ? `<p class="ap-note">${note}</p>` : ""}</div>${extra}</div>`;
+
+  const sourceTile = (k, label) => `<div class="ap-tile"><div class="n">${pct(rate[k])}</div>
+      <div class="l">${label} approved</div><div class="s">${by[k] || 0} campaign${by[k] === 1 ? "" : "s"}${rate[k] == null ? " · nothing decided yet" : ""}</div></div>`;
+  const sources = `<div class="ap-card">${head("Your campaigns vs. written for you",
+      "Share of each kind's decided posts that were approved rather than left to expire.")}
+      <div class="viz-two">${sourceTile("customer", "Your own campaigns")}${sourceTile("baseline", "Written for you")}</div></div>`;
+
+  const types = Object.entries(s.approved_campaign_types || {}).sort((a, b) => b[1] - a[1]);
+  const maxType = Math.max(...types.map(([, n]) => n), 1);
+  const typeCard = `<div class="ap-card">${head("Which campaign types get approved",
+      "Posts approved, by the kind of campaign they came from.")}
+      ${types.length ? `<div class="viz-hbars">${types.map(([k, n]) => `<div class="viz-hbar">
+          <span class="lbl" title="${esc(humanType(k))}">${esc(humanType(k))}</span>
+          <span class="track"><span class="bar viz-s1" style="width:${(n / maxType) * 100}%"></span></span>
+          <span class="v">${n}</span></div>`).join("")}</div>`
+        : `<div class="viz-empty">Nothing approved yet.</div>`}</div>`;
+
+  const reasons = Object.entries(s.failure_reasons || {}).sort((a, b) => b[1] - a[1]);
+  const failCard = `<div class="ap-card">${head("Why posts failed to publish", "The last error each failed post reported, grouped.")}
+      ${reasons.length ? `<table class="viz-table"><thead><tr><th scope="col">Reason</th><th scope="col">Posts</th></tr></thead><tbody>
+          ${reasons.map(([r, n]) => `<tr><td>${esc(r)}</td><td>${n}</td></tr>`).join("")}</tbody></table>`
+        : `<div class="viz-empty">Nothing has failed to publish.</div>`}</div>`;
+
+  const u = s.usage_today;
+  const usageCard = u && u.cap_usd ? (() => {
+    const share = Math.min(1, (u.spend_usd || 0) / u.cap_usd), near = share >= 0.8;
+    return `<div class="ap-card">${head("Today's writing budget",
+      `$${(u.spend_usd || 0).toFixed(2)} of $${u.cap_usd.toFixed(2)} used today, across ${u.requests || 0} request${u.requests === 1 ? "" : "s"}.
+        ${near ? "<b>Nearly at today's limit</b> — it resets at midnight." : "Resets at midnight."}`)}
+      <div class="viz-meter${near ? " near" : ""}" role="meter" aria-valuemin="0" aria-valuemax="${u.cap_usd}"
+        aria-valuenow="${(u.spend_usd || 0).toFixed(2)}" aria-label="Today's writing budget used"><span style="width:${share * 100}%"></span></div></div>`;
+  })() : "";
+
+  host.innerHTML = kpis + weekly + sources + typeCard + failCard + usageCard;
+  if (anyPublished) {
+    const plot = $("vizWeekly");
+    plot.insertAdjacentHTML("afterbegin", weeklyChartSvg(weeks, plot.clientWidth || 720));
+    wireWeeklyTips(plot, weeks);
+  }
+}
+
+function wireWeeklyTips(plot, weeks) {
+  const tip = $("vizTip");
+  const show = (col) => {
+    const w = weeks[+col.dataset.week];
+    tip.innerHTML = weeklyTipHtml(w);
+    tip.hidden = false;
+    // Beside the column, never over it -- centred on top, it hid the very bars being asked
+    // about. Flips to the left side when there isn't room on the right.
+    const box = col.getBoundingClientRect(), host = plot.getBoundingClientRect();
+    const colLeft = box.left - host.left, colRight = colLeft + box.width;
+    let left = colRight + 6;
+    if (left + tip.offsetWidth > plot.clientWidth) left = colLeft - tip.offsetWidth - 6;
+    tip.style.left = `${Math.max(0, left)}px`;
+    tip.style.top = "8px";
+  };
+  plot.querySelectorAll(".viz-col").forEach(col => {
+    col.addEventListener("mouseenter", () => show(col));
+    col.addEventListener("focus", () => show(col));
+    col.addEventListener("mouseleave", () => { tip.hidden = true; });
+    col.addEventListener("blur", () => { tip.hidden = true; });
+  });
+}
+
+let VIZ_RESIZE = null;
+window.addEventListener("resize", () => {
+  clearTimeout(VIZ_RESIZE);
+  VIZ_RESIZE = setTimeout(() => { if (VIEW === "analytics") renderAnalytics(true); }, 150);
+});
 
 // --- day drawer ---------------------------------------------------------------------------------------
 
@@ -1751,6 +2089,11 @@ async function handleClick(e) {
   }
   if (t.id === "reviewExpired") { POST_FILTER = "expired"; showView("posts"); }
   if (t.id === "writeFirstTwoWeeks") { t.disabled = true; runBaseline(); }
+  if (t.id === "vizWeeklyTable") {
+    ANALYTICS_TABLE_OPEN = !ANALYTICS_TABLE_OPEN;
+    renderAnalytics(true);
+    $("vizWeeklyTable").focus();   // the re-render replaced the button; keep the keyboard on it
+  }
 }
 
 document.querySelector(".ap-main").addEventListener("click", handleClick);
@@ -1798,6 +2141,32 @@ $("drawerHost").addEventListener("input", e => {
 $("send").onclick = () => send();
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
 $("reset").onclick = () => { SESSION = null; renderCampaignPanel(null); addMsgHtml("New conversation started.", "meta"); };
+
+// --- theme -------------------------------------------------------------------------------------------------
+// No data-theme attribute = follow the OS. The button always records an explicit choice,
+// so it wins over the OS setting in either direction from then on. The accessible name
+// stays "Dark mode" and aria-pressed carries on/off -- a label that flips between "Dark"
+// and "Light" as well would tell a screen reader two contradictory things at once.
+const OS_DARK = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function effectiveTheme() {
+  const t = document.documentElement.dataset.theme;
+  if (t === "light" || t === "dark") return t;
+  return OS_DARK && OS_DARK.matches ? "dark" : "light";
+}
+
+function syncThemeButton() {
+  $("themeToggle").setAttribute("aria-pressed", String(effectiveTheme() === "dark"));
+}
+
+$("themeToggle").onclick = () => {
+  const next = effectiveTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("ct-theme", next); } catch (e) { /* works for this visit, just not remembered */ }
+  syncThemeButton();
+};
+if (OS_DARK && OS_DARK.addEventListener) OS_DARK.addEventListener("change", syncThemeButton);
+syncThemeButton();
 
 // loadAll()'s first call (/api/campaigns) isn't wrapped in its own try/catch, so a network
 // blip or an expired session used to throw silently inside this interval's un-awaited

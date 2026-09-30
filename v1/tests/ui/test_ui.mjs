@@ -84,6 +84,15 @@ const ROUTES = {
     campaigns: 1, posts_total: 4, published: 1, published_30d: 1, scheduled: 1,
     awaiting: 1, expired: 1, failed: 0, next_7_days: 2, by_platform: {instagram: 1},
     engagement_available: false,
+    approval_rate: 0.667, median_approve_minutes: 42,
+    approved_campaign_types: {open_home: 1, new_listing: 2},
+    failure_reasons: {},
+    campaigns_by_source: {customer: 1}, approval_rate_by_source: {customer: 0.667},
+    published_by_week: Array.from({length: 12}, (_, i) => ({
+      week_start: new Date(Date.UTC(2026, 6, 13 + i * 7)).toISOString().slice(0, 10),
+      by_platform: i === 11 ? {instagram: 2, facebook: 1} : i === 9 ? {google_business: 1} : {},
+    })),
+    usage_today: {spend_usd: 0.45, cap_usd: 5, requests: 2},
   },
   "/api/starters": [
     {id: "introduce", title: "Introduce Wren & Co to Balmain", why: "Start here.", brief: "Create a 7-day campaign…"},
@@ -179,7 +188,7 @@ console.log("\nNavigation — the bug that shipped");
 check("dashboard is the landing view", shown($("v-dash")));
 check("the dashboard nav item marks itself current for assistive tech",
   window.document.querySelector('#apNav button[data-view="dash"]').getAttribute("aria-current") === "page");
-for (const [view, needs] of [["calendar", null], ["chat", null], ["posts", null],
+for (const [view, needs] of [["calendar", null], ["chat", null], ["posts", null], ["analytics", null],
                              ["brand", "/api/brand/assets"], ["accounts", "/api/business"]]) {
   const btn = window.document.querySelector(`#apNav button[data-view="${view}"]`);
   check(`nav button for "${view}" exists`, !!btn);
@@ -554,6 +563,84 @@ nextBaselineFrames = [["result", {campaign: {id: "cmp_baseline2", posts: new Arr
 $("writeFirstTwoWeeks").click();
 await wait(150);
 check("a run that actually saves a campaign hides the empty-state card", $("dashEmpty").hidden);
+
+console.log("\nAnalytics (K9)");
+window.document.querySelector('#apNav button[data-view="analytics"]').click();
+await wait(120);
+const an = $("analyticsBody");
+check("the headline tiles show the real approval rate and median time",
+  an.textContent.includes("67%") && an.textContent.includes("42 min"));
+check("campaigns tile splits yours from written-for-you", an.textContent.includes("1 yours · 0 written for you"));
+const cols = an.querySelectorAll("#vizWeekly .viz-col");
+check("the weekly chart draws one column per week, all 12", cols.length === 12);
+check("a legend names all three platforms with their 12-week totals",
+  an.querySelector(".viz-legend").textContent.includes("Instagram · 2")
+  && an.querySelector(".viz-legend").textContent.includes("Google Business · 1"));
+check("a quiet week draws no bar at all, not a fake sliver",
+  cols[0].querySelectorAll("rect.viz-s1, rect.viz-s2, rect.viz-s3, path").length === 0);
+check("the latest week stacks two platforms, the top one rounded at its end",
+  cols[11].querySelectorAll("rect.viz-s1").length === 1 && cols[11].querySelectorAll("path.viz-s2").length === 1);
+check("every column is keyboard-reachable with a spoken summary",
+  cols[11].getAttribute("tabindex") === "0" && cols[11].getAttribute("aria-label").includes("2 Instagram"));
+cols[11].dispatchEvent(new window.FocusEvent("focus"));
+check("focusing a column shows the same tooltip hover does", !$("vizTip").hidden
+  && $("vizTip").textContent.includes("Total") && $("vizTip").textContent.includes("3"));
+cols[11].dispatchEvent(new window.FocusEvent("blur"));
+check("...and blurring hides it", $("vizTip").hidden);
+
+$("vizWeeklyTable").click();
+await wait(50);
+check("Show as table swaps the chart for a real table, every week a row",
+  !$("vizWeeklyTableBody").hidden && $("vizWeekly").hidden
+  && $("vizWeeklyTableBody").querySelectorAll("tbody tr").length === 12);
+check("...and the button says what it does now, with aria-expanded to match",
+  $("vizWeeklyTable").textContent.includes("chart") && $("vizWeeklyTable").getAttribute("aria-expanded") === "true");
+check("...and keyboard focus stays on the button through the re-render",
+  window.document.activeElement === $("vizWeeklyTable"));
+$("vizWeeklyTable").click();
+await wait(50);
+
+const bars = an.querySelectorAll(".viz-hbar");
+check("campaign types are sorted most-approved first, labels made readable",
+  bars.length === 2 && bars[0].textContent.includes("New listing") && bars[0].textContent.includes("2"));
+// Found by screenshot, not by any DOM check: an inline <span> ignores width/height, so every
+// bar rendered at zero size while its label and number looked fine.
+check("each bar is a block box, so its width actually draws",
+  window.getComputedStyle(bars[0].querySelector(".bar")).display === "block");
+check("no failures says so plainly instead of drawing an empty table",
+  an.textContent.includes("Nothing has failed to publish"));
+check("today's budget is a real meter with its value exposed",
+  an.querySelector('[role="meter"]').getAttribute("aria-valuenow") === "0.45");
+
+const statsBefore = ROUTES["/api/stats"];
+ROUTES["/api/stats"] = {...statsBefore, published_by_week: statsBefore.published_by_week.map(w => ({...w, by_platform: {}})),
+                        approval_rate: null, median_approve_minutes: null};
+await window.loadAll();
+check("with nothing published, the chart is an honest empty state, not a flat axis of zeros",
+  !$("vizWeekly") && $("analyticsBody").textContent.includes("Nothing has published in the last 12 weeks"));
+check("a rate with nothing to compute from shows a dash, never 0%",
+  $("analyticsBody").textContent.includes("nothing decided yet") && !$("analyticsBody").textContent.includes("0%"));
+ROUTES["/api/stats"] = statsBefore;
+await window.loadAll();
+
+console.log("\nDark mode (K10)");
+const html = window.document.documentElement;
+check("the theme toggle is offered, off to begin with", $("themeToggle").getAttribute("aria-pressed") === "false");
+$("themeToggle").click();
+check("clicking it switches the page to dark", html.dataset.theme === "dark"
+  && $("themeToggle").getAttribute("aria-pressed") === "true");
+check("...and remembers the choice for next visit", window.localStorage.getItem("ct-theme") === "dark");
+$("themeToggle").click();
+check("clicking again switches back to light", html.dataset.theme === "light"
+  && window.localStorage.getItem("ct-theme") === "light");
+window.document.querySelector('#apNav button[data-view="posts"]').click();
+await wait(80);
+check("the active filter chip carries no inline colour, so it can follow the theme",
+  !window.document.querySelector('[data-filter="all"]').hasAttribute("style"));
+const pageCss = window.document.querySelector("style").textContent;
+const afterTokens = pageCss.slice(pageCss.indexOf(':root[data-theme="dark"]'));
+const strayHex = afterTokens.slice(afterTokens.indexOf("}") + 1).match(/#[0-9a-f]{3,8}\b/gi);
+check("no hardcoded colour anywhere below the token block", !strayHex, strayHex && strayHex.join(" "));
 
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);
