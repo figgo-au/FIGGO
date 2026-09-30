@@ -365,6 +365,7 @@
     <h2>Tell us about your business</h2>
     <p class="lede">This is what we write from, so the posts sound like you and go out at the
       right time. Four answers are required — the rest sharpen the writing and can wait.</p>
+    <button type="button" class="ghost" id="obDemoFill" style="margin-bottom:15px">Fill with demo data</button>
     <div class="formerr" id="obErr" hidden></div>
     <form id="obForm" novalidate>
       <div class="field">
@@ -746,6 +747,24 @@ $("obState").onchange = () => {
 };
 
 const commaList = (id) => $(id).value.split(",").map(s => s.trim()).filter(Boolean);
+
+// One click, a believable business filled in, so a demo doesn't stall on typing test data
+// into eleven fields live in front of someone.
+$("obDemoFill").onclick = () => {
+  $("obName").value = "Harper & Finch Property";
+  $("obIndustry").value = "real_estate";
+  $("obState").value = "NSW";
+  $("obState").dispatchEvent(new Event("change"));   // reveal the derived-timezone line too
+  $("obSuburb").value = "Balmain";
+  $("obAreas").value = "Balmain, Rozelle, Birchgrove, Leichhardt";
+  $("obPhone").value = "(02) 9818 4420";
+  $("obInsta").value = "@harperfinchproperty";
+  $("obWebsite").value = "harperfinchproperty.com.au";
+  $("obVoice").value = "Warm but direct. Knows Balmain and the surrounding streets well enough "
+    + "to be specific, not generic. Short sentences, no exclamation marks, confident without hype.";
+  $("obAvoid").value = "Superlatives, fake urgency, more than one emoji, guaranteed anything";
+  $("obName").focus();
+};
 
 $("obForm").addEventListener("submit", async (e) => {
   e.preventDefault();

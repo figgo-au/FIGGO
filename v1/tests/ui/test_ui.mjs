@@ -451,6 +451,17 @@ check("\"today\" is preselected", $("obForm").querySelector('input[name="obStart
 check("\"I'll start it myself\" is offered",
   !!$("obForm").querySelector('input[name="obStartPosting"][value="manual"]'));
 
+console.log("\nOnboarding: one-click demo fill");
+check("the demo-fill button exists", !!$("obDemoFill"));
+$("obDemoFill").click();
+check("it fills every required field", $("obName").value && $("obIndustry").value &&
+  $("obSuburb").value && $("obState").value);
+check("...and the optional ones too", $("obAreas").value && $("obVoice").value && $("obAvoid").value);
+check("picking a state reveals the derived timezone line", !$("obTz").hidden);
+// Reset so the tests below aren't quietly relying on the demo data instead of their own.
+$("obForm").reset();
+$("obTz").hidden = true;
+
 function fillRequiredOnboardingFields() {
   $("obName").value = "Bella Cafe";
   $("obIndustry").value = "cafe";
