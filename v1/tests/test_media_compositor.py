@@ -55,6 +55,23 @@ def test_a_real_background_gets_a_legibility_scrim_the_flat_placeholder_never_ne
     assert (r + g + b) / 3 < 150   # meaningfully darker than the original 240
 
 
+def test_the_scrim_also_covers_the_top_where_the_day_badge_sits(isolated):
+    bright = Image.new("RGB", (rules.TARGET_W, rules.TARGET_H), (240, 240, 240))
+    path = compositor.render(post=_post(id="h"), business_name="Wren & Co", total_days=7,
+                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc),
+                             background=bright)
+    img = Image.open(path)
+    top = sum(img.getpixel((rules.TARGET_W - 20, 20))) / 3
+    middle = sum(img.getpixel((rules.TARGET_W - 20, rules.TARGET_H // 2))) / 3
+    assert top < 150 and top < middle   # darkest at the edges, lighter through the middle
+
+
+def test_a_given_name_is_the_file_name(isolated):
+    path = compositor.render(post=_post(id="pst_9"), business_name="Wren & Co", total_days=7,
+                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc), name="pst_9-abc")
+    assert path.name == "pst_9-abc.jpg" and path.exists()
+
+
 def test_no_card_carries_a_test_or_placeholder_disclosure_footer(isolated):
     # A card with no real photo behind it still has to be something a customer could
     # actually publish -- a card literally labelled "TEST POST · placeholder image" isn't

@@ -578,6 +578,9 @@ let SESSION = null, CAMPAIGN_ID = null, TZ = "Australia/Sydney", LIVE = false, P
 let ACTIVE_CAMPAIGN = null;   // the campaign panel's contents -- lives beside the chat, not stacked inside it
 let INDUSTRY = null, STARTERS = [];
 const $ = (id) => document.getElementById(id);
+// A post's picture, addressed by its current file name: a regenerated image gets a new
+// file, so the URL changes and the browser shows it instead of the copy it already has.
+const mediaUrl = (p) => `/media/${p.id}.jpg?v=${encodeURIComponent(String(p.media_path || "").split(/[\\/]/).pop())}`;
 const esc = (s) => (s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", 3500); }
@@ -1129,7 +1132,7 @@ function itemHtml(p) {
   const sourceBadge = p.source === "baseline"
     ? `<span class="ap-pill source-baseline">written for you</span>` : "";
   return `<div class="ap-item" data-open="${localParts(p.scheduled_at).date}">
-    <img src="/media/${p.id}.jpg" alt="" loading="lazy">
+    <img src="${mediaUrl(p)}" alt="" loading="lazy">
     <span class="when">${weekday.slice(0, 3)} ${d}, ${time}</span>
     <span class="what">${esc(p.angle)} — <span class="ap-note">${esc(p.campaign_title)}</span></span>
     <span class="ap-pill ${p.status}">${p.status.replace("_", " ")}</span>
@@ -1226,7 +1229,7 @@ function renderCalendar() {
     html += `<div class="${cls.join(" ")}" data-open="${key}" data-day="${key}">
       <div class="num">${day.getDate()}</div>
       ${mine.slice(0, 3).map(p => `<span class="ap-pill thumb ${p.status}${p.source === "baseline" ? " source-baseline" : ""}" ${draggable.has(p.status) ? `draggable="true" data-drag="${p.id}"` : ""}>
-          <img src="/media/${p.id}.jpg" alt="" loading="lazy"><span>${localParts(p.scheduled_at).time} ${esc(p.angle)}</span></span>`).join("")}
+          <img src="${mediaUrl(p)}" alt="" loading="lazy"><span>${localParts(p.scheduled_at).time} ${esc(p.angle)}</span></span>`).join("")}
       ${mine.length > 3 ? `<div class="ap-more">+${mine.length - 3} more</div>` : ""}
       ${!mine.length ? `<div class="ap-cell-add" data-open="${key}">+</div>` : ""}
     </div>`;
@@ -1332,7 +1335,7 @@ function platformPreview(p, key) {
   if (key === "instagram") {
     return `<div class="ap-igcard">
       <div class="ap-ighead"><span class="ap-igavatar"></span><span class="ap-ighandle">${esc(handle)}</span></div>
-      <img class="ap-igimg" src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}" alt="" loading="lazy">
+      <img class="ap-igimg" src="${mediaUrl(p)}" alt="" loading="lazy">
       <div class="ap-igbody">
         <div class="ap-igcap" data-view="${key}"><b>${esc(handle)}</b>${esc(text)}</div>
         ${tags}
@@ -1381,7 +1384,7 @@ function postHtml(p) {
     <div class="ap-pvb">
       <div class="ap-row" style="justify-content:space-between; align-items:flex-start">
         <div class="ap-row" style="gap:9px; align-items:flex-start">
-          ${hasIgTab ? "" : `<img src="/media/${p.id}.jpg?v=${encodeURIComponent(p.scheduled_at)}"
+          ${hasIgTab ? "" : `<img src="${mediaUrl(p)}"
               alt="" loading="lazy" style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none">`}
           <div>
             <span class="day">${esc(p.campaign_title)} · day ${p.day}</span>
@@ -1426,7 +1429,7 @@ function campaignCardHtml(campaign) {
     const platforms = p.platforms.map(x => x.replace("_", " ")).join(", ");
     return `<div data-camprow="${p.id}">
       <button class="ap-camprowhead" data-togglepost="${p.id}">
-        <img class="thumb" src="/media/${p.id}.jpg" alt="" loading="lazy">
+        <img class="thumb" src="${mediaUrl(p)}" alt="" loading="lazy">
         <span class="info">
           <span class="line1">Day ${p.day} · ${weekday.slice(0, 3)} · ${time}</span>
           <span class="line2">${esc(p.angle)} — ${platforms}</span>
@@ -1678,7 +1681,7 @@ async function handleClick(e) {
     return act(() => api(`/api/posts/${d.discard}/discard`, {method: "POST"}), "Discarded");
   }
   if (d.regen) {
-    const brief = prompt("What should the new photo show? (leave blank to use an uploaded property photo instead)", "");
+    const brief = prompt("What should the new photo show? Leave blank to try again from the post's own brief.", "");
     if (brief === null) return;   // cancelled
     t.disabled = true; t.textContent = "Generating…";
     return act(() => api(`/api/posts/${d.regen}/regenerate-image`,

@@ -23,14 +23,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
-from PIL import UnidentifiedImageError, Image as PILImage
-
 from business.profile import get_profile, profile_text
 from campaigns import rules, slots
-from campaigns.playbooks import CAMPAIGN_TYPES, REQUIRES_REAL_PHOTO
+from campaigns.playbooks import CAMPAIGN_TYPES
 from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
-from media import compositor, generator, uploads
+from media import autogen, compositor, generator
 from pg_store import mark_baseline_generated
 from store import get_store, new_id, utcnow
 
@@ -163,11 +161,11 @@ GENERATE_POST_IMAGE = {
         "subject, wrong mood, wrong style. Not for changing the caption or the day -- "
         "edit_post and save_campaign are for that.\n\n"
         "For a post whose campaign type depicts an actual property (new_listing, "
-        "price_reduction, open_home, just_sold), this is refused unless the customer has "
-        "uploaded a real photo of the property -- an AI-generated image can never stand in "
-        "for a specific real property, the same rule that already applies to the caption. "
-        "If it's refused for that reason, tell the customer to upload one or two photos; "
-        "their current image is untouched until they do."
+        "price_reduction, open_home, just_sold), the image is never an AI picture of the "
+        "house -- that would mislead a buyer. It uses a photo the customer uploaded if there "
+        "is one, otherwise a neighbourhood shot of the suburb, and your brief is ignored. If "
+        "it's refused, tell the customer why in one sentence (usually: upload a photo of the "
+        "property); their current image is untouched."
     ),
     "strict": True,
     "input_schema": {
@@ -366,6 +364,9 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         mark_baseline_generated(ctx.business_id)
     ctx.campaign_id = campaign_id
     ctx.changed_this_turn = True
+    # Every post starts on the text card and gets its generated image in the background --
+    # saving never waits on the image calls; see media/autogen.py.
+    autogen.start(ctx.business_id, campaign_id)
 
     message = (f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
                "Nothing publishes until they approve.")
@@ -439,38 +440,17 @@ def _generate_post_image(ctx: ToolContext, args: dict) -> ToolReply:
         )
 
     profile = get_profile(ctx.business_id)
-    local_dt = datetime.fromisoformat(post["scheduled_at"]).astimezone(ZoneInfo(profile["timezone"]))
+    # Same source decision as the automatic pass and the Regenerate button -- see
+    # media/autogen.background_for for what a listing-type post is allowed to show.
+    try:
+        background = autogen.background_for(post, campaign, profile, brief=args["brief"])
+    except autogen.NoBackground as exc:
+        return ToolReply(f"NOT GENERATED. Day {args['day']}: {exc} Their current image stays "
+                         "as it is.", is_error=True)
+    except generator.GenerationError as exc:
+        return ToolReply(f"NOT GENERATED. The image model failed: {exc}", is_error=True)
 
-    if campaign["campaign_type"] in REQUIRES_REAL_PHOTO:
-        photos = uploads.list_photos(campaign["id"])
-        if not photos:
-            return ToolReply(
-                f"NOT GENERATED. Day {args['day']} is a {campaign['campaign_type']} post, which "
-                "has to use a real photo of the property, not an AI image. Ask the customer to "
-                "upload one or two photos of the property -- their current image stays as it is "
-                "until they do.",
-                is_error=True,
-            )
-        try:
-            background = PILImage.open(photos[0]["path"])
-        except (OSError, UnidentifiedImageError) as exc:
-            return ToolReply(f"NOT GENERATED. Couldn't open the uploaded photo: {exc}", is_error=True)
-    else:
-        try:
-            background = generator.generate_background(args["brief"])
-        except generator.GenerationError as exc:
-            return ToolReply(f"NOT GENERATED. The image model failed: {exc}", is_error=True)
-        if background is None:
-            return ToolReply(
-                "NOT GENERATED. Image generation isn't turned on for this account yet. Tell "
-                "the customer their current image stays as it is for now.",
-                is_error=True,
-            )
-
-    path = compositor.render(post=post, business_name=profile["name"],
-                             total_days=len(campaign["posts"]), local_dt=local_dt,
-                             background=background)
-    get_store().update_post(post["id"], media_path=str(path))
+    autogen.refresh_image(post, campaign, profile, get_store(), background=background)
     ctx.changed_this_turn = True
     return ToolReply(f"Day {args['day']}'s image has been regenerated. Nothing else about the post changed.")
 

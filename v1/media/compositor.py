@@ -52,13 +52,19 @@ def _font(names: list[str], size: int) -> ImageFont.ImageFont:
 
 
 def _scrim(img: Image.Image) -> None:
-    """A dark gradient over the bottom third, so text stays legible over a real photo.
-    A flat brand colour was chosen for contrast already, so it never needed this -- only a
-    real background's unpredictable local contrast does."""
+    """Darken a real photo enough that white text reads anywhere on it.
+
+    The text isn't only at the bottom -- the business name sits at the top and the headline
+    fills the middle -- so a bottom-only gradient left most of it unreadable over a bright
+    sky or a white kitchen. A steady base darkening everywhere, deeper at the top (name,
+    day badge) and the bottom (date). A flat brand colour was chosen for contrast already
+    and never needs this.
+    """
     gradient = Image.new("L", (1, H), 0)
-    top = H - 520
     for y in range(H):
-        gradient.putpixel((0, y), 0 if y < top else int(190 * (y - top) / (H - top)))
+        top = 110 * max(0.0, 1 - y / 520)                  # fades out by the headline
+        bottom = 110 * max(0.0, (y - (H - 420)) / 420)     # fades in toward the date
+        gradient.putpixel((0, y), int(min(215, 105 + max(top, bottom))))
     mask = gradient.resize((W, H))
     black = Image.new("RGB", (W, H), "#0E1116")
     img.paste(Image.composite(black, img, mask), (0, 0))
@@ -100,7 +106,7 @@ def _gradient_card(day: int) -> Image.Image:
 
 
 def render(*, post: dict, business_name: str, total_days: int, local_dt: datetime,
-           background: Image.Image | None = None) -> Path:
+           background: Image.Image | None = None, name: str | None = None) -> Path:
     """Draw the card for `post` and return where it was saved.
 
     `background`: a real photo or an AI-generated image, already opened. Left as None, this
@@ -108,6 +114,10 @@ def render(*, post: dict, business_name: str, total_days: int, local_dt: datetim
     presented as an intentional brand graphic, not an unfinished placeholder. Passed a
     background, it's normalized to the platform-safe shape (media/rules.py) and a
     legibility scrim is added behind the text.
+
+    `name`: the file name (without extension) to save as; defaults to the post id. A
+    replacement image should pass a fresh name so its URL changes -- browsers hold on to
+    an image whose address hasn't, whatever the cache headers say.
     """
     if background is not None:
         img, _ = rules.normalize(background)
@@ -135,6 +145,6 @@ def render(*, post: dict, business_name: str, total_days: int, local_dt: datetim
     draw.text((pad, H - 150), when, font=_font(_REGULAR, 38), fill=INK_LIGHT)
 
     config.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    path = config.MEDIA_DIR / f"{post['id']}.jpg"
+    path = config.MEDIA_DIR / f"{name or post['id']}.jpg"
     img.save(path, "JPEG", quality=90)
     return path

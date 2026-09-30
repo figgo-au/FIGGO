@@ -39,6 +39,16 @@ def isolated(tmp_path, monkeypatch):
     # point is testing against a real database.
     monkeypatch.setattr(config, "SUPABASE_ANON_KEY", "")
     monkeypatch.setenv("DATABASE_URL", "")
+    # Same for image generation: every saved campaign now kicks off background generation
+    # (media/autogen.py), so a real key in .env would have the suite making real, paid API
+    # calls. Tests that exercise generation set a key and stub the call themselves.
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "")
+    # And the automatic pass stays off even when a test does set a key: it runs on
+    # background threads, which can outlive the test and write into the next one's store.
+    # tests/test_media_autogen.py calls generate_for_campaign directly instead.
+    monkeypatch.setattr(config, "AUTO_GENERATE_IMAGES", False)
     s = store_module.Store(tmp_path / "store.json")
     store_module.set_store(s)
     pub = DryRunPublisher()

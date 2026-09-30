@@ -104,3 +104,85 @@ def test_a_non_json_response_raises_generation_error():
     fake = FakeGemini(reply=(200, "not json at all"))
     with pytest.raises(generator.GenerationError):
         generator.generate_background("anything", http=client_for(fake))
+
+
+# --- prompts ------------------------------------------------------------------------------
+
+def test_prompt_for_strips_the_note_to_the_owner_and_adds_the_house_style():
+    prompt = generator.prompt_for("Your own photo of a   terrace row at dusk.")
+    assert prompt.startswith("photo of a terrace row at dusk.")
+    assert "No text" in prompt and "4:5" in prompt
+
+
+def test_prompt_for_an_empty_brief_is_just_the_house_style():
+    assert generator.prompt_for("") == generator._STYLE
+
+
+def test_the_lifestyle_prompt_names_the_suburb_and_never_asks_for_a_house():
+    prompt = generator.lifestyle_prompt("Balmain", "NSW")
+    assert "Balmain, NSW" in prompt
+    assert "not a specific house" in prompt
+
+
+def test_a_raw_prompt_is_sent_as_is():
+    fake = FakeGemini()
+    generator.generate_background("exactly this", http=client_for(fake), raw_prompt=True)
+    assert fake.calls[0][1]["contents"][0]["parts"][0]["text"] == "exactly this"
+
+
+# --- provider choice ------------------------------------------------------------------------
+
+def test_openai_wins_when_both_keys_are_set(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    assert generator.provider() == "openai"
+
+
+def test_image_provider_forces_the_choice(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "gemini")
+    assert generator.provider() == "gemini"
+
+
+def test_forcing_a_provider_with_no_key_falls_back_to_the_one_that_has_a_key(monkeypatch):
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "openai")   # but only a Gemini key is set
+    assert generator.provider() == "gemini"
+
+
+# --- OpenAI ---------------------------------------------------------------------------------
+
+class FakeOpenAI(FakeGemini):
+    def __init__(self, reply=None):
+        super().__init__(reply if reply is not None else (200, {"data": [
+            {"b64_json": base64.b64encode(_valid_png_bytes()).decode()}]}))
+        self.headers: list[dict] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.headers.append(dict(request.headers))
+        return super().handler(request)
+
+
+def test_the_openai_request_shape(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-1")
+    fake = FakeOpenAI()
+    img = generator.generate_background("a coffee cup", http=client_for(fake))
+    assert img.size == (10, 10)
+    url, body = fake.calls[0]
+    assert url == "https://api.openai.com/v1/images/generations"
+    assert fake.headers[0]["authorization"] == "Bearer sk-test"
+    assert body["model"] == "gpt-image-1" and body["size"] == "1024x1536" and body["n"] == 1
+    assert "a coffee cup" in body["prompt"]
+
+
+def test_an_openai_error_raises_generation_error(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    fake = FakeOpenAI(reply=(400, {"error": {"message": "billing hard limit reached"}}))
+    with pytest.raises(generator.GenerationError, match="billing hard limit"):
+        generator.generate_background("anything", http=client_for(fake))
+
+
+def test_an_openai_response_with_no_image_raises_generation_error(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    fake = FakeOpenAI(reply=(200, {"data": []}))
+    with pytest.raises(generator.GenerationError, match="no image"):
+        generator.generate_background("anything", http=client_for(fake))

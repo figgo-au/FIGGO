@@ -4,22 +4,24 @@ deterministic text/branding pass. See that module's docstring for why the split 
 it's what makes "keep the photo, just move the logo" a free, instant recompose instead of
 another paid generation.
 
-Off by default. Without GEMINI_API_KEY configured, generate_background() returns None and
-callers fall back to the flat-colour placeholder card -- the same graceful-degrades-to-off
-shape as publishing/dryrun.py standing in for a real publisher when ZERNIO_API_KEY is unset.
-Once a key exists, this calls one of Gemini's native image-generation models (the
-`gemini-*-image` family, e.g. `gemini-3.1-flash-image`) over its plain REST endpoint (httpx,
-no new SDK dependency, matching how publishing/zernio.py calls out). This is Gemini's
-`generateContent` contract, not Imagen's separate Vertex-style `:predict` endpoint -- the
-two are easy to conflate and take a different request/response shape; confirmed by listing
-this project's actual available models rather than assumed.
+Off until a key exists. With no provider configured, generate_background() returns None and
+callers keep the designed text card -- the same graceful-degrades-to-off shape as
+publishing/dryrun.py standing in for a real publisher when ZERNIO_API_KEY is unset.
 
-**Verified against the real API** (2026-09-30): a live call with the account's real
-GEMINI_API_KEY returned a genuine decodable image. The exact model name is read from
-config.GEMINI_IMAGE_MODEL, since Google's available model names shift over time and differ
-per account/key -- if this ever 404s again, list models at
-GET https://generativelanguage.googleapis.com/v1beta/models?key=... and pick a current
-`*-image` one.
+Two providers, one function, chosen by config (OpenAI wins if both keys are set;
+IMAGE_PROVIDER overrides). Both are called over plain REST with httpx -- no SDK dependency
+added for one endpoint each, matching how publishing/zernio.py calls out.
+
+- **Gemini** (`gemini-*-image` models, Gemini's `generateContent` contract -- not Imagen's
+  separate `:predict` endpoint, which this account doesn't have; confirmed by listing the
+  account's real models). Verified live on 2026-09-30 only as far as Google accepting the
+  request and rejecting it on quota: the project behind the key had zero quota
+  (`quota_limit_value: "0"`, billing not enabled), so no real image has come back yet.
+- **OpenAI** (`/v1/images/generations`, `gpt-image-1` by default). Verified live on
+  2026-09-30: a real 1024x1536 RGB image back in ~27s at quality "medium", and it composed
+  cleanly under a headline. This is the provider actually in use.
+
+Both are tested end to end against fake HTTP servers (tests/test_media_generator.py).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import re
 
 import httpx
 from PIL import Image, UnidentifiedImageError
@@ -35,7 +38,8 @@ import config
 
 log = logging.getLogger(__name__)
 
-_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
+_OPENAI_URL = "https://api.openai.com/v1"
 
 
 class GenerationError(Exception):
@@ -43,47 +47,110 @@ class GenerationError(Exception):
     quote the provider's own text, so a caller decides whether it's fit for a customer."""
 
 
+def provider() -> str | None:
+    """Which provider will be used, or None if image generation is off."""
+    forced = config.IMAGE_PROVIDER.strip().lower()
+    if forced == "openai" and config.OPENAI_API_KEY:
+        return "openai"
+    if forced == "gemini" and config.GEMINI_API_KEY:
+        return "gemini"
+    if config.OPENAI_API_KEY:
+        return "openai"
+    if config.GEMINI_API_KEY:
+        return "gemini"
+    return None
+
+
 def is_enabled() -> bool:
-    return bool(config.GEMINI_API_KEY)
+    return provider() is not None
 
 
-def generate_background(brief: str, *, http: httpx.Client | None = None) -> Image.Image | None:
-    """One AI-generated image for `brief`, or None if image generation isn't configured at
-    all -- the normal, expected state until a key is added, not an error.
+# The house style every generated background shares. The compositor draws the headline,
+# business name and date on top, so the image itself must carry no text of its own; and a
+# realistic face presented as "our team" would be a person who doesn't exist.
+_STYLE = ("Photorealistic, natural light, Australian setting, suitable as the background of "
+          "an Instagram post. Vertical 4:5 composition. No text, words, letters, numbers, "
+          "signs, logos or watermarks anywhere in the image. No close-up, identifiable faces.")
 
-    Raises GenerationError if it's configured but the call itself fails, so a caller can
-    decide whether that's worth surfacing to the customer or worth quietly falling back to
-    the placeholder for this one post.
+
+def prompt_for(brief: str) -> str:
+    """Turn a post's image_brief into a generation prompt.
+
+    The campaign agent writes briefs as notes to the owner ("Your own photo of a terrace
+    row..."), because its instructions prefer the customer's real photos. That framing is
+    stripped here -- the subject is what matters to an image model.
     """
-    if not is_enabled():
-        return None
+    text = " ".join((brief or "").split())
+    text = re.sub(r"^(your own|use your own|a real)\s+", "", text, flags=re.I)
+    return f"{text.rstrip('.')}. {_STYLE}" if text else _STYLE
 
-    client = http or httpx.Client(timeout=60.0)
-    url = f"{_BASE_URL}/models/{config.GEMINI_IMAGE_MODEL}:generateContent"
-    # 4:5 asked for directly in the prompt -- these models don't take a separate aspect-
-    # ratio parameter the way Imagen's :predict endpoint does. media/rules.normalize()
-    # still runs on whatever comes back either way, so an unexpected shape is never trusted.
-    body = {"contents": [{"parts": [{"text": f"{brief}. Vertical 4:5 portrait image."}]}]}
+
+def lifestyle_prompt(suburb: str, state: str = "") -> str:
+    """For a listing-type post with no uploaded photo: the neighbourhood, never the house.
+    An AI image standing in for a specific real property would mislead a buyer; the suburb's
+    streets and cafés don't."""
+    place = ", ".join(x for x in (suburb, state) if x) or "an inner-city Australian suburb"
+    return (f"A lifestyle photograph of {place}: tree-lined streets, local cafés, parks or "
+            f"water. A neighbourhood scene only -- not a specific house or property. {_STYLE}")
+
+
+def generate_background(brief: str, *, http: httpx.Client | None = None,
+                        raw_prompt: bool = False) -> Image.Image | None:
+    """One AI-generated image, or None if image generation isn't configured at all -- the
+    normal, expected state until a key is added, not an error.
+
+    `brief` goes through prompt_for() unless `raw_prompt` is set (callers that already built
+    a full prompt, e.g. lifestyle_prompt()). Raises GenerationError if a provider is
+    configured but the call fails, so a caller can decide whether to surface it or keep the
+    text card for this one post.
+    """
+    which = provider()
+    if which is None:
+        return None
+    prompt = brief if raw_prompt else prompt_for(brief)
+    client = http or httpx.Client(timeout=120.0)
+    if which == "openai":
+        return _openai(prompt, client)
+    return _gemini(prompt, client)
+
+
+def _post(client: httpx.Client, url: str, **kw) -> dict:
     try:
-        resp = client.post(url, json=body, params={"key": config.GEMINI_API_KEY})
+        resp = client.post(url, **kw)
     except httpx.HTTPError as exc:
         raise GenerationError(f"couldn't reach the image model: {exc}") from exc
-
     if resp.status_code != 200:
         raise GenerationError(f"image model returned HTTP {resp.status_code}: {resp.text[:300]}")
-
     try:
-        data = resp.json()
+        return resp.json()
     except ValueError as exc:
         raise GenerationError(f"image model returned a non-JSON response: {resp.text[:300]}") from exc
 
-    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-    image_b64 = next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None)
-    if image_b64 is None:
-        raise GenerationError(f"image model returned no image: {str(data)[:300]}")
 
+def _decode(image_b64: str | None, data) -> Image.Image:
+    if not image_b64:
+        raise GenerationError(f"image model returned no image: {str(data)[:300]}")
     try:
-        image_bytes = base64.b64decode(image_b64)
-        return Image.open(io.BytesIO(image_bytes))
-    except (ValueError, UnidentifiedImageError) as exc:
+        img = Image.open(io.BytesIO(base64.b64decode(image_b64)))
+        img.load()
+        return img
+    except (ValueError, OSError, UnidentifiedImageError) as exc:
         raise GenerationError(f"image model's response wasn't a decodable image: {exc}") from exc
+
+
+def _gemini(prompt: str, client: httpx.Client) -> Image.Image:
+    data = _post(client, f"{_GEMINI_URL}/models/{config.GEMINI_IMAGE_MODEL}:generateContent",
+                 json={"contents": [{"parts": [{"text": prompt}]}]},
+                 params={"key": config.GEMINI_API_KEY})
+    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    return _decode(next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None), data)
+
+
+def _openai(prompt: str, client: httpx.Client) -> Image.Image:
+    # gpt-image-1 always answers in base64 (it takes no response_format parameter), and
+    # 1024x1536 is its portrait size; media/rules.normalize() crops that to 4:5 afterwards.
+    data = _post(client, f"{_OPENAI_URL}/images/generations",
+                 json={"model": config.OPENAI_IMAGE_MODEL, "prompt": prompt,
+                       "size": "1024x1536", "quality": "medium", "n": 1},
+                 headers={"Authorization": f"Bearer {config.OPENAI_API_KEY}"})
+    return _decode(((data.get("data") or [{}])[0]).get("b64_json"), data)

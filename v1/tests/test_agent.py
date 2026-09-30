@@ -618,22 +618,49 @@ def test_generation_failure_is_reported_not_silently_swallowed(isolated, monkeyp
     assert result["is_error"] and "the model timed out" in result["content"]
 
 
-def test_a_property_post_cannot_get_an_ai_generated_photo(isolated, monkeypatch):
+def test_a_property_post_never_gets_an_ai_picture_of_the_house(isolated, monkeypatch):
     """new_listing is real estate's whole reason for existing -- an AI photo standing in
     for the actual house is exactly the misleading-conduct risk the text rules already
-    guard against, and the image has to follow the same line."""
+    guard against. With no uploaded photo, the post gets a neighbourhood shot instead, and
+    the agent's own brief ("a nice kitchen") is never what the image model is asked for."""
     import config
+    from PIL import Image
     from media import generator
     monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    called = []
-    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
+    prompts = []
+    monkeypatch.setattr(generator, "generate_background",
+                        lambda prompt, **kw: (prompts.append((prompt, kw)), Image.new("RGB", (900, 900)))[1])
 
     # make_campaign()'s default campaign_type is new_listing.
     saved = run(FakeClaude(
         response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
         response(text("Saved.")),
     ))
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "a nice kitchen"}, "t1"), stop="tool_use"),
+        response(text("Done.")),
+    )
+    run(fake, "New photo please", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert not result["is_error"]
+    assert len(prompts) == 1
+    prompt, kw = prompts[0]
+    assert "kitchen" not in prompt
+    assert "not a specific house" in prompt and kw.get("raw_prompt") is True
 
+
+def test_a_property_post_is_refused_outright_when_lifestyle_images_are_off(isolated, monkeypatch):
+    import config
+    from media import generator
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(config, "AI_LIFESTYLE_FOR_PROPERTY_POSTS", False)
+    called = []
+    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
+
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
     fake = FakeClaude(
         response(tool_use("generate_post_image", {"day": 1, "brief": "a nice kitchen"}, "t1"), stop="tool_use"),
         response(text("Need a real photo.")),
