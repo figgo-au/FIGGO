@@ -459,25 +459,25 @@
   <aside class="ap-side">
     <button class="ap-newbtn" id="apNew">New campaign</button>
     <nav class="ap-nav" id="apNav">
-      <button data-view="dash" class="on">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      <button data-view="dash" class="on" aria-current="page">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
         Dashboard</button>
       <button data-view="calendar">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
         Calendar<span class="ap-badge" id="apWaiting" hidden></span></button>
       <button data-view="chat">
-        <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3 1.2-4.2A8 8 0 1 1 21 12z"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3 1.2-4.2A8 8 0 1 1 21 12z"/></svg>
         Create</button>
       <button data-view="posts">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 20V9"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 20V9"/></svg>
         Posts</button>
 
       <div class="ap-sidelabel">Your business</div>
       <button data-view="brand">
-        <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.8-4.4 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.3 9.4l6.1-.8z"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.8-4.4 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.3 9.4l6.1-.8z"/></svg>
         Brand &amp; style</button>
       <button data-view="accounts">
-        <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
         Accounts</button>
     </nav>
   </aside>
@@ -571,7 +571,7 @@
   </div>
 </main>
 <div id="drawerHost"></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 let SESSION = null, CAMPAIGN_ID = null, TZ = "Australia/Sydney", LIVE = false, POLL = null;
@@ -804,13 +804,17 @@ $("obForm").addEventListener("submit", async (e) => {
 // --- app shell --------------------------------------------------------------------------
 
 let VIEW = "dash", POSTS = [], CAMPAIGNS = [], STATS = {}, PROFILE = null;
-let CAL_MONTH = null, DRAWER_DAY = null, POST_FILTER = "all", POST_SOURCE_FILTER = "all", AUTH_ON = false;
+let CAL_MONTH = null, DRAWER_DAY = null, DRAWER_RETURN_FOCUS = null, POST_FILTER = "all", POST_SOURCE_FILTER = "all", AUTH_ON = false;
 
 const VIEWS = ["dash", "calendar", "chat", "posts", "brand", "accounts"];
 
 function showView(name) {
   VIEW = name;
-  $("apNav").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === name));
+  $("apNav").querySelectorAll("button").forEach(b => {
+    const active = b.dataset.view === name;
+    b.classList.toggle("on", active);
+    if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   for (const v of VIEWS) $("v-" + v).classList.toggle("on", v === name);
   if (name === "brand") renderBrand();
   if (name === "accounts") renderAccounts();
@@ -1128,7 +1132,7 @@ function itemHtml(p) {
   // for baseline (auto-written at signup) is the thing worth calling out.
   const sourceBadge = p.source === "baseline"
     ? `<span class="ap-pill source-baseline">written for you</span>` : "";
-  return `<div class="ap-item" data-open="${localParts(p.scheduled_at).date}">
+  return `<div class="ap-item" data-open="${localParts(p.scheduled_at).date}" role="button" tabindex="0">
     <img src="/media/${p.id}.jpg" alt="" loading="lazy">
     <span class="when">${weekday.slice(0, 3)} ${d}, ${time}</span>
     <span class="what">${esc(p.angle)} — <span class="ap-note">${esc(p.campaign_title)}</span></span>
@@ -1223,8 +1227,10 @@ function renderCalendar() {
     if (day.getMonth() !== month) cls.push("dim");
     if (key < todayKey) cls.push("past");
     if (key === todayKey) cls.push("today");
-    html += `<div class="${cls.join(" ")}" data-open="${key}" data-day="${key}">
-      <div class="num">${day.getDate()}</div>
+    const dayLabel = day.toLocaleDateString("en-AU", {weekday: "long", day: "numeric", month: "long"});
+    const countLabel = mine.length ? `, ${mine.length} post${mine.length > 1 ? "s" : ""}` : ", nothing scheduled";
+    html += `<div class="${cls.join(" ")}" data-open="${key}" data-day="${key}" role="button" tabindex="0" aria-label="${esc(dayLabel + countLabel)}">
+      <div class="num" aria-hidden="true">${day.getDate()}</div>
       ${mine.slice(0, 3).map(p => `<span class="ap-pill thumb ${p.status}${p.source === "baseline" ? " source-baseline" : ""}" ${draggable.has(p.status) ? `draggable="true" data-drag="${p.id}"` : ""}>
           <img src="/media/${p.id}.jpg" alt="" loading="lazy"><span>${localParts(p.scheduled_at).time} ${esc(p.angle)}</span></span>`).join("")}
       ${mine.length > 3 ? `<div class="ap-more">+${mine.length - 3} more</div>` : ""}
@@ -1288,11 +1294,13 @@ const SOURCE_FILTERS = [["all", "All"], ["customer", "From your conversations"],
 function renderPosts() {
   $("postFilters").innerHTML = FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.status === k).length;
-    return `<button class="chip" data-filter="${k}" ${POST_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+    const on = POST_FILTER === k;
+    return `<button class="chip" data-filter="${k}" aria-pressed="${on}" ${on ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
   }).join("");
   $("postSourceFilters").innerHTML = SOURCE_FILTERS.map(([k, label]) => {
     const n = k === "all" ? POSTS.length : POSTS.filter(p => p.source === k).length;
-    return `<button class="chip" data-source-filter="${k}" ${POST_SOURCE_FILTER === k ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
+    const on = POST_SOURCE_FILTER === k;
+    return `<button class="chip" data-source-filter="${k}" aria-pressed="${on}" ${on ? 'style="background:var(--brand);color:#fff"' : ""}>${label} ${n}</button>`;
   }).join("");
   const list = POSTS.filter(p => (POST_FILTER === "all" || p.status === POST_FILTER)
                                 && (POST_SOURCE_FILTER === "all" || p.source === POST_SOURCE_FILTER))
@@ -1464,6 +1472,11 @@ function renderCampaignPanel(campaign) {
 
 function openDay(key, keepScroll) {
   DRAWER_DAY = key;
+  // A fresh open remembers what had focus (a calendar cell, a dashboard row) so closing
+  // puts the keyboard right back where it was, rather than dropping it to the top of the
+  // page. keepScroll is a re-render of an already-open drawer (e.g. after approving a post
+  // triggers a poll refresh) -- not a new open, so the original trigger is left alone.
+  if (!keepScroll) DRAWER_RETURN_FOCUS = document.activeElement;
   const mine = postsOn(key);
   const when = new Date(key + "T12:00:00").toLocaleDateString("en-AU", {weekday: "long", day: "numeric", month: "long"});
   const prev = keepScroll && $("drawerBody") ? $("drawerBody").scrollTop : 0;
@@ -1478,9 +1491,9 @@ function openDay(key, keepScroll) {
   }
   $("drawerHost").innerHTML = `
     <div class="ap-scrim" id="scrim"></div>
-    <aside class="ap-drawer" id="drawerBody">
-      <button class="ap-close" id="drawerClose">×</button>
-      <h2>${when}</h2>
+    <aside class="ap-drawer" id="drawerBody" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
+      <button class="ap-close" id="drawerClose" aria-label="Close">×</button>
+      <h2 id="drawerTitle">${when}</h2>
       <p class="ap-note">${mine.length ? `${mine.length} post${mine.length > 1 ? "s" : ""}` : "Nothing scheduled."}</p>
       ${mine.map(postHtml).join("")}
     </aside>`;
@@ -1493,8 +1506,17 @@ function openDay(key, keepScroll) {
   if (prev) $("drawerBody").scrollTop = prev;
   $("scrim").onclick = closeDay;
   $("drawerClose").onclick = closeDay;
+  // Every render (fresh open or a background refresh) replaces the drawer's DOM outright,
+  // which would otherwise silently drop keyboard focus to <body>. Landing it on the dialog
+  // container itself is the safe default in both cases.
+  $("drawerBody").focus({preventScroll: true});
 }
-function closeDay() { DRAWER_DAY = null; $("drawerHost").innerHTML = ""; }
+function closeDay() {
+  DRAWER_DAY = null;
+  $("drawerHost").innerHTML = "";
+  if (DRAWER_RETURN_FOCUS && document.body.contains(DRAWER_RETURN_FOCUS)) DRAWER_RETURN_FOCUS.focus();
+  DRAWER_RETURN_FOCUS = null;
+}
 document.addEventListener("keydown", e => { if (e.key === "Escape" && DRAWER_DAY) closeDay(); });
 
 // --- brand & style ------------------------------------------------------------------------------------
@@ -1606,9 +1628,18 @@ async function renderAccounts() {
 
 // --- actions ------------------------------------------------------------------------------------------------
 
-async function act(fn, ok) {
+// btn: the button that triggered this action, if any. Disabled immediately so a fast
+// double-click (or a slow network) can't fire the same request twice -- approve, discard
+// and friends aren't all naturally idempotent from the UI's point of view, and a second
+// in-flight request racing the first one home used to surface as a confusing error toast
+// even when the first had already succeeded. loadAll() usually replaces btn outright with
+// a freshly rendered (enabled) one; the explicit re-enable below only matters on the rarer
+// path where btn survives the re-render untouched.
+async function act(fn, ok, btn) {
+  if (btn) btn.disabled = true;
   try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message); }
   await loadAll();
+  if (btn && document.body.contains(btn)) btn.disabled = false;
 }
 
 async function handleClick(e) {
@@ -1628,7 +1659,7 @@ async function handleClick(e) {
     return act(async () => {
       await api(`/api/campaigns/${d.approvecamp}/approve`, {method: "POST"});
       renderCampaignPanel(await api(`/api/campaigns/${d.approvecamp}`));
-    }, "Approved — each post publishes at its time");
+    }, "Approved — each post publishes at its time", t);
   }
   if (d.opencal) { showView("calendar"); if (d.opencal) openDay(d.opencal); return; }
 
@@ -1671,11 +1702,11 @@ async function handleClick(e) {
     const body = {[d.savebtn]: pane.querySelector(`textarea[data-edit="${d.savebtn}"]`).value};
     const tagsInput = pane.querySelector(`input[data-edit="hashtags"]`);
     if (tagsInput) body.hashtags = tagsInput.value.trim().split(/\s+/).filter(Boolean);
-    return act(() => api(`/api/posts/${post.dataset.post}/edit`, {method: "POST", body: JSON.stringify(body)}), "Saved");
+    return act(() => api(`/api/posts/${post.dataset.post}/edit`, {method: "POST", body: JSON.stringify(body)}), "Saved", t);
   }
   if (d.discard) {
     if (!confirm("Discard this post? This can't be undone.")) return;
-    return act(() => api(`/api/posts/${d.discard}/discard`, {method: "POST"}), "Discarded");
+    return act(() => api(`/api/posts/${d.discard}/discard`, {method: "POST"}), "Discarded", t);
   }
   if (d.regen) {
     const brief = prompt("What should the new photo show? (leave blank to use an uploaded property photo instead)", "");
@@ -1688,9 +1719,9 @@ async function handleClick(e) {
 
   if (d.filter) { POST_FILTER = d.filter; return renderPosts(); }
   if (d.sourceFilter) { POST_SOURCE_FILTER = d.sourceFilter; return renderPosts(); }
-  if (d.delref) return act(() => api(`/api/brand/assets/${d.delref}`, {method: "DELETE"}).then(renderBrand), "Removed");
-  if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved");
-  if (d.unapprove) return act(() => api(`/api/posts/${d.unapprove}/unapprove`, {method: "POST"}), "Back to awaiting approval");
+  if (d.delref) return act(() => api(`/api/brand/assets/${d.delref}`, {method: "DELETE"}).then(renderBrand), "Removed", t);
+  if (d.approve) return act(() => api(`/api/posts/${d.approve}/approve`, {method: "POST"}), "Approved", t);
+  if (d.unapprove) return act(() => api(`/api/posts/${d.unapprove}/unapprove`, {method: "POST"}), "Back to awaiting approval", t);
   if (d.now) {
     if (LIVE && !confirm("This posts for real, right now. Continue?")) return;
     t.disabled = true; t.textContent = "Publishing…";
@@ -1699,7 +1730,7 @@ async function handleClick(e) {
   if (d.save) {
     const date = document.querySelector(`[data-date="${d.save}"]`).value;
     const time = document.querySelector(`[data-time="${d.save}"]`).value;
-    return act(() => api(`/api/posts/${d.save}`, {method: "PATCH", body: JSON.stringify({date, time})}), "Time saved");
+    return act(() => api(`/api/posts/${d.save}`, {method: "PATCH", body: JSON.stringify({date, time})}), "Time saved", t);
   }
   if (d.starter) {
     const s = STARTERS.find(x => x.id === d.starter);
@@ -1709,7 +1740,7 @@ async function handleClick(e) {
   if (t.id === "approveEverything") {
     return act(async () => {
       for (const c of CAMPAIGNS) await api(`/api/campaigns/${c.id}/approve`, {method: "POST"});
-    }, "Approved — each post publishes at its time");
+    }, "Approved — each post publishes at its time", t);
   }
   if (t.id === "reviewFirst") {
     const first = POSTS.filter(p => p.status === "awaiting_approval").sort(byTime)[0];
@@ -1721,6 +1752,20 @@ async function handleClick(e) {
 
 document.querySelector(".ap-main").addEventListener("click", handleClick);
 $("drawerHost").addEventListener("click", handleClick);
+
+// The calendar cells and dashboard/post rows are custom role="button" divs (a real
+// <button> can't hold the draggable pills a cell also renders), so Enter/Space has to be
+// wired up by hand -- native buttons get this for free, these don't. Re-dispatching a real
+// click lets the existing delegated handleClick above do the actual work, once.
+function handleActivateKey(e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const el = e.target.closest('[role="button"]');
+  if (!el) return;
+  e.preventDefault();
+  el.click();
+}
+document.querySelector(".ap-main").addEventListener("keydown", handleActivateKey);
+$("drawerHost").addEventListener("keydown", handleActivateKey);
 
 // Live character count against the platform's real limit while editing, so a customer
 // finds out a caption is too long before Save refuses it, not after.
@@ -1751,7 +1796,26 @@ $("send").onclick = () => send();
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
 $("reset").onclick = () => { SESSION = null; renderCampaignPanel(null); addMsgHtml("New conversation started.", "meta"); };
 
-function startPolling() { clearInterval(POLL); POLL = setInterval(() => { loadAll({poll: true}); loadHealth(); }, 10000); }
+// loadAll()'s first call (/api/campaigns) isn't wrapped in its own try/catch, so a network
+// blip or an expired session used to throw silently inside this interval's un-awaited
+// callback -- the tick just vanished, forever, with nothing telling the customer their
+// dashboard had stopped updating. A 401 is already handled: api() shows the sign-in gate
+// itself before it throws. Anything else gets one toast, not one every ten seconds, and
+// clears itself the moment a tick succeeds again -- fail once, recover quietly.
+let POLL_FAILING = false;
+function startPolling() {
+  clearInterval(POLL);
+  POLL = setInterval(async () => {
+    try {
+      await loadAll({poll: true});
+      await loadHealth();
+      POLL_FAILING = false;
+    } catch (e) {
+      if (e.status === 401) return;
+      if (!POLL_FAILING) { POLL_FAILING = true; toast("Having trouble reaching the server — retrying…"); }
+    }
+  }, 10000);
+}
 
 // --- boot ---------------------------------------------------------------------------------------------------
 
@@ -1769,7 +1833,16 @@ async function boot() {
   PROFILE = {name: h.business};
   renderChips();
   CAL_MONTH = monthStart(new Date());
-  await loadAll();
+  try {
+    await loadAll();
+  } catch (e) {
+    // A blip here must not leave the app shell showing with nothing in it, no active view
+    // and no polling -- that combination needed a manual page reload to recover from,
+    // since nothing was left running to retry it. startPolling()'s own next tick already
+    // retries loadAll(), so surfacing this once and moving on is enough: the dashboard
+    // fills in by itself within about 10 seconds instead of staying blank indefinitely.
+    toast("Couldn't load your data just yet — retrying…");
+  }
   showView("dash");
   startPolling();
 }

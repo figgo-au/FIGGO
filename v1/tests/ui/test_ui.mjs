@@ -172,9 +172,13 @@ check("the app screen is showing", !$("app").hidden);
 check("the sign-in gate is hidden", $("gate").hidden);
 check("it called /api/health, /api/campaigns and /api/stats",
   ["/api/health", "/api/campaigns", "/api/stats"].every(p => calls.some(c => c.path === p)));
+check("the toast is a live region, so a screen reader hears it fire, not just sighted users",
+  $("toast").getAttribute("role") === "status" && $("toast").getAttribute("aria-live") === "polite");
 
 console.log("\nNavigation — the bug that shipped");
 check("dashboard is the landing view", shown($("v-dash")));
+check("the dashboard nav item marks itself current for assistive tech",
+  window.document.querySelector('#apNav button[data-view="dash"]').getAttribute("aria-current") === "page");
 for (const [view, needs] of [["calendar", null], ["chat", null], ["posts", null],
                              ["brand", "/api/brand/assets"], ["accounts", "/api/business"]]) {
   const btn = window.document.querySelector(`#apNav button[data-view="${view}"]`);
@@ -183,6 +187,8 @@ for (const [view, needs] of [["calendar", null], ["chat", null], ["posts", null]
   await wait(120);
   check(`clicking "${view}" shows it`, shown($("v-" + view)));
   check(`…and hides the dashboard`, !shown($("v-dash")));
+  check(`…and moves aria-current to it, off "dash"`, btn.getAttribute("aria-current") === "page"
+    && !window.document.querySelector('#apNav button[data-view="dash"]').hasAttribute("aria-current"));
   if (needs) check(`…and loaded ${needs}`, calls.some(c => c.path === needs));
 }
 
@@ -227,12 +233,40 @@ const withPost = [...$("cal").querySelectorAll(".ap-cell")]
 check("a day with a post awaiting approval is on the grid", !!withPost);
 check("its pill is draggable, so it can be reschedule by dragging to another day",
   !!withPost.querySelector(".ap-pill[draggable=\"true\"]"));
+check("a calendar cell is a real keyboard target, not click-only",
+  withPost.getAttribute("role") === "button" && withPost.getAttribute("tabindex") === "0");
+check("...with a label a screen reader can announce (not just a bare day number)",
+  (withPost.getAttribute("aria-label") || "").length > 5);
+withPost.focus();
 withPost.click();
 await wait(120);
 check("clicking a day opens the drawer", !!$("drawerBody"));
 check("the drawer shows the post", $("drawerBody").querySelectorAll(".ap-pv").length > 0);
 check("the drawer offers Approve", !!$("drawerBody").querySelector("[data-approve]"));
 check("an editable post offers Regenerate photo", !!$("drawerBody").querySelector("[data-regen]"));
+check("the drawer identifies itself as a dialog", $("drawerBody").getAttribute("role") === "dialog"
+  && $("drawerBody").getAttribute("aria-modal") === "true");
+check("opening it moves keyboard focus inside, not left on the calendar behind it",
+  window.document.activeElement === $("drawerBody"));
+
+console.log("\nDrawer: keyboard open/close returns focus, doesn't strand it on <body>");
+window.document.dispatchEvent(new window.KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+await wait(50);
+check("Escape closes the drawer", !$("drawerBody"));
+check("...and gives focus back to the calendar cell that opened it",
+  window.document.activeElement === withPost);
+withPost.dispatchEvent(new window.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+await wait(120);
+check("pressing Enter on a focused cell opens it too, not just a mouse click",
+  !!$("drawerBody"));
+
+console.log("\nDouble-submit protection (a fast double-click must not fire the request twice)");
+const approveBtnInDrawer = $("drawerBody").querySelector("[data-approve]");
+calls.length = 0;
+approveBtnInDrawer.click();
+check("the Approve button disables itself the instant it's clicked, before the request resolves",
+  approveBtnInDrawer.disabled);
+await wait(150);
 
 console.log("\nPost preview: platform tabs and inline editing");
 // p1 carries instagram + facebook, so it should offer tabs between them.
@@ -314,9 +348,14 @@ await wait(120);
 window.document.querySelector('[data-filter="all"]').click();
 await wait(120);
 check("all four posts listed", $("postList").querySelectorAll(".ap-item").length === 4);
+check("the active filter chip says so for a screen reader, not just by its colour",
+  window.document.querySelector('[data-filter="all"]').getAttribute("aria-pressed") === "true");
 window.document.querySelector('[data-filter="published"]').click();
 await wait(120);
 check("filtering to published leaves one", $("postList").querySelectorAll(".ap-item").length === 1);
+check("switching filters flips aria-pressed on both chips, not just the visual style",
+  window.document.querySelector('[data-filter="published"]').getAttribute("aria-pressed") === "true"
+  && window.document.querySelector('[data-filter="all"]').getAttribute("aria-pressed") === "false");
 window.document.querySelector('[data-filter="all"]').click();
 await wait(120);
 

@@ -346,7 +346,8 @@ def stats() -> dict:
                 by_platform[platform] = by_platform.get(platform, 0) + 1
 
     def upcoming(p) -> bool:
-        return p["status"] in ("scheduled", "awaiting_approval") and             now <= datetime.fromisoformat(p["scheduled_at"]) <= week_ahead
+        return (p["status"] in ("scheduled", "awaiting_approval")
+                and now <= datetime.fromisoformat(p["scheduled_at"]) <= week_ahead)
 
     # "Approved" = ever left awaiting_approval by the customer's own action, whatever
     # happened next (published, failed, still scheduled). A post still awaiting_approval
