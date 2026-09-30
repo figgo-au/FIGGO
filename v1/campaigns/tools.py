@@ -18,6 +18,7 @@ Tool order is fixed so the request prefix stays byte-identical and cacheable.
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
@@ -343,9 +344,14 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         "id": campaign_id,
         "business_id": ctx.business_id,
         "campaign_type": args["campaign_type"],
-        "title": args["title"],
-        "goal": args["goal"],
-        "summary": args["summary"],
+        # html.unescape as a defensive normalisation: the model occasionally writes a
+        # business name containing "&" back out as "&amp;" in these three free-text fields
+        # (never seen in the actual post captions, only here) -- harmless to unescape text
+        # that was never HTML in the first place, and it stops "Harper &amp; Finch" showing
+        # up verbatim in the UI.
+        "title": html.unescape(args["title"]),
+        "goal": html.unescape(args["goal"]),
+        "summary": html.unescape(args["summary"]),
         "prompt": ctx.prompt,
         "created_at": existing["created_at"] if existing else utcnow().isoformat(),
         "post_ids": [p["id"] for p in posts],

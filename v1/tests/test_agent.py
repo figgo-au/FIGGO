@@ -45,6 +45,20 @@ def test_happy_path_saves_a_campaign_awaiting_approval(isolated):
     assert all(p["source"] == "customer" for p in c["posts"])
 
 
+def test_a_model_written_html_entity_in_the_title_is_unescaped(isolated):
+    """Real, seen in production: the model occasionally writes a business name containing
+    "&" back out as "&amp;" in title/goal/summary specifically -- never in the actual post
+    captions -- and "Harper &amp; Finch" showing up verbatim in the UI looks broken."""
+    c = make_campaign(title="Harper &amp; Finch peninsula introduction",
+                      goal="Introduce Harper &amp; Finch to Balmain.")
+    out = run(FakeClaude(
+        response(tool_use("save_campaign", c, "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
+    assert out["campaign"]["title"] == "Harper & Finch peninsula introduction"
+    assert out["campaign"]["goal"] == "Introduce Harper & Finch to Balmain."
+
+
 def test_a_baseline_session_tags_its_campaign_and_posts_as_baseline(isolated):
     """The auto-generated-at-signup pipeline (planned next) reuses this exact agent loop,
     just with origin="baseline" on the session's first message -- this is the only thing
