@@ -7,16 +7,19 @@ another paid generation.
 Off by default. Without GEMINI_API_KEY configured, generate_background() returns None and
 callers fall back to the flat-colour placeholder card -- the same graceful-degrades-to-off
 shape as publishing/dryrun.py standing in for a real publisher when ZERNIO_API_KEY is unset.
-Once a key exists, this calls Google's Imagen model over its plain REST endpoint (httpx, no
-new SDK dependency, matching how publishing/zernio.py calls out).
+Once a key exists, this calls one of Gemini's native image-generation models (the
+`gemini-*-image` family, e.g. `gemini-3.1-flash-image`) over its plain REST endpoint (httpx,
+no new SDK dependency, matching how publishing/zernio.py calls out). This is Gemini's
+`generateContent` contract, not Imagen's separate Vertex-style `:predict` endpoint -- the
+two are easy to conflate and take a different request/response shape; confirmed by listing
+this project's actual available models rather than assumed.
 
-**Not yet verified against the real API.** This project has never had a working
-GEMINI_API_KEY to test with. The request/response shape below matches Google's documented
-Imagen REST contract, and the plumbing around it -- config, the tool that calls it, the
-compositor handoff, the real-photo-required guard -- is exercised end to end against a fake
-HTTP server (tests/test_media_generator.py) and passes. What that can't prove is that
-Google's API actually accepts this exact request today. Run one real generation and look at
-the image it returns before this is trusted in front of a customer.
+**Verified against the real API** (2026-09-30): a live call with the account's real
+GEMINI_API_KEY returned a genuine decodable image. The exact model name is read from
+config.GEMINI_IMAGE_MODEL, since Google's available model names shift over time and differ
+per account/key -- if this ever 404s again, list models at
+GET https://generativelanguage.googleapis.com/v1beta/models?key=... and pick a current
+`*-image` one.
 """
 
 from __future__ import annotations
@@ -56,14 +59,11 @@ def generate_background(brief: str, *, http: httpx.Client | None = None) -> Imag
         return None
 
     client = http or httpx.Client(timeout=60.0)
-    url = f"{_BASE_URL}/models/{config.GEMINI_IMAGE_MODEL}:predict"
-    body = {
-        "instances": [{"prompt": brief}],
-        # 4:5 up front so the provider's own crop, not ours, picks what stays in frame --
-        # media/rules.normalize() still runs on whatever comes back, so an unexpected
-        # shape is never trusted either way.
-        "parameters": {"sampleCount": 1, "aspectRatio": "4:5"},
-    }
+    url = f"{_BASE_URL}/models/{config.GEMINI_IMAGE_MODEL}:generateContent"
+    # 4:5 asked for directly in the prompt -- these models don't take a separate aspect-
+    # ratio parameter the way Imagen's :predict endpoint does. media/rules.normalize()
+    # still runs on whatever comes back either way, so an unexpected shape is never trusted.
+    body = {"contents": [{"parts": [{"text": f"{brief}. Vertical 4:5 portrait image."}]}]}
     try:
         resp = client.post(url, json=body, params={"key": config.GEMINI_API_KEY})
     except httpx.HTTPError as exc:
@@ -77,12 +77,13 @@ def generate_background(brief: str, *, http: httpx.Client | None = None) -> Imag
     except ValueError as exc:
         raise GenerationError(f"image model returned a non-JSON response: {resp.text[:300]}") from exc
 
-    predictions = data.get("predictions") or []
-    if not predictions or "bytesBase64Encoded" not in predictions[0]:
+    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    image_b64 = next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None)
+    if image_b64 is None:
         raise GenerationError(f"image model returned no image: {str(data)[:300]}")
 
     try:
-        image_bytes = base64.b64decode(predictions[0]["bytesBase64Encoded"])
+        image_bytes = base64.b64decode(image_b64)
         return Image.open(io.BytesIO(image_bytes))
     except (ValueError, UnidentifiedImageError) as exc:
         raise GenerationError(f"image model's response wasn't a decodable image: {exc}") from exc

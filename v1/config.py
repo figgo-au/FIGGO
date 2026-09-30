@@ -49,7 +49,7 @@ PUBLISHER = os.getenv("PUBLISHER", "zernio" if ZERNIO_API_KEY else "dryrun")
 # Without it, posts keep the flat-colour placeholder card exactly as before: same
 # graceful-degrades-to-off pattern as ZERNIO_API_KEY above.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "imagen-4.0-generate-001")
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 
 # --- Scheduler ---------------------------------------------------------------
 
