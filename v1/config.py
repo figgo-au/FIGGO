@@ -45,11 +45,22 @@ PUBLISHER = os.getenv("PUBLISHER", "zernio" if ZERNIO_API_KEY else "dryrun")
 
 # --- Image generation ---------------------------------------------------------
 
-# A real background photo/graphic per post, once this is set -- see media/generator.py.
-# Without it, posts keep the flat-colour placeholder card exactly as before: same
-# graceful-degrades-to-off pattern as ZERNIO_API_KEY above.
+# A real background photo/graphic per post, once a key is set -- see media/generator.py.
+# Without one, posts keep the designed text card: same graceful-degrades-to-off pattern
+# as ZERNIO_API_KEY above. Either provider works; OpenAI wins if both keys are set, and
+# IMAGE_PROVIDER ("gemini" | "openai") overrides.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "")
+# Every post gets a generated background the moment its campaign saves (demo phase: cost
+# decisions come later). "0" goes back to generating only on request.
+AUTO_GENERATE_IMAGES = os.getenv("AUTO_GENERATE_IMAGES", "1") == "1"
+# Listing-type posts (new listing, open home, just sold, price change) can't show an AI
+# picture of the property. With this on and no uploaded photo, they get a neighbourhood /
+# lifestyle shot of the suburb instead -- never the house. "0" leaves them on the text card.
+AI_LIFESTYLE_FOR_PROPERTY_POSTS = os.getenv("AI_LIFESTYLE_FOR_PROPERTY_POSTS", "1") == "1"
 
 # --- Scheduler ---------------------------------------------------------------
 

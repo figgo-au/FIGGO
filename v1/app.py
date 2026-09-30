@@ -30,11 +30,9 @@ from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
 from pg_store import ensure_business
 from campaigns import agent, rules, slots
-from campaigns.playbooks import REQUIRES_REAL_PHOTO
 from campaigns.starters import baseline_brief, starters_for
 from campaigns.tools import slot_views
-from media import compositor, generator, uploads
-from PIL import Image as PILImage, UnidentifiedImageError
+from media import autogen, generator, uploads
 from publishing import get_publisher
 from store import get_store
 
@@ -595,45 +593,23 @@ def edit_post(post_id: str, body: PostEditIn) -> dict:
 
 @app.post("/api/posts/{post_id}/regenerate-image")
 def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
-    """The UI's direct version of the generate_post_image agent tool -- same rules, same
-    real-photo-required guard, reached with a click instead of a sentence in chat. See
-    campaigns/tools.py::_generate_post_image for the reasoning; kept as its own
-    implementation rather than shared code because it has no ToolContext/session to work
-    from, the same relationship /api/posts/{id}/edit already has to edit_post."""
+    """The UI's direct version of the generate_post_image agent tool -- the same source
+    decision (media/autogen.background_for), reached with a click instead of a sentence in
+    chat. A blank brief means "try again from the post's own brief"."""
     post = _post_or_404(post_id)
     if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
         raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
-
-    campaign = get_store().get_campaign(post["campaign_id"])
-    if campaign is None:
-        raise HTTPException(404, "unknown campaign")
+    campaign = _campaign_or_404(post["campaign_id"])
     profile = get_profile()
-    local_dt = datetime.fromisoformat(post["scheduled_at"]).astimezone(_tz())
 
-    if campaign["campaign_type"] in REQUIRES_REAL_PHOTO:
-        photos = uploads.list_photos(campaign["id"])
-        if not photos:
-            raise HTTPException(
-                422, f"{campaign['campaign_type']} posts need a real photo of the property, "
-                     "not an AI image — upload one first.")
-        try:
-            background = PILImage.open(photos[0]["path"])
-        except (OSError, UnidentifiedImageError) as exc:
-            raise HTTPException(500, f"couldn't open the uploaded photo: {exc}")
-    else:
-        if not body.brief.strip():
-            raise HTTPException(400, "describe what the new image should show")
-        try:
-            background = generator.generate_background(body.brief.strip())
-        except generator.GenerationError as exc:
-            raise HTTPException(502, f"the image model failed: {exc}")
-        if background is None:
-            raise HTTPException(503, "image generation isn't turned on for this account yet")
-
-    path = compositor.render(post=post, business_name=profile["name"],
-                             total_days=len(campaign["posts"]), local_dt=local_dt,
-                             background=background)
-    return get_store().update_post(post_id, media_path=str(path))
+    try:
+        background = autogen.background_for(post, campaign, profile, brief=body.brief.strip() or None)
+    except autogen.NoBackground as exc:
+        status = {"not_configured": 503, "bad_photo": 500}.get(exc.reason, 422)
+        raise HTTPException(status, str(exc))
+    except generator.GenerationError as exc:
+        raise HTTPException(502, f"the image model failed: {exc}")
+    return autogen.refresh_image(post, campaign, profile, get_store(), background=background)
 
 
 @app.post("/api/posts/{post_id}/discard")

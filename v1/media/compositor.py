@@ -52,33 +52,78 @@ def _font(names: list[str], size: int) -> ImageFont.ImageFont:
 
 
 def _scrim(img: Image.Image) -> None:
-    """A dark gradient over the bottom third, so text stays legible over a real photo.
-    A flat brand colour was chosen for contrast already, so it never needed this -- only a
-    real background's unpredictable local contrast does."""
+    """Darken a real photo enough that white text reads anywhere on it.
+
+    The text isn't only at the bottom -- the business name sits at the top and the headline
+    fills the middle -- so a bottom-only gradient left most of it unreadable over a bright
+    sky or a white kitchen. A steady base darkening everywhere, deeper at the top (name,
+    day badge) and the bottom (date). A flat brand colour was chosen for contrast already
+    and never needs this.
+    """
     gradient = Image.new("L", (1, H), 0)
-    top = H - 520
     for y in range(H):
-        gradient.putpixel((0, y), 0 if y < top else int(190 * (y - top) / (H - top)))
+        top = 110 * max(0.0, 1 - y / 520)                  # fades out by the headline
+        bottom = 110 * max(0.0, (y - (H - 420)) / 420)     # fades in toward the date
+        gradient.putpixel((0, y), int(min(215, 105 + max(top, bottom))))
     mask = gradient.resize((W, H))
     black = Image.new("RGB", (W, H), "#0E1116")
     img.paste(Image.composite(black, img, mask), (0, 0))
 
 
+def _gradient_card(day: int) -> Image.Image:
+    """A designed graphic card, not a flat rectangle with a label on it -- a top-to-bottom
+    tint over the day's palette colour, plus a large soft accent ring for visual interest.
+    This is what every post looks like until it has a real photo or an AI background behind
+    it; it needs to read as an intentional brand graphic (a legitimate Instagram format on
+    its own), not as an unfinished placeholder -- so nothing on it should say "test" or
+    "placeholder". It's still honestly what it is: a text card, never pretending to be a
+    photo of anything.
+    """
+    base = PALETTE[(day - 1) % len(PALETTE)]
+    img = Image.new("RGB", (W, H), base)
+
+    # Subtle vertical tint: a touch darker at the top, a touch lighter toward the bottom,
+    # so the flat colour reads as a deliberate gradient rather than a solid block.
+    r0, g0, b0 = Image.new("RGB", (1, 1), base).getpixel((0, 0))
+    overlay = Image.new("L", (1, H), 0)
+    for y in range(H):
+        t = y / H
+        overlay.putpixel((0, y), int(28 * (0.5 - t)))   # +14 near the top, -14 near the bottom
+    shade = Image.new("RGB", (1, H), (r0, g0, b0))
+    px = shade.load()
+    for y in range(H):
+        adj = overlay.getpixel((0, y))
+        px[0, y] = (max(0, min(255, r0 + adj)), max(0, min(255, g0 + adj)), max(0, min(255, b0 + adj)))
+    img.paste(shade.resize((W, H)), (0, 0))
+
+    # One large, soft accent ring, off-canvas at the bottom right -- a common real graphic-
+    # design move for exactly this kind of text card, and it fills what would otherwise be
+    # a large empty middle with something that looks composed rather than unfinished.
+    ring = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(ring).ellipse([W - 520, H - 900, W + 420, H - 40], outline=(255, 255, 255, 26), width=46)
+    img.paste(Image.alpha_composite(img.convert("RGBA"), ring).convert("RGB"), (0, 0))
+    return img
+
+
 def render(*, post: dict, business_name: str, total_days: int, local_dt: datetime,
-           background: Image.Image | None = None) -> Path:
+           background: Image.Image | None = None, name: str | None = None) -> Path:
     """Draw the card for `post` and return where it was saved.
 
     `background`: a real photo or an AI-generated image, already opened. Left as None, this
-    behaves exactly as it always has -- a flat, rotating brand colour. Passed a background,
-    it's normalized to the platform-safe shape (media/rules.py) and a legibility scrim is
-    added behind the text.
+    draws a designed graphic card instead (see _gradient_card) -- still no real photo, but
+    presented as an intentional brand graphic, not an unfinished placeholder. Passed a
+    background, it's normalized to the platform-safe shape (media/rules.py) and a
+    legibility scrim is added behind the text.
+
+    `name`: the file name (without extension) to save as; defaults to the post id. A
+    replacement image should pass a fresh name so its URL changes -- browsers hold on to
+    an image whose address hasn't, whatever the cache headers say.
     """
     if background is not None:
         img, _ = rules.normalize(background)
         _scrim(img)
     else:
-        bg = PALETTE[(post["day"] - 1) % len(PALETTE)]
-        img = Image.new("RGB", (W, H), bg)
+        img = _gradient_card(post["day"])
 
     draw = ImageDraw.Draw(img)
     pad = 90
@@ -97,13 +142,9 @@ def render(*, post: dict, business_name: str, total_days: int, local_dt: datetim
 
     # Day number built by hand: strftime's no-padding flag differs between Windows and Unix.
     when = f"{local_dt.strftime('%A')} {local_dt.day} {local_dt.strftime('%B')}"
-    draw.text((pad, H - 230), when, font=_font(_REGULAR, 38), fill=INK_LIGHT)
-    if background is None:
-        draw.rectangle([0, H - 120, W, H], fill="#0E1116")
-        draw.text((pad, H - 88), "TEST POST  ·  placeholder image  ·  generated by CareTide",
-                  font=_font(_REGULAR, 28), fill="#9AA3AD")
+    draw.text((pad, H - 150), when, font=_font(_REGULAR, 38), fill=INK_LIGHT)
 
     config.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    path = config.MEDIA_DIR / f"{post['id']}.jpg"
+    path = config.MEDIA_DIR / f"{name or post['id']}.jpg"
     img.save(path, "JPEG", quality=90)
     return path

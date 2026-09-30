@@ -1,11 +1,12 @@
 """media.generator against a fake HTTP server. Nothing reaches Google -- and nothing here
-proves the real API accepts this request shape, only that this code handles whatever comes
-back correctly. See the module's own docstring."""
+proves the real API accepts this request shape beyond what was verified live (see the
+module's own docstring), only that this code handles whatever comes back correctly."""
 
 from __future__ import annotations
 
 import base64
 import io
+import json
 
 import httpx
 import pytest
@@ -21,20 +22,16 @@ def _valid_png_bytes() -> bytes:
     return buf.getvalue()
 
 
-def _candidates_reply(image_b64: str) -> dict:
-    return {"candidates": [{"content": {"parts": [{"inlineData": {"data": image_b64}}]}}]}
-
-
-class FakeImagen:
+class FakeGemini:
     """Scripted Gemini generateContent endpoint. `reply` controls what it returns."""
 
     def __init__(self, reply=None):
-        self.reply = reply if reply is not None else (
-            200, _candidates_reply(base64.b64encode(_valid_png_bytes()).decode()))
+        self.reply = reply if reply is not None else (200, {"candidates": [{"content": {"parts": [
+            {"inlineData": {"mimeType": "image/png",
+                            "data": base64.b64encode(_valid_png_bytes()).decode()}}]}}]})
         self.calls: list[tuple[str, dict]] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        import json
         parsed = json.loads(request.content) if request.content else None
         self.calls.append((str(request.url), parsed))
         code, payload = self.reply
@@ -43,7 +40,7 @@ class FakeImagen:
         return httpx.Response(code, text=str(payload))
 
 
-def client_for(fake: FakeImagen) -> httpx.Client:
+def client_for(fake: FakeGemini) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(fake.handler))
 
 
@@ -56,47 +53,190 @@ def _with_key(monkeypatch):
 def test_without_a_key_it_returns_none_and_makes_no_call(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "")
     calls = []
-    fake = FakeImagen()
+    fake = FakeGemini()
     fake.handler = lambda r: (calls.append(1), httpx.Response(500))[1]
     assert generator.generate_background("a bright kitchen", http=client_for(fake)) is None
     assert calls == []
 
 
 def test_a_successful_call_returns_a_real_image():
-    fake = FakeImagen()
+    fake = FakeGemini()
     img = generator.generate_background("a bright modern kitchen", http=client_for(fake))
     assert img is not None
     assert img.size == (10, 10)
 
 
 def test_the_request_carries_the_prompt_the_configured_model_and_the_key():
-    fake = FakeImagen()
+    fake = FakeGemini()
     generator.generate_background("a coffee cup on a wooden table", http=client_for(fake))
     url, body = fake.calls[0]
     assert "gemini-3.1-flash-image:generateContent" in url
     assert "key=test-key" in url
-    assert body["contents"][0]["parts"][0]["text"].startswith("a coffee cup on a wooden table")
+    assert "a coffee cup on a wooden table" in body["contents"][0]["parts"][0]["text"]
 
 
 def test_an_http_error_status_raises_generation_error():
-    fake = FakeImagen(reply=(500, {"error": {"message": "internal"}}))
+    fake = FakeGemini(reply=(500, {"error": {"message": "internal"}}))
     with pytest.raises(generator.GenerationError, match="HTTP 500"):
         generator.generate_background("anything", http=client_for(fake))
 
 
-def test_a_response_with_no_candidates_raises_generation_error():
-    fake = FakeImagen(reply=(200, {"candidates": []}))
+def test_a_response_with_no_image_part_raises_generation_error():
+    fake = FakeGemini(reply=(200, {"candidates": [{"content": {"parts": [{"text": "sorry, no image"}]}}]}))
+    with pytest.raises(generator.GenerationError, match="no image"):
+        generator.generate_background("anything", http=client_for(fake))
+
+
+def test_a_response_with_no_candidates_at_all_raises_generation_error():
+    fake = FakeGemini(reply=(200, {"candidates": []}))
     with pytest.raises(generator.GenerationError, match="no image"):
         generator.generate_background("anything", http=client_for(fake))
 
 
 def test_undecodable_image_bytes_raise_generation_error():
-    fake = FakeImagen(reply=(200, _candidates_reply(base64.b64encode(b"not an image").decode())))
+    fake = FakeGemini(reply=(200, {"candidates": [{"content": {"parts": [
+        {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"not an image").decode()}}]}}]}))
     with pytest.raises(generator.GenerationError, match="decodable image"):
         generator.generate_background("anything", http=client_for(fake))
 
 
 def test_a_non_json_response_raises_generation_error():
-    fake = FakeImagen(reply=(200, "not json at all"))
+    fake = FakeGemini(reply=(200, "not json at all"))
     with pytest.raises(generator.GenerationError):
         generator.generate_background("anything", http=client_for(fake))
+
+
+# --- prompts ------------------------------------------------------------------------------
+
+def test_prompt_for_strips_the_note_to_the_owner_and_adds_the_house_style():
+    prompt = generator.prompt_for("Your own photo of a   terrace row at dusk.")
+    assert prompt.startswith("photo of a terrace row at dusk.")
+    assert "No text" in prompt and "4:5" in prompt
+
+
+def test_prompt_for_an_empty_brief_is_just_the_house_style():
+    assert generator.prompt_for("") == generator._STYLE
+
+
+def test_the_lifestyle_prompt_names_the_suburb_and_never_asks_for_a_house():
+    prompt = generator.lifestyle_prompt("Balmain", "NSW")
+    assert "Balmain, NSW" in prompt
+    assert "not a specific house" in prompt
+
+
+def test_a_raw_prompt_is_sent_as_is():
+    fake = FakeGemini()
+    generator.generate_background("exactly this", http=client_for(fake), raw_prompt=True)
+    assert fake.calls[0][1]["contents"][0]["parts"][0]["text"] == "exactly this"
+
+
+# --- provider choice ------------------------------------------------------------------------
+
+def test_openai_wins_when_both_keys_are_set(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    assert generator.provider() == "openai"
+
+
+def test_image_provider_forces_the_choice(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "gemini")
+    assert generator.provider() == "gemini"
+
+
+def test_forcing_a_provider_with_no_key_falls_back_to_the_one_that_has_a_key(monkeypatch):
+    monkeypatch.setattr(config, "IMAGE_PROVIDER", "openai")   # but only a Gemini key is set
+    assert generator.provider() == "gemini"
+
+
+# --- OpenAI ---------------------------------------------------------------------------------
+
+class FakeOpenAI(FakeGemini):
+    def __init__(self, reply=None):
+        super().__init__(reply if reply is not None else (200, {"data": [
+            {"b64_json": base64.b64encode(_valid_png_bytes()).decode()}]}))
+        self.headers: list[dict] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.headers.append(dict(request.headers))
+        return super().handler(request)
+
+
+def test_the_openai_request_shape(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-1")
+    fake = FakeOpenAI()
+    img = generator.generate_background("a coffee cup", http=client_for(fake))
+    assert img.size == (10, 10)
+    url, body = fake.calls[0]
+    assert url == "https://api.openai.com/v1/images/generations"
+    assert fake.headers[0]["authorization"] == "Bearer sk-test"
+    assert body["model"] == "gpt-image-1" and body["size"] == "1024x1536" and body["n"] == 1
+    assert "a coffee cup" in body["prompt"]
+
+
+def test_an_openai_error_raises_generation_error(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    fake = FakeOpenAI(reply=(400, {"error": {"message": "billing hard limit reached"}}))
+    with pytest.raises(generator.GenerationError, match="billing hard limit"):
+        generator.generate_background("anything", http=client_for(fake))
+
+
+def test_an_openai_response_with_no_image_raises_generation_error(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    fake = FakeOpenAI(reply=(200, {"data": []}))
+    with pytest.raises(generator.GenerationError, match="no image"):
+        generator.generate_background("anything", http=client_for(fake))
+
+
+# --- rate limits ----------------------------------------------------------------------------
+
+class _Sequence(FakeGemini):
+    """Replies with each scripted (status, payload, headers) in turn, then the last forever."""
+
+    def __init__(self, *replies):
+        super().__init__()
+        self.replies = list(replies)
+
+    def handler(self, request):
+        self.calls.append((str(request.url), None))
+        code, payload, headers = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return httpx.Response(code, json=payload, headers=headers)
+
+
+_OK = (200, {"candidates": [{"content": {"parts": [
+    {"inlineData": {"data": base64.b64encode(_valid_png_bytes()).decode()}}]}}]}, {})
+_LIMITED = (429, {"error": {"message": "Rate limit reached ... Please try again in 12s. Visit ..."}}, {})
+
+
+def test_a_rate_limit_is_waited_out_for_as_long_as_the_provider_asks(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence(_LIMITED, _LIMITED, _OK)
+    assert generator.generate_background("anything", http=client_for(fake)) is not None
+    assert waits == [13.0, 13.0] and len(fake.calls) == 3
+
+
+def test_a_retry_after_header_wins_and_every_wait_is_capped(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence((429, {}, {"retry-after": "4"}), (429, {}, {"retry-after": "600"}), _OK)
+    generator.generate_background("anything", http=client_for(fake))
+    assert waits == [5.0, generator._MAX_WAIT]
+
+
+def test_a_rate_limit_that_never_lifts_gives_up_with_a_generation_error(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence(_LIMITED)
+    with pytest.raises(generator.GenerationError, match="HTTP 429"):
+        generator.generate_background("anything", http=client_for(fake))
+    assert len(waits) == generator.RATE_LIMIT_RETRIES
+    assert len(fake.calls) == generator.RATE_LIMIT_RETRIES + 1
+
+
+def test_other_errors_are_not_retried(monkeypatch):
+    monkeypatch.setattr(generator, "_sleep", lambda s: pytest.fail("slept on a 500"))
+    fake = _Sequence((500, {"error": "boom"}, {}))
+    with pytest.raises(generator.GenerationError, match="HTTP 500"):
+        generator.generate_background("anything", http=client_for(fake))
+    assert len(fake.calls) == 1

@@ -373,13 +373,38 @@ def test_regenerating_a_generic_post_calls_the_configured_provider(isolated, mon
     assert after != before
 
 
-def test_regenerating_a_generic_post_without_a_brief_is_refused(isolated, monkeypatch):
+def test_regenerating_a_generic_post_without_a_brief_reuses_the_posts_own(isolated, monkeypatch):
     import config
+    from media import generator
+    from PIL import Image
     monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    briefs = []
+    monkeypatch.setattr(generator, "generate_background",
+                        lambda brief, **kw: (briefs.append(brief), Image.new("RGB", (900, 900)))[1])
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
                     campaign_type="promotion")
-    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": ""})
-    assert r.status_code == 400
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "  "})
+    assert r.status_code == 200, r.text
+    assert briefs == ["B"]   # seed_post's image_brief
+
+
+def test_a_regenerated_image_gets_a_new_file_and_the_old_one_is_removed(isolated, monkeypatch):
+    """A new file name is what makes the browser show the new picture instead of its cached
+    copy of the old one; removing the old file keeps regenerations from piling up on disk."""
+    import config
+    from media import generator
+    from PIL import Image
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(generator, "generate_background", lambda brief, **kw: Image.new("RGB", (900, 900)))
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    campaign_type="promotion")
+    api = TestClient(app_module.app)
+
+    first = api.post(f"/api/posts/{pid}/regenerate-image", json={"brief": "one"}).json()["media_path"]
+    second = api.post(f"/api/posts/{pid}/regenerate-image", json={"brief": "two"}).json()["media_path"]
+    assert first != second
+    assert not Path(first).exists() and Path(second).exists()
+    assert api.get(f"/media/{pid}.jpg").status_code == 200
 
 
 def test_regenerating_without_a_configured_provider_is_refused(isolated, monkeypatch):
@@ -391,12 +416,29 @@ def test_regenerating_without_a_configured_provider_is_refused(isolated, monkeyp
     assert r.status_code == 503
 
 
-def test_regenerating_a_property_post_without_a_photo_is_refused(isolated):
+def test_regenerating_a_property_post_without_a_photo_is_refused_when_lifestyle_is_off(isolated, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(config, "AI_LIFESTYLE_FOR_PROPERTY_POSTS", False)
     # seed_post's default campaign_type is new_listing.
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice kitchen"})
     assert r.status_code == 422
     assert "real photo" in r.json()["detail"]
+
+
+def test_regenerating_a_property_post_without_a_photo_gets_a_neighbourhood_shot(isolated, monkeypatch):
+    import config
+    from media import generator
+    from PIL import Image
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    prompts = []
+    monkeypatch.setattr(generator, "generate_background",
+                        lambda prompt, **kw: (prompts.append(prompt), Image.new("RGB", (900, 900)))[1])
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice kitchen"})
+    assert r.status_code == 200, r.text
+    assert len(prompts) == 1 and "kitchen" not in prompts[0]
 
 
 def test_regenerating_a_property_post_uses_the_uploaded_photo(isolated):
