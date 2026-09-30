@@ -478,3 +478,166 @@ def test_stream_surfaces_a_failure_instead_of_hanging(isolated):
     claude.set_client(FakeClaude(response(text(""), stop="refusal")))
     events = list(agent.stream_message(BRIEF))
     assert events[-1][0] == "result" and events[-1][1]["error"]
+
+
+# --- generate_post_image ------------------------------------------------------------------
+# The scalpel for a bad photo, matching edit_post's role for bad copy: only the background
+# changes, and a property-depicting campaign type can never get an AI photo standing in for
+# the real thing.
+
+def test_generating_a_new_image_for_a_generic_post_uses_the_configured_provider(isolated, monkeypatch):
+    import config
+    from media import generator
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+
+    from PIL import Image
+    fake_bg = Image.new("RGB", (900, 900), (10, 20, 30))
+    calls = []
+    monkeypatch.setattr(generator, "generate_background",
+                        lambda brief, **kw: (calls.append(brief), fake_bg)[1])
+
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ), BRIEF)
+    post_id = saved["campaign"]["post_ids"][0]
+    from pathlib import Path
+    original_bytes = Path(isolated.store.get_post(post_id)["media_path"]).read_bytes()
+
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "a cosy cafe counter"}, "t1"), stop="tool_use"),
+        response(text("New image ready.")),
+    )
+    out = run(fake, "I don't like the photo", session_id=saved["session_id"])
+    assert out["campaign"] is not None
+    assert calls == ["a cosy cafe counter"]
+    post = isolated.store.get_post(post_id)
+    # Same deterministic path (one file per post id), genuinely different picture on disk.
+    assert Path(post["media_path"]).read_bytes() != original_bytes
+    # Nothing else about the post changed.
+    assert post["instagram_caption"] == saved["campaign"]["posts"][0]["instagram_caption"]
+    assert post["day"] == 1 and post["status"] == "awaiting_approval"
+
+
+def test_generation_is_refused_without_a_configured_provider(isolated, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ), BRIEF)
+
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "anything"}, "t1"), stop="tool_use"),
+        response(text("Can't right now.")),
+    )
+    run(fake, "New photo please", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "isn't turned on" in result["content"]
+
+
+def test_generation_failure_is_reported_not_silently_swallowed(isolated, monkeypatch):
+    import config
+    from media import generator
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+
+    def boom(brief, **kw):
+        raise generator.GenerationError("the model timed out")
+    monkeypatch.setattr(generator, "generate_background", boom)
+
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ), BRIEF)
+
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "anything"}, "t1"), stop="tool_use"),
+        response(text("Couldn't.")),
+    )
+    run(fake, "New photo please", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "the model timed out" in result["content"]
+
+
+def test_a_property_post_cannot_get_an_ai_generated_photo(isolated, monkeypatch):
+    """new_listing is real estate's whole reason for existing -- an AI photo standing in
+    for the actual house is exactly the misleading-conduct risk the text rules already
+    guard against, and the image has to follow the same line."""
+    import config
+    from media import generator
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    called = []
+    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
+
+    # make_campaign()'s default campaign_type is new_listing.
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
+
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "a nice kitchen"}, "t1"), stop="tool_use"),
+        response(text("Need a real photo.")),
+    )
+    run(fake, "New photo please", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"]
+    assert "real photo" in result["content"] and "upload" in result["content"]
+    assert called == []   # never even asked the image model
+
+
+def test_a_property_post_uses_an_uploaded_photo_when_one_exists(isolated, monkeypatch):
+    import io
+    import config
+    from PIL import Image
+    from media import generator, uploads
+
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
+    campaign_id = saved["campaign"]["id"]
+    post_id = saved["campaign"]["post_ids"][0]
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1600, 1200), (50, 80, 60)).save(buf, "JPEG")
+    uploads.save_photo(campaign_id, "kitchen.jpg", "image/jpeg", buf.getvalue())
+
+    called = []
+    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")   # not even configured -- shouldn't matter
+
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "irrelevant"}, "t1"), stop="tool_use"),
+        response(text("Used your photo.")),
+    )
+    out = run(fake, "Use my photo instead", session_id=saved["session_id"])
+    assert out["campaign"] is not None
+    assert called == []   # the real photo was used, the image model was never called
+    from pathlib import Path
+    assert Path(isolated.store.get_post(post_id)["media_path"]).exists()
+
+
+def test_generate_image_for_an_unknown_day_is_refused(isolated):
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ), BRIEF)
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 9, "brief": "anything"}, "t1"), stop="tool_use"),
+        response(text("No such day.")),
+    )
+    run(fake, "Fix day 9", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "no day 9" in result["content"]
+
+
+def test_generate_image_with_no_campaign_yet_is_refused(isolated):
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "anything"}, "t1"), stop="tool_use"),
+        response(text("Nothing to change yet.")),
+    )
+    run(fake, "New photo please")
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "no campaign" in result["content"]

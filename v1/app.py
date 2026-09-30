@@ -30,7 +30,10 @@ from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
 from pg_store import ensure_business
 from campaigns import agent, rules
+from campaigns.playbooks import REQUIRES_REAL_PHOTO
 from campaigns.starters import baseline_brief, starters_for
+from media import compositor, generator, uploads
+from PIL import Image as PILImage, UnidentifiedImageError
 from publishing import get_publisher
 from store import get_store
 
@@ -82,6 +85,10 @@ class PostEditIn(BaseModel):
     hashtags: list[str] | None = None
 
 
+class RegenerateImageIn(BaseModel):
+    brief: str = ""   # ignored when a real uploaded photo is used instead
+
+
 def _tz() -> ZoneInfo:
     return ZoneInfo(get_profile()["timezone"])
 
@@ -91,6 +98,13 @@ def _post_or_404(post_id: str) -> dict:
     if post is None:
         raise HTTPException(404, "unknown post")
     return post
+
+
+def _campaign_or_404(campaign_id: str) -> dict:
+    campaign = get_store().get_campaign(campaign_id)
+    if campaign is None:
+        raise HTTPException(404, "unknown campaign")
+    return campaign
 
 
 # --- Pages & status --------------------------------------------------------------------
@@ -442,6 +456,46 @@ def brand_asset_file(asset_id: str):
     return FileResponse(asset["path"], media_type=asset["content_type"])
 
 
+# --- Campaign photos -----------------------------------------------------------------------
+# Real photos of a real listing/shop/product -- never shown to an image model, never used as
+# a style reference. See media/uploads.py's docstring for why this is a separate surface
+# from brand assets above.
+
+@app.get("/api/campaigns/{campaign_id}/photos")
+def campaign_photos(campaign_id: str) -> list[dict]:
+    _campaign_or_404(campaign_id)
+    return [{k: v for k, v in p.items() if k != "path"} for p in uploads.list_photos(campaign_id)]
+
+
+@app.post("/api/campaigns/{campaign_id}/photos")
+async def upload_campaign_photo(campaign_id: str, file: UploadFile = File(...)) -> dict:
+    _campaign_or_404(campaign_id)
+    blob = await file.read()
+    try:
+        photo = uploads.save_photo(campaign_id, file.filename or "upload",
+                                   file.content_type or "", blob)
+    except uploads.UploadError as exc:
+        raise HTTPException(400, str(exc))
+    return {k: v for k, v in photo.items() if k != "path"}
+
+
+@app.delete("/api/campaigns/{campaign_id}/photos/{photo_id}")
+def delete_campaign_photo(campaign_id: str, photo_id: str) -> dict:
+    _campaign_or_404(campaign_id)
+    if not uploads.delete_photo(campaign_id, photo_id):
+        raise HTTPException(404, "no such photo")
+    return {"ok": True}
+
+
+@app.get("/api/campaigns/{campaign_id}/photos/{photo_id}/file")
+def campaign_photo_file(campaign_id: str, photo_id: str):
+    _campaign_or_404(campaign_id)
+    photo = uploads.get_photo(campaign_id, photo_id)
+    if photo is None or not Path(photo["path"]).exists():
+        raise HTTPException(404, "no such photo")
+    return FileResponse(photo["path"], media_type=photo["content_type"])
+
+
 @app.get("/api/business")
 def business() -> dict:
     """The profile the agent writes from — the Business tab reads this."""
@@ -542,6 +596,49 @@ def edit_post(post_id: str, body: PostEditIn) -> dict:
     return get_store().update_post(post_id, **fields)
 
 
+@app.post("/api/posts/{post_id}/regenerate-image")
+def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
+    """The UI's direct version of the generate_post_image agent tool -- same rules, same
+    real-photo-required guard, reached with a click instead of a sentence in chat. See
+    campaigns/tools.py::_generate_post_image for the reasoning; kept as its own
+    implementation rather than shared code because it has no ToolContext/session to work
+    from, the same relationship /api/posts/{id}/edit already has to edit_post."""
+    post = _post_or_404(post_id)
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
+        raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
+
+    campaign = get_store().get_campaign(post["campaign_id"])
+    if campaign is None:
+        raise HTTPException(404, "unknown campaign")
+    profile = get_profile()
+    local_dt = datetime.fromisoformat(post["scheduled_at"]).astimezone(_tz())
+
+    if campaign["campaign_type"] in REQUIRES_REAL_PHOTO:
+        photos = uploads.list_photos(campaign["id"])
+        if not photos:
+            raise HTTPException(
+                422, f"{campaign['campaign_type']} posts need a real photo of the property, "
+                     "not an AI image — upload one first.")
+        try:
+            background = PILImage.open(photos[0]["path"])
+        except (OSError, UnidentifiedImageError) as exc:
+            raise HTTPException(500, f"couldn't open the uploaded photo: {exc}")
+    else:
+        if not body.brief.strip():
+            raise HTTPException(400, "describe what the new image should show")
+        try:
+            background = generator.generate_background(body.brief.strip())
+        except generator.GenerationError as exc:
+            raise HTTPException(502, f"the image model failed: {exc}")
+        if background is None:
+            raise HTTPException(503, "image generation isn't turned on for this account yet")
+
+    path = compositor.render(post=post, business_name=profile["name"],
+                             total_days=len(campaign["posts"]), local_dt=local_dt,
+                             background=background)
+    return get_store().update_post(post_id, media_path=str(path))
+
+
 @app.post("/api/posts/{post_id}/discard")
 def discard(post_id: str) -> dict:
     post = _post_or_404(post_id)
@@ -600,4 +697,9 @@ def media(post_id: str):
     post = _post_or_404(post_id)
     if not post.get("media_path") or not Path(post["media_path"]).exists():
         raise HTTPException(404, "no image")
-    return FileResponse(post["media_path"], media_type="image/jpeg")
+    # Never cached: regenerate-image overwrites this same path in place (one deterministic
+    # file per post, see media/compositor.py), and the frontend's own cache-busting query
+    # params are keyed to the post's schedule, which a photo regenerate doesn't change --
+    # so without this, a browser that already fetched the old picture would keep it.
+    return FileResponse(post["media_path"], media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})

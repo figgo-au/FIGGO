@@ -75,6 +75,15 @@ PLAYBOOKS: dict[str, dict] = {
 
 CAMPAIGN_TYPES: list[str] = list(PLAYBOOKS)
 
+# Campaign types that depict an actual property. An AI-generated image standing in for one
+# is misleading, not a style choice -- the same reason the text-writing prompt already says
+# "prefer the customer's own photos... never to depict a real property". investment_project
+# is deliberately not here: its own `must` already allows an AI render, on the condition
+# it's labelled "artist's impression", which is the established exception, not a gap.
+REQUIRES_REAL_PHOTO: frozenset[str] = frozenset({
+    "new_listing", "price_reduction", "open_home", "just_sold",
+})
+
 
 def playbooks_text() -> str:
     return "\n".join(

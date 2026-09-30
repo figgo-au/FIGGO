@@ -232,6 +232,7 @@ await wait(120);
 check("clicking a day opens the drawer", !!$("drawerBody"));
 check("the drawer shows the post", $("drawerBody").querySelectorAll(".ap-pv").length > 0);
 check("the drawer offers Approve", !!$("drawerBody").querySelector("[data-approve]"));
+check("an editable post offers Regenerate photo", !!$("drawerBody").querySelector("[data-regen]"));
 
 console.log("\nPost preview: platform tabs and inline editing");
 // p1 carries instagram + facebook, so it should offer tabs between them.

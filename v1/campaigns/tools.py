@@ -22,12 +22,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from PIL import UnidentifiedImageError, Image as PILImage
+
 from business.profile import get_profile, profile_text
 from campaigns import rules
-from campaigns.playbooks import CAMPAIGN_TYPES
+from campaigns.playbooks import CAMPAIGN_TYPES, REQUIRES_REAL_PHOTO
 from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
-from media import compositor
+from media import compositor, generator, uploads
 from pg_store import mark_baseline_generated
 from store import get_store, new_id, utcnow
 
@@ -151,9 +153,44 @@ EDIT_POST = {
     },
 }
 
-# Tool order is fixed for caching (see the module docstring); EDIT_POST is appended rather
-# than interleaved so the prefix through SAVE_CAMPAIGN never moves.
-TOOLS: list[dict] = [GET_BUSINESS_PROFILE, GET_SCHEDULING_CONTEXT, SAVE_CAMPAIGN, EDIT_POST]
+GENERATE_POST_IMAGE = {
+    "name": "generate_post_image",
+    "description": (
+        "Generate a new background photo or graphic for one post and recompose it -- the "
+        "headline, day badge and footer stay exactly as they are; only the picture behind "
+        "them changes. Use this when the customer doesn't like the *photo* itself: wrong "
+        "subject, wrong mood, wrong style. Not for changing the caption or the day -- "
+        "edit_post and save_campaign are for that.\n\n"
+        "For a post whose campaign type depicts an actual property (new_listing, "
+        "price_reduction, open_home, just_sold), this is refused unless the customer has "
+        "uploaded a real photo of the property -- an AI-generated image can never stand in "
+        "for a specific real property, the same rule that already applies to the caption. "
+        "If it's refused for that reason, tell the customer to upload one or two photos; "
+        "their current image is untouched until they do."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "day": {"type": "integer", "description": "Which day's image to regenerate."},
+            "brief": {
+                "type": "string",
+                "description": (
+                    "What the new image should show, a few words -- e.g. 'a bright modern "
+                    "kitchen with morning light', 'a coffee cup on a wooden table, warm and "
+                    "cosy'. Ignored when a real uploaded photo is used instead."
+                ),
+            },
+        },
+        "required": ["day", "brief"],
+        "additionalProperties": False,
+    },
+}
+
+# Tool order is fixed for caching (see the module docstring); every new tool is appended
+# rather than interleaved so the prefix before it never moves.
+TOOLS: list[dict] = [GET_BUSINESS_PROFILE, GET_SCHEDULING_CONTEXT, SAVE_CAMPAIGN, EDIT_POST,
+                     GENERATE_POST_IMAGE]
 
 # General Australian guidance, not measured for any particular account. Replace with the
 # account's own engagement data once there is some.
@@ -423,6 +460,63 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
     return ToolReply(f"Day {args['day']} updated. Every other day in the campaign is untouched.")
 
 
+def _generate_post_image(ctx: ToolContext, args: dict) -> ToolReply:
+    """Replace one post's background and recompose -- the scalpel for a bad photo, the same
+    way edit_post is the scalpel for bad copy. Only the background changes: the headline,
+    day badge and footer are redrawn exactly as they were (see media/compositor.py), and
+    nothing about the post's schedule, platforms or captions is touched."""
+    if not ctx.campaign_id:
+        return ToolReply("NOT GENERATED. There's no campaign in this conversation yet.", is_error=True)
+    campaign = get_store().get_campaign(ctx.campaign_id)
+    if not campaign:
+        return ToolReply("NOT GENERATED. That campaign no longer exists.", is_error=True)
+    post = next((p for p in campaign["posts"] if p["day"] == args["day"]), None)
+    if post is None:
+        return ToolReply(f"NOT GENERATED. There is no day {args['day']} in this campaign.", is_error=True)
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
+        return ToolReply(
+            f"NOT GENERATED. Day {args['day']} is already {post['status']} -- its image can't "
+            "be changed this way.",
+            is_error=True,
+        )
+
+    profile = get_profile(ctx.business_id)
+    local_dt = datetime.fromisoformat(post["scheduled_at"]).astimezone(ZoneInfo(profile["timezone"]))
+
+    if campaign["campaign_type"] in REQUIRES_REAL_PHOTO:
+        photos = uploads.list_photos(campaign["id"])
+        if not photos:
+            return ToolReply(
+                f"NOT GENERATED. Day {args['day']} is a {campaign['campaign_type']} post, which "
+                "has to use a real photo of the property, not an AI image. Ask the customer to "
+                "upload one or two photos of the property -- their current image stays as it is "
+                "until they do.",
+                is_error=True,
+            )
+        try:
+            background = PILImage.open(photos[0]["path"])
+        except (OSError, UnidentifiedImageError) as exc:
+            return ToolReply(f"NOT GENERATED. Couldn't open the uploaded photo: {exc}", is_error=True)
+    else:
+        try:
+            background = generator.generate_background(args["brief"])
+        except generator.GenerationError as exc:
+            return ToolReply(f"NOT GENERATED. The image model failed: {exc}", is_error=True)
+        if background is None:
+            return ToolReply(
+                "NOT GENERATED. Image generation isn't turned on for this account yet. Tell "
+                "the customer their current image stays as it is for now.",
+                is_error=True,
+            )
+
+    path = compositor.render(post=post, business_name=profile["name"],
+                             total_days=len(campaign["posts"]), local_dt=local_dt,
+                             background=background)
+    get_store().update_post(post["id"], media_path=str(path))
+    ctx.changed_this_turn = True
+    return ToolReply(f"Day {args['day']}'s image has been regenerated. Nothing else about the post changed.")
+
+
 def dispatch(name: str, args: dict, ctx: ToolContext) -> ToolReply:
     if name == "get_business_profile":
         return _business_profile(ctx)
@@ -432,4 +526,6 @@ def dispatch(name: str, args: dict, ctx: ToolContext) -> ToolReply:
         return _save_campaign(ctx, args)
     if name == "edit_post":
         return _edit_post(ctx, args)
+    if name == "generate_post_image":
+        return _generate_post_image(ctx, args)
     return ToolReply(f"Unknown tool {name!r}.", is_error=True)

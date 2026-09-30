@@ -13,7 +13,8 @@ import scheduler
 from publishing.base import Publisher, PublishResult
 
 
-def seed_post(store, *, status="scheduled", minutes_from_now=-1, platforms=("instagram",), tmp=None):
+def seed_post(store, *, status="scheduled", minutes_from_now=-1, platforms=("instagram",), tmp=None,
+             campaign_type="new_listing"):
     media = (tmp or Path(".")) / "m.jpg"
     media.write_bytes(b"jpg")
     at = datetime.now(timezone.utc) + timedelta(minutes=minutes_from_now)
@@ -31,7 +32,7 @@ def seed_post(store, *, status="scheduled", minutes_from_now=-1, platforms=("ins
         "media_path": str(media), "status": status, "attempts": 0, "results": {}, "error": None,
         "approved_at": None,
     }
-    store.save_campaign({"id": cid, "business_id": "demo", "campaign_type": "new_listing", "title": "T",
+    store.save_campaign({"id": cid, "business_id": "demo", "campaign_type": campaign_type, "title": "T",
                          "goal": "G", "summary": "S", "prompt": "P",
                          "created_at": datetime.now(timezone.utc).isoformat(),
                          "post_ids": [post["id"]], "source": "customer"}, [post])
@@ -164,13 +165,22 @@ def _sydney_today():
     return datetime.now(timezone.utc).astimezone(ZoneInfo("Australia/Sydney")).date()
 
 
+def _sydney_safe_future_time() -> str:
+    """A time-of-day on "today" that's always still ahead of now, in Sydney. A fixed
+    "12:00" broke the moment a test ran after noon Sydney time -- this reschedule endpoint
+    also refuses a time in the past, unrelated to whatever a test is actually checking."""
+    from zoneinfo import ZoneInfo
+    now = datetime.now(timezone.utc).astimezone(ZoneInfo("Australia/Sydney"))
+    return min(now.replace(hour=23, minute=59), now + timedelta(hours=1)).strftime("%H:%M")
+
+
 def test_dragging_a_post_onto_a_day_that_already_has_that_platform_is_refused(isolated):
     seed_post(isolated.store, status="awaiting_approval", minutes_from_now=5, tmp=isolated.tmp,
               platforms=("instagram",))
     moving = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60 * 24 * 10, tmp=isolated.tmp,
                        platforms=("instagram",))
     r = TestClient(app_module.app).patch(
-        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": "12:00"})
+        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": _sydney_safe_future_time()})
     assert r.status_code == 409
     assert "instagram" in r.json()["detail"]
 
@@ -181,7 +191,7 @@ def test_dragging_onto_a_day_with_only_a_different_platform_is_fine(isolated):
     moving = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60 * 24 * 10, tmp=isolated.tmp,
                        platforms=("instagram",))
     r = TestClient(app_module.app).patch(
-        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": "12:00"})
+        f"/api/posts/{moving}", json={"date": _sydney_today().isoformat(), "time": _sydney_safe_future_time()})
     assert r.status_code == 200
 
 
@@ -334,3 +344,95 @@ def test_editing_with_no_fields_is_a_no_op(isolated):
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/edit", json={})
     assert r.status_code == 200
     assert r.json()["instagram_caption"] == "Hello"
+
+
+# --- /api/posts/{id}/regenerate-image ------------------------------------------------------
+
+def _png_bytes():
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (1600, 1200), (40, 90, 60)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_regenerating_a_generic_post_calls_the_configured_provider(isolated, monkeypatch):
+    import config
+    from media import generator
+    from PIL import Image
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(generator, "generate_background",
+                        lambda brief, **kw: Image.new("RGB", (900, 900), (5, 6, 7)))
+
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    campaign_type="promotion")
+    before = Path(isolated.store.get_post(pid)["media_path"]).read_bytes()
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice graphic"})
+    assert r.status_code == 200
+    after = Path(isolated.store.get_post(pid)["media_path"]).read_bytes()
+    assert after != before
+
+
+def test_regenerating_a_generic_post_without_a_brief_is_refused(isolated, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    campaign_type="promotion")
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": ""})
+    assert r.status_code == 400
+
+
+def test_regenerating_without_a_configured_provider_is_refused(isolated, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    campaign_type="promotion")
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "anything"})
+    assert r.status_code == 503
+
+
+def test_regenerating_a_property_post_without_a_photo_is_refused(isolated):
+    # seed_post's default campaign_type is new_listing.
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice kitchen"})
+    assert r.status_code == 422
+    assert "real photo" in r.json()["detail"]
+
+
+def test_regenerating_a_property_post_uses_the_uploaded_photo(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    campaign_id = isolated.store.get_post(pid)["campaign_id"]
+    api = TestClient(app_module.app)
+    up = api.post(f"/api/campaigns/{campaign_id}/photos",
+                  files={"file": ("kitchen.jpg", _png_bytes(), "image/jpeg")})
+    assert up.status_code == 200, up.text
+
+    r = api.post(f"/api/posts/{pid}/regenerate-image", json={})
+    assert r.status_code == 200, r.text
+
+
+def test_campaign_photos_round_trip_over_http(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    campaign_id = isolated.store.get_post(pid)["campaign_id"]
+    api = TestClient(app_module.app)
+
+    assert api.get(f"/api/campaigns/{campaign_id}/photos").json() == []
+    up = api.post(f"/api/campaigns/{campaign_id}/photos",
+                  files={"file": ("kitchen.jpg", _png_bytes(), "image/jpeg")})
+    photo_id = up.json()["id"]
+    assert "path" not in up.json()   # the on-disk path never leaves the server
+
+    listed = api.get(f"/api/campaigns/{campaign_id}/photos").json()
+    assert len(listed) == 1 and listed[0]["id"] == photo_id
+
+    got_file = api.get(f"/api/campaigns/{campaign_id}/photos/{photo_id}/file")
+    assert got_file.status_code == 200 and got_file.content
+
+    assert api.delete(f"/api/campaigns/{campaign_id}/photos/{photo_id}").status_code == 200
+    assert api.get(f"/api/campaigns/{campaign_id}/photos").json() == []
+
+
+def test_uploading_a_photo_to_an_unknown_campaign_is_404(isolated):
+    r = TestClient(app_module.app).post(
+        "/api/campaigns/cmp_nope/photos", files={"file": ("a.jpg", _png_bytes(), "image/jpeg")})
+    assert r.status_code == 404

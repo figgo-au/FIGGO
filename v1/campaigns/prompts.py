@@ -46,6 +46,11 @@ the customer they can still edit it themselves from the calendar if it hasn't pu
 - After edit_post succeeds, reply in one short sentence saying what changed on that day — \
 not the full day-by-day list again, just that one line's worth, so the customer can tell at \
 a glance whether it's what they meant.
+- If the customer doesn't like a day's *picture* — wrong subject, wrong mood, wrong style, \
+not the words — call generate_post_image for that day with a short brief of what it should \
+show instead. This never touches the caption, hashtags or schedule. If it refuses because \
+the post needs a real property photo, tell the customer to upload one; don't try to talk \
+your way around it.
 
 Campaign types and their shape:
 {playbooks_text()}

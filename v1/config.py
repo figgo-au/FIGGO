@@ -43,6 +43,14 @@ ZERNIO_INSTAGRAM_ACCOUNT_ID = os.getenv("ZERNIO_INSTAGRAM_ACCOUNT_ID", "")
 # Live posting as soon as a Zernio key exists; dry run otherwise. PUBLISHER overrides.
 PUBLISHER = os.getenv("PUBLISHER", "zernio" if ZERNIO_API_KEY else "dryrun")
 
+# --- Image generation ---------------------------------------------------------
+
+# A real background photo/graphic per post, once this is set -- see media/generator.py.
+# Without it, posts keep the flat-colour placeholder card exactly as before: same
+# graceful-degrades-to-off pattern as ZERNIO_API_KEY above.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "imagen-4.0-generate-001")
+
 # --- Scheduler ---------------------------------------------------------------
 
 SCHEDULER_INTERVAL_S = int(os.getenv("SCHEDULER_INTERVAL_S", "20"))
