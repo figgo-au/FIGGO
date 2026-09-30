@@ -9,19 +9,22 @@ button -- so the three can never disagree about what a listing post is allowed t
   config.AI_LIFESTYLE_FOR_PROPERTY_POSTS on, they get an AI neighbourhood shot of the
   suburb -- never the house, which would mislead a buyer. Otherwise they keep the card.
 - **Everything else** gets an AI image from the post's own image_brief (or a brief the
-  customer supplied when regenerating).
+  customer supplied when regenerating) -- except a brief about the business itself (its
+  team, office, shopfront or contact details), which gets the neighbourhood shot too.
 
 Automatic generation runs on background threads after the campaign is saved: saving never
 waits on a dozen image calls, and the calendar fills in as each one lands (the dashboard
 refreshes every 10 seconds). A post whose generation fails simply keeps its text card.
 
-    python -m media.autogen <business_id>    # backfill every open post for one business
+    python -m media.autogen <business_id>          # backfill open posts still on their card
+    python -m media.autogen <business_id> --all    # regenerate every open post's image
 """
 
 from __future__ import annotations
 
 import contextvars
 import logging
+import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +42,13 @@ log = logging.getLogger(__name__)
 
 OPEN_STATUSES = ("awaiting_approval", "scheduled", "expired")
 PARALLEL = 4   # image calls in flight at once, per campaign
+
+# Briefs about the business itself -- its team, office, shopfront, contact details. An image
+# model asked for these draws them regardless of any "no people, no text" instruction (seen
+# live: a posed, invented "team", and a sign with a made-up address and 1800 number), and
+# either one presented as a real business's is misleading. They get the neighbourhood instead.
+_ABOUT_THE_BUSINESS = re.compile(
+    r"\b(team|staff|office|shop ?front|storefront|contact details|headshots?|portraits?)\b", re.I)
 
 
 class NoBackground(Exception):
@@ -66,14 +76,20 @@ def background_for(post: dict, campaign: dict, profile: dict, brief: str | None 
             raise NoBackground(
                 f"a {campaign['campaign_type']} post has to use a real photo of the property, "
                 "not an AI image -- upload one or two photos of it first.", "needs_photo")
-        img = generator.generate_background(
-            generator.lifestyle_prompt(profile.get("suburb", ""), profile.get("state", "")),
-            raw_prompt=True)
+        img = _neighbourhood(profile)
     else:
-        img = generator.generate_background(brief or post.get("image_brief") or post.get("angle", ""))
+        wanted = brief or post.get("image_brief") or post.get("angle", "")
+        img = _neighbourhood(profile) if _ABOUT_THE_BUSINESS.search(wanted) \
+            else generator.generate_background(wanted)
     if img is None:
         raise NoBackground("image generation isn't turned on for this account yet.", "not_configured")
     return img
+
+
+def _neighbourhood(profile: dict) -> Image.Image | None:
+    return generator.generate_background(
+        generator.lifestyle_prompt(profile.get("suburb", ""), profile.get("state", "")),
+        raw_prompt=True)
 
 
 def refresh_image(post: dict, campaign: dict, profile: dict, store, *,
@@ -94,9 +110,16 @@ def refresh_image(post: dict, campaign: dict, profile: dict, store, *,
     return updated
 
 
-def generate_for_campaign(business_id: str, campaign_id: str) -> int:
-    """Give every open post in the campaign a generated background. Returns how many got
-    one. One post failing never stops the others -- it keeps its text card."""
+def still_on_its_card(post: dict) -> bool:
+    """Only a campaign save draws the plain text card, and it names the file after the post;
+    every background since has a suffixed name (see refresh_image)."""
+    return not post.get("media_path") or Path(post["media_path"]).stem == post["id"]
+
+
+def generate_for_campaign(business_id: str, campaign_id: str, *, only_missing: bool = False) -> int:
+    """Give every open post in the campaign a generated background -- or, with
+    `only_missing`, just the ones still on their text card. Returns how many got one. One
+    post failing never stops the others -- it keeps its text card."""
     from business.profile import get_profile
     from store import get_store
 
@@ -119,7 +142,8 @@ def generate_for_campaign(business_id: str, campaign_id: str) -> int:
             log.exception("image generation for %s crashed", post["id"])
         return False
 
-    todo = [p for p in campaign["posts"] if p["status"] in OPEN_STATUSES]
+    todo = [p for p in campaign["posts"] if p["status"] in OPEN_STATUSES
+            and (still_on_its_card(p) or not only_missing)]
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         done = sum(pool.map(one, todo))
     log.info("generated %d/%d images for campaign %s", done, len(todo), campaign_id)
@@ -136,12 +160,14 @@ def start(business_id: str, campaign_id: str) -> None:
                      name=f"images-{campaign_id}", daemon=True).start()
 
 
-if __name__ == "__main__":        # backfill: python -m media.autogen <business_id>
+if __name__ == "__main__":        # backfill; see the module docstring
     import sys
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     from store import get_store
 
     bid = sys.argv[1]
+    redo_all = "--all" in sys.argv[2:]
     for c in get_store(bid).list_campaigns():
-        print(c["title"], "->", generate_for_campaign(bid, c["id"]), "images")
+        n = generate_for_campaign(bid, c["id"], only_missing=not redo_all)
+        print(c["title"], "->", n, "images")

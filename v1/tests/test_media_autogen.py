@@ -145,3 +145,35 @@ def test_saving_a_campaign_starts_the_automatic_pass(isolated, model, monkeypatc
     monkeypatch.setattr(autogen, "start", lambda bid, cid: started.append((bid, cid)))
     c = save(make_campaign(n=2, campaign_type="promotion"))
     assert started == [(BID, c["id"])]
+
+
+def test_a_backfill_can_fill_only_the_posts_still_on_their_card(isolated, model):
+    c = save(make_campaign(n=3, campaign_type="promotion",
+                           posts=[make_post(d, image_brief=f"Brief {d}") for d in (1, 2, 3)]))
+    post = isolated.store.get_post(c["posts"][0]["id"])
+    autogen.refresh_image(post, isolated.store.get_campaign(c["id"]), DEMO_BUSINESS, isolated.store,
+                          background=Image.new("RGB", (900, 1200)))
+    assert not autogen.still_on_its_card(isolated.store.get_post(post["id"]))
+
+    assert autogen.generate_for_campaign(BID, c["id"], only_missing=True) == 2
+    assert sorted(p for p, _ in model) == ["Brief 2", "Brief 3"]
+    assert autogen.generate_for_campaign(BID, c["id"], only_missing=True) == 0
+
+
+@pytest.mark.parametrize("brief", [
+    "Your own team photo: the full team outside the office.",
+    "Your own photo of the shopfront, with contact details visible.",
+    "Staff headshots on a white wall.",
+])
+def test_a_brief_about_the_business_itself_gets_the_neighbourhood_instead(isolated, model, brief):
+    c = save(make_campaign(n=1, campaign_type="promotion", posts=[make_post(1, image_brief=brief)]))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 1
+    prompt, kw = model[0]
+    assert "Balmain" in prompt and "not a specific house" in prompt and kw.get("raw_prompt") is True
+
+
+def test_an_ordinary_brief_that_mentions_a_word_in_passing_is_left_alone(isolated, model):
+    brief = "Sunlight through a terrace kitchen, a teapot on the bench."
+    c = save(make_campaign(n=1, campaign_type="promotion", posts=[make_post(1, image_brief=brief)]))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert model[0][0] == brief

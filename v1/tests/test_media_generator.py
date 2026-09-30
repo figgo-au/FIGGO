@@ -186,3 +186,57 @@ def test_an_openai_response_with_no_image_raises_generation_error(monkeypatch):
     fake = FakeOpenAI(reply=(200, {"data": []}))
     with pytest.raises(generator.GenerationError, match="no image"):
         generator.generate_background("anything", http=client_for(fake))
+
+
+# --- rate limits ----------------------------------------------------------------------------
+
+class _Sequence(FakeGemini):
+    """Replies with each scripted (status, payload, headers) in turn, then the last forever."""
+
+    def __init__(self, *replies):
+        super().__init__()
+        self.replies = list(replies)
+
+    def handler(self, request):
+        self.calls.append((str(request.url), None))
+        code, payload, headers = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return httpx.Response(code, json=payload, headers=headers)
+
+
+_OK = (200, {"candidates": [{"content": {"parts": [
+    {"inlineData": {"data": base64.b64encode(_valid_png_bytes()).decode()}}]}}]}, {})
+_LIMITED = (429, {"error": {"message": "Rate limit reached ... Please try again in 12s. Visit ..."}}, {})
+
+
+def test_a_rate_limit_is_waited_out_for_as_long_as_the_provider_asks(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence(_LIMITED, _LIMITED, _OK)
+    assert generator.generate_background("anything", http=client_for(fake)) is not None
+    assert waits == [13.0, 13.0] and len(fake.calls) == 3
+
+
+def test_a_retry_after_header_wins_and_every_wait_is_capped(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence((429, {}, {"retry-after": "4"}), (429, {}, {"retry-after": "600"}), _OK)
+    generator.generate_background("anything", http=client_for(fake))
+    assert waits == [5.0, generator._MAX_WAIT]
+
+
+def test_a_rate_limit_that_never_lifts_gives_up_with_a_generation_error(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator, "_sleep", waits.append)
+    fake = _Sequence(_LIMITED)
+    with pytest.raises(generator.GenerationError, match="HTTP 429"):
+        generator.generate_background("anything", http=client_for(fake))
+    assert len(waits) == generator.RATE_LIMIT_RETRIES
+    assert len(fake.calls) == generator.RATE_LIMIT_RETRIES + 1
+
+
+def test_other_errors_are_not_retried(monkeypatch):
+    monkeypatch.setattr(generator, "_sleep", lambda s: pytest.fail("slept on a 500"))
+    fake = _Sequence((500, {"error": "boom"}, {}))
+    with pytest.raises(generator.GenerationError, match="HTTP 500"):
+        generator.generate_background("anything", http=client_for(fake))
+    assert len(fake.calls) == 1

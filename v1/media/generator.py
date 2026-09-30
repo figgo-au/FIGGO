@@ -30,6 +30,7 @@ import base64
 import io
 import logging
 import re
+import time
 
 import httpx
 from PIL import Image, UnidentifiedImageError
@@ -68,9 +69,18 @@ def is_enabled() -> bool:
 # The house style every generated background shares. The compositor draws the headline,
 # business name and date on top, so the image itself must carry no text of its own; and a
 # realistic face presented as "our team" would be a person who doesn't exist.
+# Seen live: briefs the agent writes as notes to the owner ("your own team photo...", "the
+# shopfront with contact details") got posed, invented staff and a fake phone number and
+# email painted onto a sign. "No faces" alone didn't stop that, so the substitution is spelled
+# out: when a brief asks for the business's people or details, picture the place instead.
 _STYLE = ("Photorealistic, natural light, Australian setting, suitable as the background of "
-          "an Instagram post. Vertical 4:5 composition. No text, words, letters, numbers, "
-          "signs, logos or watermarks anywhere in the image. No close-up, identifiable faces.")
+          "an Instagram post. Vertical 4:5 composition. No text anywhere in the image: no "
+          "words, letters, numbers, signs, shopfront names, phone numbers, email addresses, "
+          "logos or watermarks. If the description asks for a business's staff, team, agents, "
+          "office or contact details, show the place instead -- the street, the rooms, the "
+          "neighbourhood -- never invented people standing in for a real business's staff. "
+          "Any people are incidental: small in the frame, at a distance or from behind, never "
+          "posing and never identifiable.")
 
 
 def prompt_for(brief: str) -> str:
@@ -114,11 +124,39 @@ def generate_background(brief: str, *, http: httpx.Client | None = None,
     return _gemini(prompt, client)
 
 
-def _post(client: httpx.Client, url: str, **kw) -> dict:
+# Rate limits are the normal case, not an edge case: the OpenAI account in use allows 5
+# images a minute, and one saved campaign asks for up to 14. A 429 is retried after the wait
+# the provider asks for, so a post lands a little later instead of falling back to its card.
+RATE_LIMIT_RETRIES = 6
+_MAX_WAIT = 30.0
+_sleep = time.sleep   # tests stub this
+
+
+def _retry_after(resp: httpx.Response) -> float:
+    """Seconds to wait before retrying a 429: the Retry-After header, else the "try again in
+    12s" / "in 850ms" that OpenAI writes into the message, else 15s."""
     try:
-        resp = client.post(url, **kw)
-    except httpx.HTTPError as exc:
-        raise GenerationError(f"couldn't reach the image model: {exc}") from exc
+        return min(_MAX_WAIT, float(resp.headers["retry-after"]) + 1)
+    except (KeyError, ValueError):
+        pass
+    m = re.search(r"try again in ([\d.]+)\s*(ms|s)\b", resp.text)
+    if m:
+        seconds = float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)
+        return min(_MAX_WAIT, seconds + 1)
+    return 15.0
+
+
+def _post(client: httpx.Client, url: str, **kw) -> dict:
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            resp = client.post(url, **kw)
+        except httpx.HTTPError as exc:
+            raise GenerationError(f"couldn't reach the image model: {exc}") from exc
+        if resp.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
+            break
+        wait = _retry_after(resp)
+        log.info("image model rate-limited; retrying in %.0fs", wait)
+        _sleep(wait)
     if resp.status_code != 200:
         raise GenerationError(f"image model returned HTTP {resp.status_code}: {resp.text[:300]}")
     try:
