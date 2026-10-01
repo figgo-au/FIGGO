@@ -26,3 +26,42 @@ export function usePostAction(action: 'approve' | 'unapprove' | 'discard', succe
     onSettled: () => qc.invalidateQueries({ predicate: q => ['campaigns', 'stats'].includes(q.queryKey[0] as string) }),
   })
 }
+
+const refreshLists = (qc: ReturnType<typeof useQueryClient>) =>
+  qc.invalidateQueries({ predicate: q => ['campaigns', 'stats'].includes(q.queryKey[0] as string) })
+
+/** Any POST/PATCH against a post that then refreshes the lists. Errors become toasts. */
+export function usePostRequest<V>(build: (v: V) => { path: string; method?: string; json?: unknown },
+  success?: string | ((v: V) => string)) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: V) => { const r = build(v); return api(r.path, { method: r.method ?? 'POST', json: r.json }) },
+    onSuccess: (_d, v) => { if (success) toast.success(typeof success === 'function' ? success(v) : success) },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Something went wrong. Try again.'),
+    onSettled: () => refreshLists(qc),
+  })
+}
+
+/** Move a post to a new local date/time. Moves it on screen immediately and puts it
+ *  back if the server refuses (e.g. that day already has a post on that platform). */
+export function useReschedule() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, date, time }: { id: string; date: string; time: string; iso: string }) =>
+      api(`/api/posts/${id}`, { method: 'PATCH', json: { date, time } }),
+    onMutate: async ({ id, iso }) => {
+      await qc.cancelQueries({ queryKey: ['campaigns'] })
+      const before = qc.getQueryData<Campaign[]>(['campaigns'])
+      qc.setQueryData<Campaign[]>(['campaigns'], cs => cs?.map(c => ({
+        ...c, posts: c.posts.map(p => p.id === id ? { ...p, scheduled_at: iso } : p),
+      })))
+      return { before }
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(['campaigns'], ctx.before)
+      toast.error(e instanceof ApiError ? e.message : 'Could not move that post.')
+    },
+    onSuccess: () => toast.success('Moved.'),
+    onSettled: () => refreshLists(qc),
+  })
+}

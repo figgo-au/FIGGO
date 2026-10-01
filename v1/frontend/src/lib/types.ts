@@ -35,6 +35,17 @@ export interface Post {
   error: string | null
   approved_at: string | null
   source?: Source
+  creative?: Creative | null
+}
+
+/** The post's creative spec (campaigns/creative.py). Absent on posts saved before it existed. */
+export interface Creative {
+  family?: 'offer' | 'local' | 'insight' | 'advice' | 'people' | 'proof'
+  source?: 'customer_photo' | 'business_photo' | 'ai_generated' | 'graphic'
+  micro_label?: string
+  labels?: string[]
+  why_no_picture?: string
+  provenance?: { qa?: { ran?: boolean } }
 }
 
 export interface Campaign {

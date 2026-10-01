@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { PalettePicker } from '@/components/PalettePicker'
@@ -7,11 +8,15 @@ import { SESSION_KEY } from '@/lib/session'
 import { AboutPage } from '@/pages/marketing/AboutPage'
 import { LandingPage } from '@/pages/marketing/LandingPage'
 import { MarketingLayout } from '@/pages/marketing/MarketingLayout'
-import { AuthPage } from '@/pages/auth/AuthPage'
-import { OnboardingPage } from '@/pages/onboarding/OnboardingPage'
-import { AppShell } from '@/pages/app/AppShell'
-import { ComingSoon } from '@/pages/app/ComingSoon'
-import { DashboardPage } from '@/pages/app/DashboardPage'
+
+// The marketing pages load up front; everything behind sign-in is split into its own
+// files and fetched on first visit, so the landing page stays small and fast.
+const AuthPage = lazy(() => import('@/pages/auth/AuthPage').then(m => ({ default: m.AuthPage })))
+const OnboardingPage = lazy(() => import('@/pages/onboarding/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
+const AppShell = lazy(() => import('@/pages/app/AppShell').then(m => ({ default: m.AppShell })))
+const DashboardPage = lazy(() => import('@/pages/app/DashboardPage').then(m => ({ default: m.DashboardPage })))
+const CalendarPage = lazy(() => import('@/pages/app/CalendarPage').then(m => ({ default: m.CalendarPage })))
+const ComingSoon = lazy(() => import('@/pages/app/ComingSoon').then(m => ({ default: m.ComingSoon })))
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +41,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <Suspense fallback={<div className="min-h-dvh" />}>
         <Routes>
           <Route element={<MarketingLayout />}>
             <Route index element={<LandingPage />} />
@@ -46,13 +52,14 @@ export default function App() {
           <Route path="onboarding" element={<OnboardingPage />} />
           <Route path="app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
-            <Route path="calendar" element={<ComingSoon title="Calendar" body="The new calendar is next on the list. Drag-to-reschedule and the post editor live in the classic app until then." />} />
+            <Route path="calendar" element={<CalendarPage />} />
             <Route path="campaign" element={<ComingSoon title="New campaign" body="The new campaign chat is being rebuilt. You can ask for a campaign in the classic app in the meantime." />} />
             <Route path="analytics" element={<ComingSoon title="Analytics" body="Analytics is being moved over. The full charts are in the classic app for now." />} />
             <Route path="business" element={<ComingSoon title="Business" body="Your profile, brand kit and photos are managed in the classic app for now." />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
       <Toaster position="top-center" />
       <PalettePicker />

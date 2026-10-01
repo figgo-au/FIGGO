@@ -4,6 +4,7 @@ import {
   BarChart3, Building2, CalendarDays, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Sun, X,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
+import { DayDrawer } from '@/components/DayDrawer'
 import { useBusiness } from '@/lib/queries'
 import { useSession, useSignOut } from '@/lib/session'
 import { applyTheme, useTheme, type ThemeChoice } from '@/lib/theme'
@@ -63,6 +64,7 @@ export function AppShell() {
       <main className="min-w-0">
         <div key={pathname} className="animate-in fade-in slide-in-from-bottom-1 duration-300"><Outlet /></div>
       </main>
+      <DayDrawer />
     </div>
   )
 }

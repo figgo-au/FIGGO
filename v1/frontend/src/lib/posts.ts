@@ -37,3 +37,45 @@ export function relativeDay(iso: string, tz: string, now = new Date()): string {
   if (target === tomorrow) return 'Tomorrow'
   return fmt(iso, tz, { weekday: 'short', day: 'numeric', month: 'short' })
 }
+
+// Character limits: must match campaigns/rules.py exactly, so the counter never disagrees
+// with what saving accepts. Instagram's covers the caption and hashtags together.
+export const PLATFORM_META = {
+  instagram: { label: 'Instagram', field: 'instagram_caption', limit: 2200 },
+  facebook: { label: 'Facebook', field: 'facebook_post', limit: 5000 },
+  google_business: { label: 'Google', field: 'google_business_post', limit: 1500 },
+} as const
+export const HASHTAGS_MIN = 3
+export const HASHTAGS_MAX = 5
+
+/** Statuses an owner can still change: edit, move, re-picture. */
+export const isEditable = (p: Post) => ['awaiting_approval', 'scheduled', 'expired'].includes(p.status)
+
+/** YYYY-MM-DD and HH:MM in the business's timezone, for date/time inputs and PATCH. */
+export const localDate = (iso: string, tz: string) => dayKey(iso, tz)
+export const localTime = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+
+export const PICTURE_SOURCE: Record<string, string> = {
+  customer_photo: 'Your property photo',
+  business_photo: 'Your photo',
+  ai_generated: 'AI illustration',
+  graphic: 'Brand graphic',
+}
+
+/** The UTC instant for a wall-clock date and time in `tz` (DST-safe to the minute). */
+export function zonedToUtcIso(date: string, time: string, tz: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const [hh, mm] = time.split(':').map(Number)
+  const wall = Date.UTC(y, m - 1, d, hh, mm)
+  // Offset of tz at roughly that moment, measured by formatting a UTC guess back into tz.
+  const offsetAt = (t: number) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).formatToParts(new Date(t)).map(x => [x.type, x.value]))
+    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - t
+  }
+  let t = wall - offsetAt(wall)
+  t = wall - offsetAt(t)
+  return new Date(t).toISOString()
+}

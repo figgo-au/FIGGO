@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, CalendarClock, Check, Hourglass, Loader2, MessageSquarePlus, Send, Sparkles, TrendingUp, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useOpenDay } from '@/components/DayDrawer'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -125,13 +126,15 @@ function ApproveButton({ post, size = 'default', quiet = false }: { post: Post; 
 }
 
 function NextUp({ post, tz }: { post: Post; tz: string }) {
+  const openDay = useOpenDay()
   return (
     <section className={card} aria-labelledby="next-up">
       <CardHead title="Next up" action={<StatusBadge status={post.status} />} />
       <div className="grid gap-5 p-5 sm:grid-cols-[200px_1fr]">
-        <div className="group/img overflow-hidden rounded-lg border">
+        <button onClick={() => openDay(dayKey(post.scheduled_at, tz))} aria-label="Open this post"
+          className="group/img block overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring">
           <PostImage post={post} className="aspect-square w-full max-w-56 transition-transform duration-500 group-hover/img:scale-105 sm:max-w-none" />
-        </div>
+        </button>
         <div className="flex min-w-0 flex-col">
           <p id="next-up" className="text-sm font-medium">
             {relativeDay(post.scheduled_at, tz)} <span className="text-muted-foreground">· {timeOf(post.scheduled_at, tz)}</span>
@@ -140,7 +143,10 @@ function NextUp({ post, tz }: { post: Post; tz: string }) {
           <p className="mt-3 line-clamp-5 whitespace-pre-line text-sm leading-relaxed">{captionOf(post)}</p>
           <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
             <PlatformTags post={post} />
-            <ApproveButton post={post} />
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => openDay(dayKey(post.scheduled_at, tz))}>Edit</Button>
+              <ApproveButton post={post} />
+            </div>
           </div>
         </div>
       </div>
@@ -159,6 +165,7 @@ function NothingUpcoming() {
 }
 
 function WeekStrip({ posts, tz }: { posts: Post[]; tz: string }) {
+  const openDay = useOpenDay()
   const days = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86_400_000))
   const byDay = new Map<string, Post[]>()
   for (const p of posts) {
@@ -173,7 +180,9 @@ function WeekStrip({ posts, tz }: { posts: Post[]; tz: string }) {
           const k = dayKey(d, tz)
           const list = byDay.get(k) ?? []
           return (
-            <li key={k} className={cn('min-w-0 px-1 py-3 text-center sm:px-2', i === 0 && 'bg-subtle')}>
+            <li key={k} className={cn('min-w-0 text-center', i === 0 && 'bg-subtle')}>
+              <button onClick={() => openDay(k)} aria-label={`${fmt(d.toISOString(), tz, { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} posts`}
+                className="h-full w-full px-1 py-3 transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-2">
               <p className="text-[11px] text-muted-foreground">{i === 0 ? 'Today' : fmt(d.toISOString(), tz, { weekday: 'short' })}</p>
               <p className="text-sm font-medium tabular-nums">{fmt(d.toISOString(), tz, { day: 'numeric' })}</p>
               <div className="mt-2 flex flex-col items-center gap-1.5">
@@ -186,6 +195,7 @@ function WeekStrip({ posts, tz }: { posts: Post[]; tz: string }) {
                 ))}
                 {list.length > 2 && <span className="text-[11px] text-muted-foreground">+{list.length - 2}</span>}
               </div>
+              </button>
             </li>
           )
         })}
@@ -200,6 +210,7 @@ const dotFor = (p: Post) => ({
 })[p.status]
 
 function ApprovalList({ posts, tz }: { posts: Post[]; tz: string }) {
+  const openDay = useOpenDay()
   return (
     <section id="approvals" className={cn(card, 'scroll-mt-20')}>
       <CardHead title="Waiting for your approval" action={<span className="text-xs text-muted-foreground tabular-nums">{posts.length}</span>} />
@@ -208,10 +219,10 @@ function ApprovalList({ posts, tz }: { posts: Post[]; tz: string }) {
           <li key={p.id} style={{ animationDelay: `${k * 60}ms` }}
             className="flex items-center gap-4 px-5 py-3.5 transition-colors animate-in fade-in slide-in-from-left-2 fill-mode-both duration-500 hover:bg-subtle">
             <PostImage post={p} className="size-12 shrink-0 rounded-md border" />
-            <div className="min-w-0 flex-1">
+            <button onClick={() => openDay(dayKey(p.scheduled_at, tz))} className="min-w-0 flex-1 rounded text-left focus-visible:ring-2 focus-visible:ring-ring">
               <p className="text-sm font-medium">{relativeDay(p.scheduled_at, tz)} <span className="font-normal text-muted-foreground">· {timeOf(p.scheduled_at, tz)}</span></p>
               <p className="truncate text-sm text-muted-foreground">{p.angle || captionOf(p)}</p>
-            </div>
+            </button>
             <ApproveButton post={p} size="sm" quiet />
           </li>
         ))}
