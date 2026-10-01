@@ -1,0 +1,15 @@
+// Everything that names the product lives here. There is no name, logo or domain yet:
+// when there is, change these values (and drop a logo file into public/) and every page,
+// title and email link follows. Nothing else in the code spells the name out.
+
+export const brand = {
+  name: 'CareTide',
+  tagline: 'Your marketing person, as software.',
+  description:
+    'Plans, writes and publishes your social posts every week. You approve each one with a tap.',
+  // Set to a path in public/ (e.g. '/logo.svg') once a logo exists. Until then the
+  // wordmark is drawn from `name` with a simple mark beside it.
+  logoSrc: null as string | null,
+  contactEmail: 'hello@example.com',
+  country: 'Australia',
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CareTide</title>
+    <meta name="description" content="Plans, writes and publishes your social posts every week. You approve each one with a tap." />
+    <script>
+      // Apply the saved theme before first paint so there is no light-to-dark flash.
+      // Marketing pages ignore it (they have their own fixed look); the app reads it.
+      try {
+        var t = localStorage.getItem('ct-theme')
+        if (location.pathname.indexOf('/app') === 0 && (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)))
+          document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

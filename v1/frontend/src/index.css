@@ -1,0 +1,168 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Design tokens. Every colour in the app comes from here, so a rebrand (once there is a
+  name and a logo) is a change to --brand and its two partners, nothing else.
+
+  Neutrals are a very slightly cool grey rather than pure grey: pure grey reads as
+  unfinished next to a coloured accent. The brand hue is a placeholder teal.
+*/
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-subtle: var(--subtle);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+
+  /* Post status: one background/foreground pair each, used together, never colour alone. */
+  --color-st-awaiting: var(--st-awaiting);
+  --color-st-awaiting-soft: var(--st-awaiting-soft);
+  --color-st-scheduled: var(--st-scheduled);
+  --color-st-scheduled-soft: var(--st-scheduled-soft);
+  --color-st-published: var(--st-published);
+  --color-st-published-soft: var(--st-published-soft);
+  --color-st-failed: var(--st-failed);
+  --color-st-failed-soft: var(--st-failed-soft);
+  --color-st-expired: var(--st-expired);
+  --color-st-expired-soft: var(--st-expired-soft);
+
+  /* The marketing site's dark surfaces, used whatever the app theme is. */
+  --color-night: var(--night);
+  --color-night-raised: var(--night-raised);
+  --color-night-line: var(--night-line);
+  --color-night-ink: var(--night-ink);
+  --color-night-muted: var(--night-muted);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --radius: 0.5rem;
+
+  --brand: oklch(0.50 0.09 180);
+  --brand-foreground: oklch(0.99 0 0);
+  --brand-soft: oklch(0.96 0.025 180);
+
+  --background: oklch(0.985 0.002 250);
+  --foreground: oklch(0.20 0.01 260);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.22 0.01 260);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.96 0.003 260);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.96 0.003 260);
+  --muted-foreground: oklch(0.50 0.012 260);
+  --accent: oklch(0.955 0.004 260);
+  --accent-foreground: var(--foreground);
+  --subtle: oklch(0.975 0.003 260);
+  --destructive: oklch(0.56 0.20 27);
+  --border: oklch(0.915 0.005 260);
+  --input: oklch(0.89 0.006 260);
+  --ring: var(--brand);
+
+  --st-awaiting: oklch(0.52 0.12 70);
+  --st-awaiting-soft: oklch(0.96 0.045 85);
+  --st-scheduled: oklch(0.50 0.13 250);
+  --st-scheduled-soft: oklch(0.95 0.03 250);
+  --st-published: oklch(0.50 0.11 155);
+  --st-published-soft: oklch(0.95 0.04 155);
+  --st-failed: oklch(0.53 0.19 27);
+  --st-failed-soft: oklch(0.95 0.03 27);
+  --st-expired: oklch(0.50 0.01 260);
+  --st-expired-soft: oklch(0.95 0.003 260);
+
+  --night: oklch(0.155 0.006 260);
+  --night-raised: oklch(0.20 0.008 260);
+  --night-line: oklch(1 0 0 / 9%);
+  --night-ink: oklch(0.97 0.003 260);
+  --night-muted: oklch(0.72 0.01 260);
+}
+
+.dark {
+  --brand: oklch(0.74 0.11 180);
+  --brand-foreground: oklch(0.18 0.03 180);
+  --brand-soft: oklch(0.28 0.04 180);
+
+  --background: oklch(0.165 0.006 260);
+  --foreground: oklch(0.95 0.004 260);
+  --card: oklch(0.205 0.007 260);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.225 0.008 260);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.95 0.004 260);
+  --primary-foreground: oklch(0.20 0.01 260);
+  --secondary: oklch(0.255 0.008 260);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.255 0.008 260);
+  --muted-foreground: oklch(0.70 0.012 260);
+  --accent: oklch(0.27 0.009 260);
+  --accent-foreground: var(--foreground);
+  --subtle: oklch(0.19 0.007 260);
+  --destructive: oklch(0.70 0.17 25);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: var(--brand);
+
+  --st-awaiting: oklch(0.82 0.12 80);
+  --st-awaiting-soft: oklch(0.30 0.05 75);
+  --st-scheduled: oklch(0.78 0.10 250);
+  --st-scheduled-soft: oklch(0.29 0.05 255);
+  --st-published: oklch(0.79 0.12 155);
+  --st-published-soft: oklch(0.29 0.05 155);
+  --st-failed: oklch(0.76 0.13 25);
+  --st-failed-soft: oklch(0.30 0.06 25);
+  --st-expired: oklch(0.72 0.01 260);
+  --st-expired-soft: oklch(0.27 0.006 260);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}

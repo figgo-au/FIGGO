@@ -1,0 +1,39 @@
+import type { Campaign, Post, PostStatus } from './types'
+
+export const mediaUrl = (p: Post) =>
+  `/media/${p.id}.jpg?v=${encodeURIComponent(String(p.media_path ?? '').split(/[\\/]/).pop() ?? '')}`
+
+export const STATUS: Record<PostStatus, { label: string; cls: string }> = {
+  awaiting_approval: { label: 'Needs approval', cls: 'bg-st-awaiting-soft text-st-awaiting' },
+  scheduled: { label: 'Scheduled', cls: 'bg-st-scheduled-soft text-st-scheduled' },
+  publishing: { label: 'Publishing', cls: 'bg-st-scheduled-soft text-st-scheduled' },
+  published: { label: 'Published', cls: 'bg-st-published-soft text-st-published' },
+  failed: { label: 'Failed', cls: 'bg-st-failed-soft text-st-failed' },
+  expired: { label: 'Missed', cls: 'bg-st-expired-soft text-st-expired' },
+}
+
+/** The caption to show for a post, preferring the platform the owner sees most. */
+export const captionOf = (p: Post) => p.instagram_caption || p.facebook_post || p.google_business_post || ''
+
+export function allPosts(campaigns: Campaign[] | undefined): Post[] {
+  return (campaigns ?? []).flatMap(c => c.posts).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+}
+
+// Every date is shown in the business's own timezone, never the viewer's: an owner in
+// Perth checking a Sydney shop's calendar should see Sydney times.
+export function fmt(iso: string, tz: string, opts: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat('en-AU', { timeZone: tz, ...opts }).format(new Date(iso))
+}
+export const dayKey = (iso: string | Date, tz: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(typeof iso === 'string' ? new Date(iso) : iso)
+export const timeOf = (iso: string, tz: string) => fmt(iso, tz, { hour: 'numeric', minute: '2-digit' })
+
+export function relativeDay(iso: string, tz: string, now = new Date()): string {
+  const target = dayKey(iso, tz)
+  const today = dayKey(now, tz)
+  const tomorrow = dayKey(new Date(now.getTime() + 86_400_000), tz)
+  if (target === today) return 'Today'
+  if (target === tomorrow) return 'Tomorrow'
+  return fmt(iso, tz, { weekday: 'short', day: 'numeric', month: 'short' })
+}
