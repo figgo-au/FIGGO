@@ -11,8 +11,8 @@ export const brand = {
   // wordmark is drawn from `name` with a simple mark beside it.
   logoSrc: null as string | null,
   contactEmail: 'hello@example.com',
-  // Colour scheme: 'cobalt' | 'navy' | 'emerald' (defined in src/index.css). While we are
-  // still choosing, the palette picker can override this per browser.
-  palette: 'cobalt' as 'cobalt' | 'navy' | 'emerald',
+  // Colour scheme, one of the ids in src/lib/palette.ts (defined in src/index.css).
+  // While we are still choosing, the palette picker can override this per browser.
+  palette: 'cobalt' as 'cobalt' | 'navy' | 'emerald' | 'royal' | 'ocean' | 'harbour' | 'slate',
   country: 'Australia',
 }

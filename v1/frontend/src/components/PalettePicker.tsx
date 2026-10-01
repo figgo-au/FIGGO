@@ -18,7 +18,7 @@ export function PalettePicker() {
             <p className="text-xs font-semibold">Colour scheme</p>
             <button onClick={() => setOpen(false)} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-accent"><X className="size-3.5" /></button>
           </div>
-          <div role="radiogroup" aria-label="Colour scheme" className="space-y-1">
+          <div role="radiogroup" aria-label="Colour scheme" className="max-h-[70vh] space-y-1 overflow-y-auto">
             {PALETTES.map(p => (
               <button key={p.id} role="radio" aria-checked={current === p.id} onClick={() => setPalette(p.id)}
                 className={cn('flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent',

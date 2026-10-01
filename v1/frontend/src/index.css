@@ -122,6 +122,58 @@
   --p-night-muted: oklch(0.72 0.01 260);
 }
 
+/* Royal & gold: deeper royal blue on midnight, a gold accent. Premium, established. */
+:root[data-palette="royal"] {
+  --p-brand: oklch(0.46 0.19 266);
+  --p-brand-dark: oklch(0.72 0.13 262);
+  --p-brand-bright: oklch(0.66 0.16 262);
+  --p-hue: 266;
+  --p-pop: oklch(0.82 0.13 85);
+  --p-pop-ink: oklch(0.52 0.11 75);
+  --p-night: oklch(0.19 0.06 268);
+  --p-night-raised: oklch(0.24 0.065 268);
+  --p-night-muted: oklch(0.74 0.035 268);
+}
+
+/* Ocean: azure on deep navy, a fresh mint accent. Trust, but lighter on its feet. */
+:root[data-palette="ocean"] {
+  --p-brand: oklch(0.53 0.15 245);
+  --p-brand-dark: oklch(0.76 0.12 240);
+  --p-brand-bright: oklch(0.74 0.13 238);
+  --p-hue: 245;
+  --p-pop: oklch(0.84 0.12 170);
+  --p-pop-ink: oklch(0.50 0.10 170);
+  --p-night: oklch(0.22 0.05 255);
+  --p-night-raised: oklch(0.27 0.055 255);
+  --p-night-muted: oklch(0.76 0.03 250);
+}
+
+/* Harbour: cobalt and navy like Cobalt, with a warm amber accent instead of coral. */
+:root[data-palette="harbour"] {
+  --p-brand: oklch(0.50 0.17 258);
+  --p-brand-dark: oklch(0.74 0.12 255);
+  --p-brand-bright: oklch(0.70 0.15 252);
+  --p-hue: 258;
+  --p-pop: oklch(0.80 0.15 70);
+  --p-pop-ink: oklch(0.52 0.12 60);
+  --p-night: oklch(0.22 0.06 270);
+  --p-night-raised: oklch(0.27 0.065 270);
+  --p-night-muted: oklch(0.75 0.035 268);
+}
+
+/* Slate: a bright blue on blue-grey slate rather than navy, orange accent. Crisp, modern. */
+:root[data-palette="slate"] {
+  --p-brand: oklch(0.55 0.20 262);
+  --p-brand-dark: oklch(0.74 0.14 260);
+  --p-brand-bright: oklch(0.70 0.17 258);
+  --p-hue: 250;
+  --p-pop: oklch(0.72 0.17 50);
+  --p-pop-ink: oklch(0.54 0.15 45);
+  --p-night: oklch(0.28 0.025 250);
+  --p-night-raised: oklch(0.33 0.028 250);
+  --p-night-muted: oklch(0.75 0.02 250);
+}
+
 /* --- Derived tokens, light ---------------------------------------------------------- */
 
 :root {

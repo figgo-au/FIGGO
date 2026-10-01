@@ -9,6 +9,10 @@ export const PALETTES = [
   { id: 'cobalt', label: 'Cobalt', note: 'Modern SaaS: cobalt, navy, coral', swatch: ['oklch(0.52 0.21 264)', 'oklch(0.21 0.055 272)', 'oklch(0.68 0.18 38)'] },
   { id: 'navy', label: 'Navy & sky', note: 'Trust: navy, sky blue, white', swatch: ['oklch(0.55 0.14 240)', 'oklch(0.24 0.07 280)', 'oklch(0.80 0.12 230)'] },
   { id: 'emerald', label: 'Emerald', note: 'Growth: charcoal, emerald, amber', swatch: ['oklch(0.53 0.13 160)', 'oklch(0.20 0.01 260)', 'oklch(0.80 0.15 75)'] },
+  { id: 'royal', label: 'Royal & gold', note: 'Royal blue, midnight, gold', swatch: ['oklch(0.46 0.19 266)', 'oklch(0.19 0.06 268)', 'oklch(0.82 0.13 85)'] },
+  { id: 'ocean', label: 'Ocean', note: 'Azure, deep navy, mint', swatch: ['oklch(0.53 0.15 245)', 'oklch(0.22 0.05 255)', 'oklch(0.84 0.12 170)'] },
+  { id: 'harbour', label: 'Harbour', note: 'Cobalt, navy, warm amber', swatch: ['oklch(0.50 0.17 258)', 'oklch(0.22 0.06 270)', 'oklch(0.80 0.15 70)'] },
+  { id: 'slate', label: 'Slate', note: 'Bright blue, slate grey, orange', swatch: ['oklch(0.55 0.20 262)', 'oklch(0.28 0.025 250)', 'oklch(0.72 0.17 50)'] },
 ] as const
 export type PaletteId = (typeof PALETTES)[number]['id']
 
