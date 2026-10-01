@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
 import { api, ApiError } from '@/lib/api'
-import { SESSION_KEY } from '@/lib/session'
+import { SESSION_KEY, useSession } from '@/lib/session'
 
 interface AuthResult { signed_in: boolean; needs_onboarding: boolean; confirm_email?: boolean; message?: string }
 
@@ -21,6 +21,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const isSignup = mode === 'signup'
+  const session = useSession()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -36,6 +37,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  // Already in, or a server with no accounts (local testing): there is nothing to log
+  // in to, so go straight to the app rather than show a form that cannot work.
+  if (session.data?.signed_in) {
+    return <Navigate to={session.data.needs_onboarding ? '/onboarding' : '/app'} replace />
   }
 
   return (

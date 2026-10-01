@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { brand } from '@/config/brand'
+import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 const NAV = [
@@ -15,6 +16,7 @@ const NAV = [
 export function MarketingLayout() {
   const [open, setOpen] = useState(false)
   const { pathname, hash } = useLocation()
+  const signedIn = !!useSession().data?.signed_in
 
   // Close the phone menu on navigation, and honour #anchors across page changes.
   useEffect(() => {
@@ -34,12 +36,18 @@ export function MarketingLayout() {
             ))}
           </nav>
           <div className="ml-auto hidden items-center gap-2 md:flex">
+            {signedIn ? (
+              <Link to="/app" className="rounded-lg bg-brand px-3.5 py-2 text-sm font-medium text-brand-foreground transition-all hover:-translate-y-px hover:shadow-[0_6px_20px_-6px_var(--brand)]">
+                Open app
+              </Link>
+            ) : <>
             <Link to="/login" className="rounded-md px-3 py-2 text-sm text-night-muted transition-colors hover:text-night-ink">
               Log in
             </Link>
             <Link to="/signup" className="rounded-lg bg-brand px-3.5 py-2 text-sm font-medium text-brand-foreground transition-all hover:-translate-y-px hover:shadow-[0_6px_20px_-6px_var(--brand)]">
               Get started
             </Link>
+            </>}
           </div>
           <button
             className="ml-auto inline-flex size-10 items-center justify-center rounded-md text-night-ink md:hidden"
@@ -53,10 +61,14 @@ export function MarketingLayout() {
           <nav className="flex flex-col py-2 text-night-muted" aria-label="Main">
             {NAV.map(n => <Link key={n.to} to={n.to} className="py-3 text-base">{n.label}</Link>)}
           </nav>
-          <div className="grid grid-cols-2 gap-2">
-            <Link to="/login" className="rounded-md border border-night-line py-2.5 text-center text-sm">Log in</Link>
-            <Link to="/signup" className="rounded-lg bg-brand py-2.5 text-center text-sm font-medium text-brand-foreground">Get started</Link>
-          </div>
+          {signedIn ? (
+            <Link to="/app" className="block rounded-lg bg-brand py-2.5 text-center text-sm font-medium text-brand-foreground">Open app</Link>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Link to="/login" className="rounded-md border border-night-line py-2.5 text-center text-sm">Log in</Link>
+              <Link to="/signup" className="rounded-lg bg-brand py-2.5 text-center text-sm font-medium text-brand-foreground">Get started</Link>
+            </div>
+          )}
         </div>
       </header>
 
