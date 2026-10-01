@@ -39,7 +39,7 @@ export function OnboardingPage() {
         method: 'POST',
         json: {
           name: text('name'), industry: text('industry'), suburb: text('suburb'), state: text('state'),
-          areas_served: list('areas'), website: text('website') || null,
+          areas_served: list('areas'), phone: text('phone') || null, website: text('website') || null,
           instagram_handle: text('instagram').replace(/^@/, '') || null,
           brand_voice: text('voice') || null, avoid: list('avoid'), start_posting: start,
         },
@@ -89,9 +89,13 @@ export function OnboardingPage() {
             </Field>
           </Section>
 
-          <Section title="Online">
+          <Section title="Contact and online">
+            <Field label="Phone" htmlFor="phone" hint="Optional. Used in posts that ask people to call.">
+              <Input id="phone" name="phone" type="tel" autoComplete="tel" maxLength={40} className="h-10" />
+            </Field>
             <Field label="Website" htmlFor="website" hint="Optional">
-              <Input id="website" name="website" type="url" placeholder="https://" maxLength={200} className="h-10" />
+              {/* Plain text, not type="url": owners type "mybusiness.com.au", which a url input rejects. */}
+              <Input id="website" name="website" inputMode="url" autoComplete="url" placeholder="mybusiness.com.au" maxLength={200} className="h-10" />
             </Field>
             <Field label="Instagram handle" htmlFor="instagram" hint="Optional">
               <Input id="instagram" name="instagram" placeholder="@" maxLength={60} className="h-10" />

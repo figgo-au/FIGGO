@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import {
-  BarChart3, Building2, CalendarDays, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Sun, X,
+  BarChart3, Building2, CalendarDays, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Sun, X,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { DayDrawer } from '@/components/DayDrawer'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 const NAV = [
   { to: '/app', label: 'Home', icon: Home, end: true },
   { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/app/posts', label: 'Posts', icon: ListChecks },
   { to: '/app/campaign', label: 'New campaign', icon: MessageSquarePlus },
   { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/app/business', label: 'Business', icon: Building2 },

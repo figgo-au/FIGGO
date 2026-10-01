@@ -18,6 +18,7 @@ const DashboardPage = lazy(() => import('@/pages/app/DashboardPage').then(m => (
 const CampaignPage = lazy(() => import('@/pages/app/CampaignPage').then(m => ({ default: m.CampaignPage })))
 const AnalyticsPage = lazy(() => import('@/pages/app/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
+const PostsPage = lazy(() => import('@/pages/app/PostsPage').then(m => ({ default: m.PostsPage })))
 const CalendarPage = lazy(() => import('@/pages/app/CalendarPage').then(m => ({ default: m.CalendarPage })))
 
 const queryClient: QueryClient = new QueryClient({
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
             <Route path="calendar" element={<CalendarPage />} />
+            <Route path="posts" element={<PostsPage />} />
             <Route path="campaign" element={<CampaignPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="business" element={<BusinessPage />} />
