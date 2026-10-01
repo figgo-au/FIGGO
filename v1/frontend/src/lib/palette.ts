@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { brand } from '@/config/brand'
 
-// Which colour scheme is showing. brand.palette is the shipped choice; while we are still
-// choosing, the palette picker (dev builds, or any build with ?palette in the URL) can
-// override it per browser so the team can compare live.
+// Which colour scheme is showing. brand.palette is the shipped choice. Opening a page with
+// ?palette in the URL shows a picker that overrides it per browser, for comparing options;
+// without ?palette any saved override is ignored, so nobody gets stuck on an old trial.
 
 export const PALETTES = [
   { id: 'cobalt', label: 'Cobalt', note: 'Modern SaaS: cobalt, navy, coral', swatch: ['oklch(0.52 0.21 264)', 'oklch(0.21 0.055 272)', 'oklch(0.68 0.18 38)'] },
@@ -20,6 +20,7 @@ const KEY = 'ct-palette'
 const listeners = new Set<() => void>()
 
 function read(): PaletteId {
+  if (!pickerEnabled()) return brand.palette
   try {
     const v = localStorage.getItem(KEY)
     if (PALETTES.some(p => p.id === v)) return v as PaletteId
@@ -45,5 +46,9 @@ export function usePalette() {
   )
 }
 
-export const pickerEnabled = () =>
-  import.meta.env.DEV || new URLSearchParams(window.location.search).has('palette')
+// Remembered for the visit, so the picker survives in-app navigation once opened.
+let pickerOn = false
+export function pickerEnabled() {
+  if (!pickerOn && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('palette')) pickerOn = true
+  return pickerOn
+}

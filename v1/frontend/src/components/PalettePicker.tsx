@@ -3,8 +3,8 @@ import { Palette, X } from 'lucide-react'
 import { PALETTES, pickerEnabled, setPalette, usePalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 
-// Floating "try a colour scheme" control, for choosing the brand palette together.
-// Only in dev builds, or with ?palette in the URL. Remove once the palette is decided.
+// Floating "try a colour scheme" control, for comparing brand palettes. Only shown when a
+// page is opened with ?palette in the URL; everyone else sees brand.palette.
 export function PalettePicker() {
   const current = usePalette()
   const [open, setOpen] = useState(false)

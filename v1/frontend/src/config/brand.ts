@@ -12,7 +12,8 @@ export const brand = {
   logoSrc: null as string | null,
   contactEmail: 'hello@example.com',
   // Colour scheme, one of the ids in src/lib/palette.ts (defined in src/index.css).
-  // While we are still choosing, the palette picker can override this per browser.
-  palette: 'cobalt' as 'cobalt' | 'navy' | 'emerald' | 'royal' | 'ocean' | 'harbour' | 'slate',
+  // Royal & gold chosen 2026-10-02. Open any page with ?palette to compare the others.
+  // If you change it, also change the fallback at the top of index.html (it avoids a flash).
+  palette: 'royal' as 'cobalt' | 'navy' | 'emerald' | 'royal' | 'ocean' | 'harbour' | 'slate',
   country: 'Australia',
 }
