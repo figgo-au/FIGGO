@@ -17,8 +17,8 @@ const AppShell = lazy(() => import('@/pages/app/AppShell').then(m => ({ default:
 const DashboardPage = lazy(() => import('@/pages/app/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const CampaignPage = lazy(() => import('@/pages/app/CampaignPage').then(m => ({ default: m.CampaignPage })))
 const AnalyticsPage = lazy(() => import('@/pages/app/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })))
+const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const CalendarPage = lazy(() => import('@/pages/app/CalendarPage').then(m => ({ default: m.CalendarPage })))
-const ComingSoon = lazy(() => import('@/pages/app/ComingSoon').then(m => ({ default: m.ComingSoon })))
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
@@ -57,7 +57,7 @@ export default function App() {
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="campaign" element={<CampaignPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
-            <Route path="business" element={<ComingSoon title="Business" body="Your profile, brand kit and photos are managed in the classic app for now." />} />
+            <Route path="business" element={<BusinessPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { AlertCircle, Check, ExternalLink, ImagePlus, Loader2, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
@@ -9,6 +12,7 @@ import {
 } from '@/lib/posts'
 import { useBusiness, usePostRequest, useReschedule } from '@/lib/queries'
 import type { Platform, Post } from '@/lib/types'
+import { ensureRights, pickFiles, uploadFiles } from '@/lib/uploads'
 import { cn } from '@/lib/utils'
 
 // Everything an owner can do to one post, in one card: read each platform's version,
@@ -202,14 +206,44 @@ function Picture({ post, editable }: { post: Post; editable: boolean }) {
               <Button size="sm" variant="outline" disabled={regen.isPending} onClick={() => regen.mutate(undefined)}>
                 {regen.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} New picture
               </Button>
-              <Button size="sm" variant="ghost" render={<a href={import.meta.env.DEV ? 'http://127.0.0.1:8000/' : '/classic'} />} nativeButton={false}>
-                <ImagePlus /> Add photos
-              </Button>
+              <AddPhotos post={post} />
             </div>
           </div>
         )}
       </div>
     </div>
+  )
+}
+
+/** Property posts (offer, proof) only ever use the campaign's own photos, so their photos
+ *  are added right here. Other posts draw on the business's photos, kept on Business. */
+function AddPhotos({ post }: { post: Post }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const family = post.creative?.family
+  if (family !== 'offer' && family !== 'proof') {
+    const wants = family === 'people' || family === 'local'
+    return (
+      <Button size="sm" variant="ghost" render={<Link to="/app/business" />} nativeButton={false}>
+        <ImagePlus /> {wants ? 'Add your photos' : 'Your photos'}
+      </Button>
+    )
+  }
+  return (
+    <Button size="sm" variant="ghost" disabled={busy} onClick={async () => {
+      if (!(await ensureRights())) return
+      const files = await pickFiles(true)
+      if (!files.length) return
+      setBusy(true)
+      const ok = await uploadFiles(`/api/campaigns/${post.campaign_id}/photos`, files)
+      if (ok) toast.success(`Added ${ok} photo${ok > 1 ? 's' : ''}. The property posts are updating.`)
+      // The server re-picks pictures in the background; look again shortly after.
+      await qc.invalidateQueries({ queryKey: ['campaigns'] })
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['campaigns'] }), 2000)
+      setBusy(false)
+    }}>
+      {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} {post.creative?.source === 'customer_photo' ? 'Add more photos' : 'Add property photos'}
+    </Button>
   )
 }
 
