@@ -15,6 +15,7 @@ const AuthPage = lazy(() => import('@/pages/auth/AuthPage').then(m => ({ default
 const OnboardingPage = lazy(() => import('@/pages/onboarding/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
 const AppShell = lazy(() => import('@/pages/app/AppShell').then(m => ({ default: m.AppShell })))
 const DashboardPage = lazy(() => import('@/pages/app/DashboardPage').then(m => ({ default: m.DashboardPage })))
+const CampaignPage = lazy(() => import('@/pages/app/CampaignPage').then(m => ({ default: m.CampaignPage })))
 const CalendarPage = lazy(() => import('@/pages/app/CalendarPage').then(m => ({ default: m.CalendarPage })))
 const ComingSoon = lazy(() => import('@/pages/app/ComingSoon').then(m => ({ default: m.ComingSoon })))
 
@@ -53,7 +54,7 @@ export default function App() {
           <Route path="app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
             <Route path="calendar" element={<CalendarPage />} />
-            <Route path="campaign" element={<ComingSoon title="New campaign" body="The new campaign chat is being rebuilt. You can ask for a campaign in the classic app in the meantime." />} />
+            <Route path="campaign" element={<CampaignPage />} />
             <Route path="analytics" element={<ComingSoon title="Analytics" body="Analytics is being moved over. The full charts are in the classic app for now." />} />
             <Route path="business" element={<ComingSoon title="Business" body="Your profile, brand kit and photos are managed in the classic app for now." />} />
           </Route>
