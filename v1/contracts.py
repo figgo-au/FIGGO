@@ -83,7 +83,8 @@ class Post(TypedDict):
     google_business_post: str
     hashtags: list[str]
     image_headline: str
-    image_brief: str            # instructions for the image model (next phase)
+    image_brief: str            # for the owner: which of their photos would suit
+                                # this post. Never sent to the image model.
     rationale: str
     media_path: str | None
     status: PostStatus
@@ -92,6 +93,10 @@ class Post(TypedDict):
     error: str | None
     approved_at: str | None    # UTC ISO-8601, set on approval. None until approved once.
     source: CampaignSource      # denormalised from Campaign -- see the note at the top
+    # The creative spec and the provenance of the post's picture: family, micro label, key
+    # points, image prompt, layout, source, labels, provenance, background path. Documented
+    # in campaigns/creative.py; None for posts saved before it existed.
+    creative: dict | None
 
 
 class Campaign(TypedDict):

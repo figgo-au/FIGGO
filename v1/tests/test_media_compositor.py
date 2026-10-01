@@ -1,99 +1,140 @@
-"""The post-image compositor: text/branding drawn deterministically, over either the old
-flat-colour placeholder (unchanged behaviour) or a real background image (new)."""
+"""media.compositor: the deterministic layer -- layouts, type, brand, disclosure."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from PIL import Image, ImageDraw
 
-from PIL import Image
-
+from campaigns import creative
 from media import compositor, rules
 
-
-def _post(**overrides) -> dict:
-    p = {"id": "pst_1", "day": 3, "angle": "Just listed", "image_headline": "Open Saturday 10am"}
-    p.update(overrides)
-    return p
+W, H = rules.TARGET_W, rules.TARGET_H
+BRIGHT = (240, 240, 240)
 
 
-def test_with_no_background_it_behaves_exactly_as_the_old_placeholder_did(isolated):
-    path = compositor.render(post=_post(), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc))
-    assert path.exists()
-    img = Image.open(path)
-    assert img.size == (rules.TARGET_W, rules.TARGET_H)
+def _post(day=1, headline="Balmain, close to home", micro="Local knowledge", points=(), **extra):
+    return {"id": f"pst_{day}", "day": day, "image_headline": headline,
+            "creative": {"micro_label": micro, "key_points": list(points), **extra}}
 
 
-def test_consecutive_days_get_different_flat_backgrounds(isolated):
-    p1 = compositor.render(post=_post(day=1, id="a"), business_name="Wren & Co", total_days=7,
-                           local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc))
-    p2 = compositor.render(post=_post(day=2, id="b"), business_name="Wren & Co", total_days=7,
-                           local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc))
-    # Sample the top-left corner, clear of any text -- different palette entries per day.
-    c1 = Image.open(p1).getpixel((10, 10))
-    c2 = Image.open(p2).getpixel((10, 10))
-    assert c1 != c2
+def _bright():
+    return Image.new("RGB", (1600, 1600), BRIGHT)
 
 
-def test_a_real_background_photo_is_normalized_to_the_platform_shape(isolated):
-    photo = Image.new("RGB", (2000, 2000), (200, 150, 100))   # square -- must be cropped
-    path = compositor.render(post=_post(id="c"), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc),
-                             background=photo)
-    img = Image.open(path)
-    assert img.size == (rules.TARGET_W, rules.TARGET_H)
+def _mean(img, box):
+    region = img.crop(box).convert("L")
+    return sum(region.getdata()) / (region.width * region.height)
 
 
-def test_a_real_background_gets_a_legibility_scrim_the_flat_placeholder_never_needed(isolated):
-    # A bright photo, sampled where the footer text sits -- with a scrim, that area should
-    # be darkened well below the original brightness so light text stays readable.
-    bright = Image.new("RGB", (rules.TARGET_W, rules.TARGET_H), (240, 240, 240))
-    path = compositor.render(post=_post(id="d"), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc),
-                             background=bright)
-    r, g, b = Image.open(path).getpixel((rules.TARGET_W - 20, rules.TARGET_H - 20))
-    assert (r + g + b) / 3 < 150   # meaningfully darker than the original 240
+def test_every_layout_renders_at_the_one_platform_shape(isolated):
+    for layout in compositor.LAYOUTS:
+        photo = layout.startswith("photo")
+        img = compositor.compose(post=_post(points=["One", "Two"]), style=None,
+                                 background=_bright() if photo else None, layout=layout)
+        assert img.size == (W, H), layout
 
 
-def test_the_scrim_also_covers_the_top_where_the_day_badge_sits(isolated):
-    bright = Image.new("RGB", (rules.TARGET_W, rules.TARGET_H), (240, 240, 240))
-    path = compositor.render(post=_post(id="h"), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc),
-                             background=bright)
-    img = Image.open(path)
-    top = sum(img.getpixel((rules.TARGET_W - 20, 20))) / 3
-    middle = sum(img.getpixel((rules.TARGET_W - 20, rules.TARGET_H // 2))) / 3
-    assert top < 150 and top < middle   # darkest at the edges, lighter through the middle
+def test_render_saves_under_the_given_name(isolated):
+    path = compositor.render(post=_post(), style=None, name="pst_1-abc")
+    assert path.name == "pst_1-abc.jpg" and path.exists()
+    assert Image.open(path).size == (W, H)
 
 
-def test_a_given_name_is_the_file_name(isolated):
-    path = compositor.render(post=_post(id="pst_9"), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc), name="pst_9-abc")
-    assert path.name == "pst_9-abc.jpg" and path.exists()
+def test_text_over_a_bright_photo_sits_on_a_darkened_area(isolated):
+    """Low and high text layouts darken exactly where their type sits, so a white headline
+    stays readable over a white kitchen."""
+    low = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_lower")
+    assert _mean(low, (W - 200, H - 300, W - 100, H - 200)) < 110        # under the headline
+    assert _mean(low, (W - 200, int(H * 0.30), W - 100, int(H * 0.35))) > 200   # photo left alone
+
+    high = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_upper")
+    assert _mean(high, (W - 200, 120, W - 100, 200)) < 110
+    assert _mean(high, (W - 200, int(H * 0.70), W - 100, int(H * 0.75))) > 180
 
 
-def test_no_card_carries_a_test_or_placeholder_disclosure_footer(isolated):
-    # A card with no real photo behind it still has to be something a customer could
-    # actually publish -- a card literally labelled "TEST POST · placeholder image" isn't
-    # that. Checked structurally: no solid near-black footer band at the bottom, which is
-    # what that label used to sit on (with or without a real background).
-    no_bg = compositor.render(post=_post(id="e"), business_name="Wren & Co", total_days=7,
-                              local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc))
-    with_bg = compositor.render(post=_post(id="f"), business_name="Wren & Co", total_days=7,
-                                local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc),
-                                background=Image.new("RGB", (1080, 1350), (50, 60, 70)))
-    for path in (no_bg, with_bg):
-        footer = Image.open(path).getpixel((rules.TARGET_W // 2, rules.TARGET_H - 10))
-        assert footer != (0x0E, 0x11, 0x16)
+def test_band_and_frame_layouts_leave_the_photo_itself_untouched(isolated):
+    band = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_band")
+    assert band.getpixel((W // 2, 300)) == BRIGHT
+    frame = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_frame")
+    assert frame.getpixel((W // 2, 300)) == BRIGHT
 
 
-def test_a_card_with_no_background_is_a_designed_graphic_not_a_flat_rectangle(isolated):
-    # The fallback card (no photo, no AI background) has to read as an intentional brand
-    # graphic, not a placeholder -- proven structurally by checking it isn't one flat,
-    # uniform colour: the gradient and the accent ring both introduce real pixel variation.
-    path = compositor.render(post=_post(id="g"), business_name="Wren & Co", total_days=7,
-                             local_dt=datetime(2026, 9, 28, tzinfo=timezone.utc))
-    img = Image.open(path)
-    colors = {img.getpixel((x, y)) for x in (50, rules.TARGET_W - 50)
-             for y in (50, rules.TARGET_H // 2, rules.TARGET_H - 200)}
-    assert len(colors) > 1
+def test_graphics_are_drawn_in_the_brand_colour(isolated):
+    img = compositor.compose(post=_post(day=1), style={"primary": "#123456"}, layout="graphic_statement")
+    assert img.getpixel((10, H // 2)) == (0x12, 0x34, 0x56)
+
+
+def test_a_light_brand_colour_is_darkened_until_white_type_reads_on_it(isolated):
+    s = compositor.resolve_style({"primary": "#F7E36B"})          # a pale yellow
+    assert compositor.luminance(s["primary"]) <= 0.28
+    assert compositor.luminance(compositor.resolve_style({"primary": "#123456"})["primary"]) \
+        == compositor.luminance("#123456")                          # a dark one is left alone
+
+
+def test_a_transparent_logo_is_reversed_to_white_on_a_dark_layout(isolated, tmp_path):
+    logo = Image.new("RGBA", (200, 60), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).rectangle([20, 10, 180, 50], fill=(20, 20, 20, 255))   # black mark
+    path = tmp_path / "logo.png"
+    logo.save(path)
+    img = compositor.compose(post=_post(), style={"logo_path": str(path)}, layout="graphic_statement")
+    # graphic_statement sets the mark bottom-left (baseline H-92, logo 60px tall); a black
+    # logo there would vanish into the dark brand colour.
+    r, g, b = img.getpixel((compositor.M + 60, H - 92 - 26))
+    assert min(r, g, b) > 230
+
+
+def test_an_opaque_logo_sits_on_a_light_chip(isolated, tmp_path):
+    path = tmp_path / "logo.jpg"
+    Image.new("RGB", (200, 60), (20, 20, 20)).save(path)
+    img = compositor.compose(post=_post(), style={"logo_path": str(path)}, layout="graphic_statement")
+    r, g, b = img.getpixel((compositor.M + 4, H - 92 - 40))   # the chip's padding
+    assert min(r, g, b) > 200
+
+
+def test_a_disclosure_label_is_drawn_when_asked_for(isolated):
+    plain = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_lower")
+    labelled = compositor.compose(post=_post(), style=None, background=_bright(), layout="photo_lower",
+                                  labels=[creative.AI_LABEL])
+    box = (W - 400, H - 80, W - compositor.M, H - 40)
+    assert plain.crop(box).tobytes() != labelled.crop(box).tobytes()
+
+
+def test_the_points_layout_needs_points(isolated):
+    with_points = compositor.compose(post=_post(points=["Book the inspection early"]), style=None,
+                                     layout="graphic_points")
+    without = compositor.compose(post=_post(), style=None, layout="graphic_points")
+    statement = compositor.compose(post=_post(), style=None, layout="graphic_statement")
+    assert without.tobytes() == statement.tobytes()
+    assert with_points.tobytes() != statement.tobytes()
+
+
+def test_consecutive_days_never_share_a_layout():
+    for photo in (True, False):
+        layouts = [creative.layout_for(_post(day=d), photo=photo) for d in range(1, 15)]
+        assert all(a != b for a, b in zip(layouts, layouts[1:]))
+
+
+def test_headlines_are_balanced_rather_than_leaving_one_word_behind():
+    font, lines = compositor._fit("The streets and the people we know by name", "serif", "Bold",
+                                  W - 2 * compositor.M, 2, 80, 50)
+    assert len(lines) == 2
+    widths = [font.getlength(x) for x in lines]
+    assert min(widths) / max(widths) > 0.6
+
+
+def test_a_headline_too_long_for_its_lines_is_cut_at_a_word(isolated):
+    font, lines = compositor._fit("word " * 40, "sans", "ExtraBold", 600, 2, 80, 60)
+    assert len(lines) == 2 and lines[-1].endswith("…")
+
+
+def test_layouts_vary_when_photos_and_graphics_alternate_days():
+    """A campaign often runs photo, graphic, photo, graphic -- a plain day-modulo rotation
+    gave every photo the same two layouts and every graphic the same one."""
+    assert len({creative.layout_for(_post(day=d), photo=True) for d in (1, 3, 5, 7)}) == 4
+    assert len({creative.layout_for(_post(day=d), photo=True) for d in (2, 4, 6, 8)}) == 4
+    assert len({creative.layout_for(_post(day=d), photo=False) for d in (2, 4, 6)}) == 3
+
+
+def test_two_lines_beat_three_while_the_type_stays_large():
+    font, lines = compositor._fit("YOUR SATURDAY, SORTED", "sans", "ExtraBold",
+                                  W - 2 * compositor.M, 3, 100, 60)
+    assert len(lines) == 2 and font.size >= 80

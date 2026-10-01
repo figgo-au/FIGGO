@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
+from campaigns import creative
 from contracts import PLATFORMS
 
 INSTAGRAM_CAPTION_MAX = 2200        # includes hashtags; Zernio rejects above this (tested)
@@ -96,6 +97,57 @@ def _banned(copy: str) -> list[str]:
             if re.search(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])", low)]
 
 
+def _spec(post: dict, name: str, default=None):
+    """A creative field, wherever it lives: top-level in what the agent submits, inside
+    `creative` on a stored post."""
+    if name in post:
+        return post[name]
+    return (post.get("creative") or {}).get(name, default)
+
+
+def image_text(post: dict) -> str:
+    """Every word that will be set on the image itself."""
+    points = _spec(post, "key_points") or []
+    return " ".join([post.get("image_headline") or "", _spec(post, "micro_label") or "",
+                     *points])
+
+
+def creative_errors(post: dict, *, profile: dict | None = None) -> list[str]:
+    """The creative spec's own limits: what fits on the image, and an image prompt that
+    doesn't ask a model to depict a real place, business or person."""
+    errors: list[str] = []
+    headline = " ".join((post.get("image_headline") or "").split())
+    if not headline:
+        errors.append("image_headline is empty.")
+    elif (len(headline.split()) > creative.HEADLINE_MAX_WORDS
+          or len(headline) > creative.HEADLINE_MAX_CHARS):
+        errors.append(f"image_headline '{headline}' is too long to read at a glance -- 2 to 6 "
+                      f"words, under {creative.HEADLINE_MAX_CHARS} characters.")
+    micro = " ".join((_spec(post, "micro_label") or "").split())
+    if len(micro) > creative.MICRO_LABEL_MAX:
+        errors.append(f"micro_label '{micro}' is too long -- 1 to 3 words, under "
+                      f"{creative.MICRO_LABEL_MAX} characters.")
+    points = [x for x in (_spec(post, "key_points") or []) if x.strip()]
+    if len(points) > creative.KEY_POINTS_MAX:
+        errors.append(f"key_points has {len(points)} points; a graphic holds at most "
+                      f"{creative.KEY_POINTS_MAX}.")
+    long_points = [x for x in points if len(x) > creative.KEY_POINT_MAX_CHARS]
+    if long_points:
+        errors.append(f"key_points must each be under {creative.KEY_POINT_MAX_CHARS} "
+                      f"characters: {long_points}.")
+    family = _spec(post, "family") or post.get("creative_family")
+    if family is not None and family not in creative.FAMILIES:
+        errors.append(f"creative_family must be one of {', '.join(creative.FAMILY_NAMES)}.")
+    if profile:
+        named = creative.named_in_prompt(_spec(post, "image_prompt") or "", profile)
+        if named:
+            errors.append(
+                f"image_prompt names {', '.join(named)}. An image model can't show a real "
+                "place, business or person truthfully -- describe its character instead "
+                "(e.g. 'leafy harbourside suburb with heritage terraces').")
+    return errors
+
+
 def instagram_text(post: dict) -> str:
     """The caption exactly as it will be published: body, blank line, hashtags."""
     tags = " ".join(post.get("hashtags") or [])
@@ -147,8 +199,9 @@ def validate_post_edit(post: dict, *, source_text: str) -> list[str]:
                 f"the limit is {GOOGLE_BUSINESS_MAX}."
             )
 
+    errors.extend(e[0].upper() + e[1:] for e in creative_errors(post))
     copy = " ".join([post.get("instagram_caption", ""), post.get("facebook_post", ""),
-                     post.get("google_business_post", "")])
+                     post.get("google_business_post", ""), image_text(post)])
     for problem in _banned(copy):
         errors.append(f"Remove {problem}.")
     invented = unverified_figures(copy, supplied)
@@ -165,6 +218,7 @@ def validate_campaign(
     *,
     now_local: datetime,
     source_text: str,
+    profile: dict | None = None,
 ) -> list[str]:
     """Every problem with the campaign, as instructions the agent can act on. Empty = valid."""
     errors: list[str] = []
@@ -254,8 +308,10 @@ def validate_campaign(
                     f"the limit is {GOOGLE_BUSINESS_MAX}."
                 )
 
+        for problem in creative_errors(p, profile=profile):
+            errors.append(f"{tag}: {problem}")
         copy = " ".join([p.get("instagram_caption", ""), p.get("facebook_post", ""),
-                         p.get("google_business_post", ""), p.get("image_headline", "")])
+                         p.get("google_business_post", ""), image_text(p)])
         for problem in _banned(copy):
             errors.append(f"{tag}: remove {problem}.")
         invented = unverified_figures(copy, supplied)

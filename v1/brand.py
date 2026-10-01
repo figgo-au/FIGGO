@@ -1,26 +1,47 @@
-"""Style references: images the customer uploads so the AI can see what they like.
+"""The brand kit: a business's logo, colours and its own photographs.
 
-An owner can describe their taste badly and recognise it instantly. Letting them upload a
-few posts or posters they like is a far better signal than a paragraph of brand voice, and
-it is what the image model will be shown as a reference once that lands.
+Following the playbook's onboarding starter pack (section 4.1), each upload has a kind:
 
-Stored on disk per business, with a small JSON sidecar for notes. It moves to object
-storage alongside the rest when the media does; callers only use these four functions.
+- **logo** -- one at a time; a new upload replaces the old. Drawn small on every post by
+  media/compositor.py, never redrawn by an image model.
+- **office** / **team** -- the business's real premises and people. The only pictures a
+  "people" post may use; with none uploaded, that post is a brand graphic, never an
+  invented staff photo.
+- **locality** -- real photographs of the suburbs the business works in, optionally
+  tagged with the suburb. Preferred over any AI illustration for "local" posts.
+- **style** -- references for the look the owner likes. Never published.
+
+Plus brand colours (suggested from the logo until the owner sets their own) and the
+playbook's rights acknowledgement: before anything that gets *published* is accepted, the
+owner confirms they may use it, including any identifiable people shown.
+
+Stored on disk per business with JSON sidecars. It moves to object storage alongside the
+rest when the media does; callers only use the functions here.
 """
 
 from __future__ import annotations
 
+import io
 import json
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from PIL import Image, UnidentifiedImageError
+
 import config
 
 ALLOWED = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
-MAX_BYTES = 8 * 1024 * 1024
-MAX_ASSETS = 24
+MAX_BYTES = 12 * 1024 * 1024
+MAX_ASSETS = 60
+KINDS = ("style", "logo", "office", "team", "locality")
+# Kinds that end up on a published post: these need the rights acknowledgement first.
+PUBLISHABLE = frozenset({"logo", "office", "team", "locality"})
+
+RIGHTS_TEXT = ("I confirm that I own or have permission to upload and use these images for "
+               "marketing, and that I have the necessary permission for identifiable people "
+               "shown in them.")
 
 _lock = threading.Lock()
 
@@ -42,6 +63,10 @@ def _index_path(business_id: str) -> Path:
     return _dir(business_id) / "index.json"
 
 
+def _settings_path(business_id: str) -> Path:
+    return _dir(business_id) / "settings.json"
+
+
 def _load(business_id: str) -> dict:
     path = _index_path(business_id)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -53,23 +78,62 @@ def _save(business_id: str, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def list_assets(business_id: str) -> list[dict]:
+def _load_settings(business_id: str) -> dict:
+    path = _settings_path(business_id)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _save_settings(business_id: str, data: dict) -> None:
+    path = _settings_path(business_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+# --- assets ----------------------------------------------------------------------------------
+
+
+def list_assets(business_id: str, kind: str | None = None) -> list[dict]:
     with _lock:
         data = _load(business_id)
-    return sorted(data.values(), key=lambda a: a["uploaded_at"], reverse=True)
+    assets = [{**a, "kind": a.get("kind", "style")} for a in data.values()]
+    if kind:
+        assets = [a for a in assets if a["kind"] == kind]
+    return sorted(assets, key=lambda a: a["uploaded_at"], reverse=True)
+
+
+def photos_of(business_id: str, kinds: tuple[str, ...], suburb: str = "") -> list[dict]:
+    """The business's own photos of the given kinds, oldest first so a cycle through them is
+    stable. Locality photos tagged with `suburb` come first when one is asked for."""
+    assets = [a for a in list_assets(business_id) if a["kind"] in kinds]
+    assets.sort(key=lambda a: a["uploaded_at"])
+    if suburb:
+        assets.sort(key=lambda a: (a.get("suburb") or "").strip().lower() != suburb.strip().lower())
+    return assets
 
 
 def save_asset(business_id: str, filename: str, content_type: str, blob: bytes,
-               note: str = "") -> dict:
+               note: str = "", kind: str = "style", suburb: str = "") -> dict:
+    if kind not in KINDS:
+        raise BrandError(f"kind must be one of {', '.join(KINDS)}")
+    if kind in PUBLISHABLE and not rights_acknowledged(business_id):
+        raise BrandError("Please confirm you have permission to use these images first.")
     if content_type not in ALLOWED:
         raise BrandError("Images only — JPG, PNG or WebP.")
     if len(blob) > MAX_BYTES:
-        raise BrandError(f"That file is {len(blob) // 1024 // 1024}MB. The limit is 8MB.")
+        raise BrandError(f"That file is {len(blob) // 1024 // 1024}MB. The limit is 12MB.")
+    try:
+        with Image.open(io.BytesIO(blob)) as probe:
+            probe.verify()   # a truncated or fake-extension file is refused before it's stored
+    except (UnidentifiedImageError, OSError):
+        raise BrandError("That doesn't look like a real image file.")
 
     with _lock:
         data = _load(business_id)
+        if kind == "logo":                     # one logo at a time: the new one replaces it
+            for old_id in [i for i, a in data.items() if a.get("kind") == "logo"]:
+                Path(data.pop(old_id)["path"]).unlink(missing_ok=True)
         if len(data) >= MAX_ASSETS:
-            raise BrandError(f"You can keep {MAX_ASSETS} references. Remove one first.")
+            raise BrandError(f"You can keep {MAX_ASSETS} images here. Remove one first.")
 
         asset_id = f"ref_{uuid.uuid4().hex[:10]}"
         path = _dir(business_id) / f"{asset_id}{ALLOWED[content_type]}"
@@ -78,20 +142,29 @@ def save_asset(business_id: str, filename: str, content_type: str, blob: bytes,
 
         asset = {
             "id": asset_id,
+            "kind": kind,
             "filename": filename[:120],
             "note": note[:200],
+            "suburb": suburb.strip()[:80],
             "content_type": content_type,
             "path": str(path),
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
         }
         data[asset_id] = asset
         _save(business_id, data)
+
+    if kind == "logo" and not get_settings(business_id).get("colours_set_by_owner"):
+        suggested = suggest_colours(path)
+        if suggested:
+            update_settings(business_id, primary=suggested[0], accent=suggested[1],
+                            set_by_owner=False)
     return asset
 
 
 def get_asset(business_id: str, asset_id: str) -> dict | None:
     with _lock:
-        return _load(business_id).get(asset_id)
+        a = _load(business_id).get(asset_id)
+    return {**a, "kind": a.get("kind", "style")} if a else None
 
 
 def delete_asset(business_id: str, asset_id: str) -> bool:
@@ -103,3 +176,99 @@ def delete_asset(business_id: str, asset_id: str) -> bool:
         Path(asset["path"]).unlink(missing_ok=True)
         _save(business_id, data)
     return True
+
+
+def logo_path(business_id: str) -> str | None:
+    logos = list_assets(business_id, "logo")
+    return logos[0]["path"] if logos and Path(logos[0]["path"]).exists() else None
+
+
+# --- colours and settings -----------------------------------------------------------------------
+
+
+def get_settings(business_id: str) -> dict:
+    with _lock:
+        return _load_settings(business_id)
+
+
+def update_settings(business_id: str, *, primary: str | None = None, accent: str | None = None,
+                    set_by_owner: bool = True) -> dict:
+    for value in (primary, accent):
+        if value is not None and not _is_hex(value):
+            raise BrandError("Colours must be hex codes like #1C3D44.")
+    with _lock:
+        s = _load_settings(business_id)
+        if primary:
+            s["primary"] = primary.upper()
+        if accent:
+            s["accent"] = accent.upper()
+        if set_by_owner:
+            s["colours_set_by_owner"] = True
+        _save_settings(business_id, s)
+        return s
+
+
+def acknowledge_rights(business_id: str) -> dict:
+    with _lock:
+        s = _load_settings(business_id)
+        s["rights_acknowledged_at"] = datetime.now(timezone.utc).isoformat()
+        _save_settings(business_id, s)
+        return s
+
+
+def rights_acknowledged(business_id: str) -> bool:
+    return bool(get_settings(business_id).get("rights_acknowledged_at"))
+
+
+def style_for(business_id: str, profile: dict) -> dict:
+    """What media/compositor.py needs to brand a post: colours, logo, name."""
+    s = get_settings(business_id)
+    return {
+        "name": profile.get("name") or "",
+        "primary": s.get("primary"),
+        "accent": s.get("accent"),
+        "logo_path": logo_path(business_id),
+    }
+
+
+def _is_hex(value: str) -> bool:
+    v = value.strip().lstrip("#")
+    return len(v) == 6 and all(c in "0123456789abcdefABCDEF" for c in v)
+
+
+def suggest_colours(path: Path | str) -> tuple[str, str] | None:
+    """A first guess at (primary, accent) from a logo's own colours -- the playbook's "let
+    the system extract a first guess from the logo", confirmed or changed by the owner.
+    Ignores transparent, near-white, near-black and grey pixels; None if nothing's left
+    (an all-black logo, say), and the default palette stays."""
+    import colorsys
+
+    try:
+        with Image.open(path) as im:
+            im = im.convert("RGBA")
+            im.thumbnail((160, 160))
+            pixels = [p[:3] for p in im.getdata() if p[3] > 200]
+    except (OSError, UnidentifiedImageError):
+        return None
+    vivid = []
+    for r, g, b in pixels:
+        h, l, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if 0.08 < l < 0.92 and sat > 0.22:
+            vivid.append((r, g, b))
+    if len(vivid) < 20:
+        return None
+    sample = Image.new("RGB", (len(vivid), 1))
+    sample.putdata(vivid)
+    palette = sample.quantize(colors=4).convert("RGB").getcolors(len(vivid)) or []
+    ranked = [c for _, c in sorted(palette, reverse=True)]
+
+    def hue(c):
+        return colorsys.rgb_to_hls(*(x / 255 for x in c))[0]
+
+    def as_hex(c):
+        return "#{:02X}{:02X}{:02X}".format(*c)
+
+    primary = ranked[0]
+    accent = next((c for c in ranked[1:] if min(abs(hue(c) - hue(primary)),
+                                                1 - abs(hue(c) - hue(primary))) > 0.08), None)
+    return as_hex(primary), as_hex(accent) if accent else "#E07A3F"

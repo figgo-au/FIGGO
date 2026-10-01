@@ -24,11 +24,11 @@ from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from business.profile import get_profile, profile_text
-from campaigns import rules, slots
+from campaigns import creative, rules, slots
 from campaigns.playbooks import CAMPAIGN_TYPES
 from contracts import PLATFORMS, CampaignSource
 from core.claude import ToolReply
-from media import autogen, compositor, generator
+from media import autogen, generator
 from pg_store import mark_baseline_generated
 from store import get_store, new_id, utcnow
 
@@ -93,12 +93,33 @@ _POST_SCHEMA = {
         "facebook_post": {"type": "string", "description": "Empty if not posting to Facebook."},
         "google_business_post": {"type": "string", "description": "Empty if not posting to Google Business Profile."},
         "hashtags": {"type": "array", "items": {"type": "string"}, "description": "3-5 tags, each '#Word'."},
-        "image_headline": {"type": "string", "description": "3-8 words set on the image."},
-        "image_brief": {"type": "string", "description": "What the image should show."},
+        "creative_family": {"type": "string", "enum": creative.FAMILY_NAMES,
+                            "description": "Which creative family this post belongs to."},
+        "visual": {"type": "string", "enum": creative.VISUALS,
+                   "description": "'graphic' for a list, a market note or an announcement best "
+                                  "set as designed type; 'photo' otherwise."},
+        "micro_label": {"type": "string",
+                        "description": "1-3 words set small above the headline, e.g. 'Local "
+                                       "knowledge', 'Seller advice', 'Just listed'."},
+        "image_headline": {"type": "string",
+                           "description": "2-6 words set large on the image: the one idea "
+                                          "someone notices first. Not a sentence."},
+        "key_points": {"type": "array", "items": {"type": "string"},
+                       "description": "Up to 3 short points set on a list graphic. Empty "
+                                      "unless visual is 'graphic' and the post is a list."},
+        "image_brief": {"type": "string",
+                        "description": "For the owner: which of their own photos would suit "
+                                       "this post, in one sentence. Never sent to the image model."},
+        "image_prompt": {"type": "string",
+                         "description": "For the image model: the scene to illustrate if this "
+                                        "post may use an illustration -- subject, setting, "
+                                        "light, mood, camera. No real place names, businesses, "
+                                        "people or text."},
         "rationale": {"type": "string", "description": "One sentence: why this post, on this day."},
     },
     "required": ["day", "date", "time", "angle", "platforms", "instagram_caption", "facebook_post",
-                 "google_business_post", "hashtags", "image_headline", "image_brief", "rationale"],
+                 "google_business_post", "hashtags", "creative_family", "visual", "micro_label",
+                 "image_headline", "key_points", "image_brief", "image_prompt", "rationale"],
     "additionalProperties": False,
 }
 
@@ -146,8 +167,11 @@ EDIT_POST = {
             "facebook_post": {"type": ["string", "null"], "description": "New Facebook post, or null to leave unchanged."},
             "google_business_post": {"type": ["string", "null"], "description": "New Google Business post, or null to leave unchanged."},
             "hashtags": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New 3-5 hashtags, or null to leave unchanged."},
+            "image_headline": {"type": ["string", "null"], "description": "New 2-6 word headline on the image, or null to leave unchanged."},
+            "micro_label": {"type": ["string", "null"], "description": "New 1-3 word label above the headline, or null to leave unchanged."},
         },
-        "required": ["day", "instagram_caption", "facebook_post", "google_business_post", "hashtags"],
+        "required": ["day", "instagram_caption", "facebook_post", "google_business_post", "hashtags",
+                     "image_headline", "micro_label"],
         "additionalProperties": False,
     },
 }
@@ -155,17 +179,17 @@ EDIT_POST = {
 GENERATE_POST_IMAGE = {
     "name": "generate_post_image",
     "description": (
-        "Generate a new background photo or graphic for one post and recompose it -- the "
-        "headline, day badge and footer stay exactly as they are; only the picture behind "
-        "them changes. Use this when the customer doesn't like the *photo* itself: wrong "
-        "subject, wrong mood, wrong style. Not for changing the caption or the day -- "
-        "edit_post and save_campaign are for that.\n\n"
-        "For a post whose campaign type depicts an actual property (new_listing, "
-        "price_reduction, open_home, just_sold), the image is never an AI picture of the "
-        "house -- that would mislead a buyer. It uses a photo the customer uploaded if there "
-        "is one, otherwise a neighbourhood shot of the suburb, and your brief is ignored. If "
-        "it's refused, tell the customer why in one sentence (usually: upload a photo of the "
-        "property); their current image is untouched."
+        "Give one post a new picture and re-render it -- the headline and label stay "
+        "exactly as they are; only the picture changes. Use this when the customer doesn't "
+        "like the *picture* itself: wrong subject, wrong mood, wrong style. To change the "
+        "words on the image use edit_post; for the caption or the day, edit_post or "
+        "save_campaign.\n\n"
+        "What a post may show is fixed by its creative family, not by your brief: offer and "
+        "proof posts only ever show the customer's own property photos, people posts only "
+        "their own office and team photos -- never an illustration standing in for them. "
+        "Local and advice posts may get a new illustration from your brief, except in a "
+        "campaign about an actual property. When a post can't get a different picture, the "
+        "reply says what the customer can upload; tell them in one sentence."
     ),
     "strict": True,
     "input_schema": {
@@ -175,9 +199,9 @@ GENERATE_POST_IMAGE = {
             "brief": {
                 "type": "string",
                 "description": (
-                    "What the new image should show, a few words -- e.g. 'a bright modern "
-                    "kitchen with morning light', 'a coffee cup on a wooden table, warm and "
-                    "cosy'. Ignored when a real uploaded photo is used instead."
+                    "The scene the new illustration should show, as art direction -- e.g. "
+                    "'a bright modern kitchen in morning light, eye-level, calm'. No real "
+                    "place names, people or text. Ignored where only real photos are allowed."
                 ),
             },
         },
@@ -245,7 +269,8 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     # Named rule_source, not source: ctx.source (customer/baseline) is a different concept
     # -- this is the text rules.py checks proposed figures against, not who started the turn.
     rule_source = "\n".join(ctx.source_texts) + "\n" + profile_text(profile)
-    problems = rules.validate_campaign(args, now_local=now, source_text=rule_source)
+    problems = rules.validate_campaign(args, now_local=now, source_text=rule_source,
+                                       profile=profile)
     if problems:
         return ToolReply(
             "NOT SAVED. Fix every problem below, then call save_campaign again:\n"
@@ -275,6 +300,8 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
 
     campaign_id = ctx.campaign_id or new_id("cmp")
     total = len(args["posts"])
+    campaign_stub = {"id": campaign_id, "campaign_type": args["campaign_type"],
+                     "business_id": ctx.business_id}
     posts = []
     for raw in sorted(args["posts"], key=lambda p: p["day"]):
         local_dt = datetime.combine(date.fromisoformat(raw["date"]),
@@ -294,7 +321,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
             "facebook_post": raw["facebook_post"],
             "google_business_post": raw["google_business_post"],
             "hashtags": raw["hashtags"],
-            "image_headline": raw["image_headline"],
+            "image_headline": html.unescape(raw["image_headline"]),
             "image_brief": raw["image_brief"],
             "rationale": raw["rationale"],
             "media_path": None,
@@ -304,9 +331,15 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
             "error": None,
             "approved_at": None,
             "source": ctx.origin,
+            "creative": {
+                "family": raw["creative_family"],
+                "visual": raw["visual"],
+                "micro_label": html.unescape(raw["micro_label"]),
+                "key_points": [html.unescape(k) for k in raw["key_points"]],
+                "image_prompt": raw["image_prompt"],
+            },
         }
-        post["media_path"] = str(compositor.render(post=post, business_name=profile["name"],
-                                                    total_days=total, local_dt=local_dt))
+        post.update(autogen.first_render(post, campaign_stub, profile))
         posts.append(post)
 
     # One post per platform per local day, across every campaign this business has. Customer
@@ -364,8 +397,8 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         mark_baseline_generated(ctx.business_id)
     ctx.campaign_id = campaign_id
     ctx.changed_this_turn = True
-    # Every post starts on the text card and gets its generated image in the background --
-    # saving never waits on the image calls; see media/autogen.py.
+    # Every post starts as its brand graphic and gets the picture it's allowed in the
+    # background -- saving never waits on image calls; see media/autogen.py.
     autogen.start(ctx.business_id, campaign_id)
 
     message = (f"Saved campaign {campaign_id}: {total} posts, all awaiting the customer's approval. "
@@ -399,9 +432,15 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
         )
 
     fields = {k: args[k] for k in _EDITABLE_FIELDS if args.get(k) is not None}
-    if not fields:
+    if args.get("image_headline") is not None:
+        fields["image_headline"] = html.unescape(args["image_headline"])
+    new_label = args.get("micro_label")
+    if not fields and new_label is None:
         return ToolReply("Nothing to change -- every field was left null.", is_error=True)
-    candidate = {**post, **fields}
+    spec = dict(creative.creative_of(post, campaign["campaign_type"]))
+    if new_label is not None:
+        spec["micro_label"] = html.unescape(new_label)
+    candidate = {**post, **fields, "creative": spec}
 
     profile = get_profile(ctx.business_id)
     # Named rule_source, not source: ctx.source (customer/baseline) is a different concept
@@ -414,7 +453,10 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
             is_error=True,
         )
 
-    get_store().update_post(post["id"], **fields)
+    store = get_store()
+    updated = store.update_post(post["id"], **fields, creative=spec)
+    if "image_headline" in fields or new_label is not None:
+        autogen.rerender(updated, campaign, profile, store)
     ctx.changed_this_turn = True
     return ToolReply(f"Day {args['day']} updated. Every other day in the campaign is untouched.")
 
@@ -440,19 +482,26 @@ def _generate_post_image(ctx: ToolContext, args: dict) -> ToolReply:
         )
 
     profile = get_profile(ctx.business_id)
-    # Same source decision as the automatic pass and the Regenerate button -- see
-    # media/autogen.background_for for what a listing-type post is allowed to show.
+    # Same decision as the automatic pass and the Regenerate button: media/autogen.resolve.
     try:
-        background = autogen.background_for(post, campaign, profile, brief=args["brief"])
+        picture, layout = autogen.resolve(post, campaign, profile, brief=args["brief"],
+                                          rotate=True)
     except autogen.NoBackground as exc:
         return ToolReply(f"NOT GENERATED. Day {args['day']}: {exc} Their current image stays "
                          "as it is.", is_error=True)
     except generator.GenerationError as exc:
         return ToolReply(f"NOT GENERATED. The image model failed: {exc}", is_error=True)
+    if picture.image is None:
+        return ToolReply(f"NOT GENERATED. Day {args['day']} can't show a different picture: "
+                         f"{autogen.why_no_picture(post, campaign)} Their current image stays "
+                         "as it is.", is_error=True)
 
-    autogen.refresh_image(post, campaign, profile, get_store(), background=background)
+    autogen.apply(post, campaign, profile, get_store(), picture, layout)
     ctx.changed_this_turn = True
-    return ToolReply(f"Day {args['day']}'s image has been regenerated. Nothing else about the post changed.")
+    shown = {"customer_photo": "one of the customer's own property photos",
+             "business_photo": "one of the business's own photos",
+             "ai_generated": "a new illustration"}.get(picture.source, "a new picture")
+    return ToolReply(f"Day {args['day']} now shows {shown}. Nothing else about the post changed.")
 
 
 def dispatch(name: str, args: dict, ctx: ToolContext) -> ToolReply:

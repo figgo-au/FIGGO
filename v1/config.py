@@ -52,15 +52,23 @@ PUBLISHER = os.getenv("PUBLISHER", "zernio" if ZERNIO_API_KEY else "dryrun")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+# gpt-image-2.5-flare: OpenAI's fast everyday image model, the playbook's primary pick --
+# confirmed on this account's model list. It takes custom sizes, so posts are generated at
+# native 4:5 rather than cropped out of a 2:3 frame.
+OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-flare")
+OPENAI_IMAGE_QUALITY = os.getenv("OPENAI_IMAGE_QUALITY", "medium")
 IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "")
-# Every post gets a generated background the moment its campaign saves (demo phase: cost
-# decisions come later). "0" goes back to generating only on request.
+# Posts whose creative family allows an illustration get one the moment their campaign
+# saves. Which posts may have one at all is policy, not configuration: see
+# campaigns/creative.py. "0" goes back to generating only on request.
 AUTO_GENERATE_IMAGES = os.getenv("AUTO_GENERATE_IMAGES", "1") == "1"
-# Listing-type posts (new listing, open home, just sold, price change) can't show an AI
-# picture of the property. With this on and no uploaded photo, they get a neighbourhood /
-# lifestyle shot of the suburb instead -- never the house. "0" leaves them on the text card.
-AI_LIFESTYLE_FOR_PROPERTY_POSTS = os.getenv("AI_LIFESTYLE_FOR_PROPERTY_POSTS", "1") == "1"
+# Every AI image is checked by a vision model before it's used (media/qa.py): no invented
+# text or signage, no identifiable people, room left for the headline. "0" skips the check.
+IMAGE_QA = os.getenv("IMAGE_QA", "1") == "1"
+IMAGE_QA_MODEL = os.getenv("IMAGE_QA_MODEL", "claude-sonnet-5-5")
+# AI backgrounds carry a small "AI-generated illustration" line on the image itself -- the
+# composite we publish loses the generator's own provenance metadata. "0" turns it off.
+AI_IMAGE_LABEL = os.getenv("AI_IMAGE_LABEL", "1") == "1"
 
 # --- Scheduler ---------------------------------------------------------------
 

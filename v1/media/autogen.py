@@ -1,163 +1,390 @@
-"""Where a post's background comes from, and generating them for a whole campaign.
+"""Where every post's picture comes from, and rendering it -- one decision used by every path
+that touches a post's image: the automatic pass after a campaign saves, the agent's
+generate_post_image tool, the "Regenerate photo" button, and a re-render after the owner
+edits a headline or adds photos.
 
-One decision, used by every path that puts a picture behind a post -- the automatic pass
-after a campaign saves, the agent's generate_post_image tool, and the "Regenerate photo"
-button -- so the three can never disagree about what a listing post is allowed to show:
+The pipeline (playbook section 21), per post:
 
-- **Listing-type posts** (campaigns/playbooks.REQUIRES_REAL_PHOTO) show a photo the
-  customer uploaded, cycling through them by day. With none uploaded, and
-  config.AI_LIFESTYLE_FOR_PROPERTY_POSTS on, they get an AI neighbourhood shot of the
-  suburb -- never the house, which would mislead a buyer. Otherwise they keep the card.
-- **Everything else** gets an AI image from the post's own image_brief (or a brief the
-  customer supplied when regenerating) -- except a brief about the business itself (its
-  team, office, shopfront or contact details), which gets the neighbourhood shot too.
+1. **Creative spec** -- the post's family, headline, micro label and machine-facing scene
+   (campaigns/creative.py; posts saved before the spec existed get a safe inferred one).
+2. **Asset resolver** -- the best permitted source, in order: the campaign's own uploaded
+   photos (offer, proof), the business's own photos (people, local), an AI illustration
+   (local, advice -- never in a campaign about an actual property), else a designed brand
+   graphic. Real always beats generated.
+3. **Generation + visual QA** -- an AI image is checked by a vision model (media/qa.py);
+   a failure is retried once with the reason as feedback, then the post becomes a graphic.
+4. **Deterministic render** -- media/compositor.py sets every word, the logo and any
+   disclosure ("AI-generated illustration", "Location shot").
+5. **Provenance** -- what was used, from where, by which model, with the QA verdict, stored
+   on the post (`creative.provenance`), and the normalised background kept on disk so a
+   headline edit or a new logo re-renders for free.
 
 Automatic generation runs on background threads after the campaign is saved: saving never
-waits on a dozen image calls, and the calendar fills in as each one lands (the dashboard
-refreshes every 10 seconds). A post whose generation fails simply keeps its text card.
+waits on image calls, and the calendar fills in as each lands. Until then -- and for good if
+a post's family allows no picture -- the post is its brand graphic.
 
-    python -m media.autogen <business_id>          # backfill open posts still on their card
-    python -m media.autogen <business_id> --all    # regenerate every open post's image
+    python -m media.autogen <business_id>          # fill open posts still on a graphic
+    python -m media.autogen <business_id> --all    # re-resolve every open post's picture
 """
 
 from __future__ import annotations
 
 import contextvars
 import logging
-import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from PIL import Image, UnidentifiedImageError
 
+import brand
 import config
-from campaigns.playbooks import REQUIRES_REAL_PHOTO
-from media import compositor, generator, uploads
+from campaigns import creative as policy
+from media import compositor, generator, qa, rules, uploads
 
 log = logging.getLogger(__name__)
 
 OPEN_STATUSES = ("awaiting_approval", "scheduled", "expired")
 PARALLEL = 4   # image calls in flight at once, per campaign
 
-# Briefs about the business itself -- its team, office, shopfront, contact details. An image
-# model asked for these draws them regardless of any "no people, no text" instruction (seen
-# live: a posed, invented "team", and a sign with a made-up address and 1800 number), and
-# either one presented as a real business's is misleading. They get the neighbourhood instead.
-_ABOUT_THE_BUSINESS = re.compile(
-    r"\b(team|staff|office|shop ?front|storefront|contact details|headshots?|portraits?)\b", re.I)
-
 
 class NoBackground(Exception):
     """There's nothing allowed to put behind this post; the message says why, in words fit
     for the customer or the agent. `reason` is one of "needs_photo", "bad_photo",
-    "not_configured" -- for callers that map it to a status code."""
+    "not_configured", "qa_failed" -- for callers that map it to a status code."""
 
     def __init__(self, message: str, reason: str):
         super().__init__(message)
         self.reason = reason
 
 
-def background_for(post: dict, campaign: dict, profile: dict, brief: str | None = None) -> Image.Image:
-    """The picture to put behind `post`. Raises NoBackground when there isn't one it's
-    allowed to use, and generator.GenerationError when a provider is set but fails."""
-    if campaign["campaign_type"] in REQUIRES_REAL_PHOTO:
-        photos = uploads.list_photos(campaign["id"])
-        if photos:
-            chosen = photos[(post.get("day", 1) - 1) % len(photos)]
-            try:
-                return Image.open(chosen["path"])
-            except (OSError, UnidentifiedImageError) as exc:
-                raise NoBackground(f"couldn't open the uploaded photo: {exc}", "bad_photo") from exc
-        if not config.AI_LIFESTYLE_FOR_PROPERTY_POSTS:
-            raise NoBackground(
-                f"a {campaign['campaign_type']} post has to use a real photo of the property, "
-                "not an AI image -- upload one or two photos of it first.", "needs_photo")
-        img = _neighbourhood(profile)
+@dataclass
+class Picture:
+    """A resolved background: the image, where it came from, and its paper trail."""
+    image: Image.Image | None
+    source: str                      # customer_photo | business_photo | ai_generated | graphic
+    provenance: dict = field(default_factory=dict)
+
+
+# --- resolving the picture ------------------------------------------------------------------
+
+
+def _open(path: str) -> Image.Image:
+    try:
+        img = Image.open(path)
+        img.load()
+        return img
+    except (OSError, UnidentifiedImageError) as exc:
+        raise NoBackground(f"couldn't open the uploaded photo: {exc}", "bad_photo") from exc
+
+
+def _real_photo(post: dict, campaign: dict, profile: dict, family: str, *,
+                rotate: bool = False) -> Picture | None:
+    """The real photo this family may use, cycling through the set by day so consecutive
+    posts don't repeat one. `rotate` (an explicit regenerate) moves past the photo the post
+    already shows, so the button visibly does something when there's more than one."""
+    kinds = policy.REAL_SOURCES.get(family, ())
+    if "campaign" in kinds:
+        photos, source = uploads.list_photos(campaign["id"]), "customer_photo"
     else:
-        wanted = brief or post.get("image_brief") or post.get("angle", "")
-        img = _neighbourhood(profile) if _ABOUT_THE_BUSINESS.search(wanted) \
-            else generator.generate_background(wanted)
-    if img is None:
-        raise NoBackground("image generation isn't turned on for this account yet.", "not_configured")
-    return img
+        photos, source = [], "business_photo"
+        if kinds:
+            photos = brand.photos_of(campaign.get("business_id") or profile.get("id", ""),
+                                     tuple(kinds), suburb=profile.get("suburb", ""))
+    if not photos:
+        return None
+    ids = [x["id"] for x in photos]
+    index = (int(post.get("day") or 1) - 1) % len(photos)
+    current = ((post.get("creative") or {}).get("provenance") or {}).get("asset_id")
+    if rotate and len(photos) > 1 and current in ids:
+        index = (ids.index(current) + 1) % len(photos)
+    chosen = photos[index]
+    return Picture(_open(chosen["path"]), source,
+                   {"source": source, "asset_id": chosen["id"],
+                    "asset_kind": chosen.get("kind", "campaign"),
+                    "suburb": chosen.get("suburb", "")})
 
 
-def _neighbourhood(profile: dict) -> Image.Image | None:
-    return generator.generate_background(
-        generator.lifestyle_prompt(profile.get("suburb", ""), profile.get("state", "")),
-        raw_prompt=True)
+def _ai_picture(post: dict, spec: dict, profile: dict, layout: str, brief: str | None) -> Picture:
+    scene = (brief or spec.get("image_prompt") or post.get("angle") or "").strip()
+    if not scene:
+        raise NoBackground("this post has no scene to illustrate.", "needs_photo")
+    industry = profile.get("industry") or "real_estate"
+    composition = policy.COMPOSITION_HINTS.get(layout, "")
+    attempts, feedback = [], ""
+    for _ in range(2):                    # one retry, with what was wrong as feedback
+        prompt = generator.build_prompt(scene, industry=industry, composition=composition,
+                                        feedback=feedback)
+        made = generator.generate(prompt)
+        if made is None:
+            raise NoBackground("image generation isn't turned on for this account yet.",
+                               "not_configured")
+        verdict = qa.check(made.image, layout=layout, industry=industry)
+        attempts.append({"model": made.model, "seconds": made.seconds, "usage": made.usage,
+                         "qa": verdict.as_dict()})
+        if verdict.passed:
+            return Picture(made.image, "ai_generated", {
+                "source": "ai_generated", "provider": made.provider, "model": made.model,
+                "prompt": prompt, "scene": scene, "attempts": attempts,
+                "qa": verdict.as_dict()})
+        feedback = verdict.reason
+        log.info("image for %s failed its check (%s); %s", post.get("id"), verdict.reason,
+                 "retrying" if len(attempts) < 2 else "using a graphic")
+    raise NoBackground(f"the generated image didn't pass its check twice ({feedback}).",
+                       "qa_failed")
 
 
-def refresh_image(post: dict, campaign: dict, profile: dict, store, *,
-                  background: Image.Image) -> dict:
-    """Recompose `post` over `background` under a fresh file name, point the post at it, and
-    remove the file it replaces. A new name means a new URL, so a browser that already
-    showed the old picture shows the new one instead of its cached copy."""
-    # Read before update_post: the JSON store hands out its own dicts, so `post` may be the
-    # very object the update rewrites.
-    old = post.get("media_path")
-    local_dt = datetime.fromisoformat(post["scheduled_at"]).astimezone(ZoneInfo(profile["timezone"]))
-    path = compositor.render(post=post, business_name=profile["name"],
-                             total_days=len(campaign["posts"]), local_dt=local_dt,
-                             background=background, name=f"{post['id']}-{uuid.uuid4().hex[:8]}")
-    updated = store.update_post(post["id"], media_path=str(path))
-    if old and Path(old) != path and Path(old).parent == Path(config.MEDIA_DIR):
+def resolve(post: dict, campaign: dict, profile: dict, *, brief: str | None = None,
+            allow_ai: bool = True, rotate: bool = False) -> tuple[Picture, str]:
+    """The picture this post should use and the layout to set it in. Real photos first; an
+    AI illustration only where policy allows it; otherwise a brand graphic (image None).
+
+    A `brief` is an explicit request for a particular picture (the owner's or the agent's):
+    where an illustration is allowed it's honoured over the real photos, and where it isn't
+    it's ignored. Raises NoBackground only for a failure worth telling someone about (a
+    broken upload, a failed generation) -- "no picture is allowed here" is a graphic, not an
+    error."""
+    spec = policy.creative_of(post, campaign["campaign_type"])
+    family = spec.get("family", "advice")
+    ai_family = allow_ai and policy.ai_allowed(family, campaign["campaign_type"])
+    may_ai = ai_family and generator.is_enabled()
+    if brief and ai_family and not may_ai:
+        raise NoBackground("image generation isn't turned on for this account yet.",
+                           "not_configured")
+    if brief and may_ai:
+        layout = policy.layout_for(post, photo=True)
+        return _ai_picture(post, spec, profile, layout, brief), layout
+    if spec.get("visual") != "graphic" or brief:
+        real = _real_photo(post, campaign, profile, family, rotate=rotate)
+        if real is not None:
+            return real, policy.layout_for(post, photo=True)
+        if may_ai:
+            layout = policy.layout_for(post, photo=True)
+            return _ai_picture(post, spec, profile, layout, None), layout
+    return Picture(None, "graphic", {"source": "graphic"}), policy.layout_for(post, photo=False)
+
+
+def why_no_picture(post: dict, campaign: dict) -> str:
+    """For a post that resolved to a graphic: what would give it a photo, in the owner's
+    terms -- shown in the UI and told to the agent."""
+    spec = policy.creative_of(post, campaign["campaign_type"])
+    family = spec.get("family")
+    if spec.get("visual") == "graphic":
+        return "This post is designed as a graphic."
+    if policy.ai_allowed(family or "", campaign["campaign_type"]) and not generator.is_enabled():
+        return "Image generation isn't turned on for this account yet."
+    if family in ("offer", "proof"):
+        return "Add photos of the property to this campaign and this post will use them."
+    if family == "people":
+        return "Add photos of your office or team in Brand & style and this post will use them."
+    if family == "local":
+        return "Add photos of your area in Brand & style and this post will use them."
+    return "This post is designed as a graphic."
+
+
+# --- rendering ---------------------------------------------------------------------------------
+
+
+def _save_background(post: dict, img: Image.Image) -> str:
+    """The normalised picture, kept so later re-renders never need it fetched or paid for
+    again."""
+    bg, _ = rules.normalize(img)
+    folder = Path(config.MEDIA_DIR) / "backgrounds"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{post['id']}-{uuid.uuid4().hex[:8]}.jpg"
+    bg.save(path, "JPEG", quality=92)
+    return str(path)
+
+
+def _replace_file(old: str | None, new: str, folder: Path) -> None:
+    if old and Path(old) != Path(new) and Path(old).parent == folder:
         Path(old).unlink(missing_ok=True)
+
+
+def _render(post: dict, campaign: dict, profile: dict, picture: Picture,
+            layout: str) -> tuple[dict, Path]:
+    """Render `post` with `picture` in `layout`: the creative to store and the new file."""
+    spec = dict(policy.creative_of(post, campaign["campaign_type"]))
+    labels = policy.labels_for(source=picture.source, family=spec.get("family", ""),
+                               campaign_type=campaign["campaign_type"])
+    if not config.AI_IMAGE_LABEL:
+        labels = [x for x in labels if x != policy.AI_LABEL]
+    style = brand.style_for(campaign.get("business_id") or profile.get("id", ""), profile)
+
+    spec.update(layout=layout, source=picture.source, labels=labels,
+                provenance={**picture.provenance,
+                            "rendered_at": datetime.now(timezone.utc).isoformat()})
+    spec["background_path"] = (_save_background(post, picture.image)
+                               if picture.image is not None else None)
+    spec["why_no_picture"] = why_no_picture(post, campaign) if picture.image is None else None
+    path = compositor.render(post={**post, "creative": spec}, style=style,
+                             background=picture.image, layout=layout, labels=labels,
+                             name=f"{post['id']}-{uuid.uuid4().hex[:8]}")
+    return spec, path
+
+
+def first_render(post: dict, campaign: dict, profile: dict) -> dict:
+    """A brand-new post's first image, before it has ever been saved: its brand graphic,
+    shown until (and unless) a picture is resolved for it. Returns the fields to store."""
+    spec, path = _render(post, campaign, profile, Picture(None, "graphic", {"source": "graphic"}),
+                         policy.layout_for(post, photo=False))
+    return {"media_path": str(path), "creative": spec}
+
+
+def apply(post: dict, campaign: dict, profile: dict, store, picture: Picture, layout: str) -> dict:
+    """Render `post` with `picture` in `layout`, record the creative and its provenance on
+    the post, and remove the files it replaces. A fresh file name each time means a fresh
+    URL, so a browser that already showed the old picture shows the new one."""
+    old_media = post.get("media_path")
+    old_bg = (post.get("creative") or {}).get("background_path")
+    spec, path = _render(post, campaign, profile, picture, layout)
+    updated = store.update_post(post["id"], media_path=str(path), creative=spec)
+    _replace_file(old_media, str(path), Path(config.MEDIA_DIR))
+    _replace_file(old_bg, spec["background_path"] or "", Path(config.MEDIA_DIR) / "backgrounds")
     return updated
 
 
-def still_on_its_card(post: dict) -> bool:
-    """Only a campaign save draws the plain text card, and it names the file after the post;
-    every background since has a suffixed name (see refresh_image)."""
-    return not post.get("media_path") or Path(post["media_path"]).stem == post["id"]
+def rerender(post: dict, campaign: dict, profile: dict, store) -> dict:
+    """Recompose with the picture the post already has -- after a headline edit, a new logo
+    or new brand colours. Free and instant: nothing is fetched or generated."""
+    spec = policy.creative_of(post, campaign["campaign_type"])
+    bg_path = spec.get("background_path")
+    image = None
+    if bg_path and Path(bg_path).exists():
+        image = _open(bg_path)
+    source = spec.get("source") if image is not None else "graphic"
+    layout = spec.get("layout") or policy.layout_for(post, photo=image is not None)
+    picture = Picture(image, source or "graphic", spec.get("provenance") or {"source": "graphic"})
+    return apply(post, campaign, profile, store, picture, layout)
 
 
-def generate_for_campaign(business_id: str, campaign_id: str, *, only_missing: bool = False) -> int:
-    """Give every open post in the campaign a generated background -- or, with
-    `only_missing`, just the ones still on their text card. Returns how many got one. One
-    post failing never stops the others -- it keeps its text card."""
+def refresh(post: dict, campaign: dict, profile: dict, store, *, brief: str | None = None,
+            allow_ai: bool = True, rotate: bool = False) -> dict:
+    """Resolve the picture afresh and render it. Raises NoBackground for a real failure."""
+    picture, layout = resolve(post, campaign, profile, brief=brief, allow_ai=allow_ai,
+                              rotate=rotate)
+    return apply(post, campaign, profile, store, picture, layout)
+
+
+# --- whole campaigns -------------------------------------------------------------------------------
+
+
+def on_graphic(post: dict) -> bool:
+    """Still showing a brand graphic (or never rendered with a creative at all)."""
+    spec = post.get("creative") or {}
+    return spec.get("source", "graphic") == "graphic"
+
+
+def generate_for_campaign(business_id: str, campaign_id: str, *, only_missing: bool = False,
+                          families: tuple[str, ...] | None = None) -> int:
+    """Give every open post in the campaign the best picture it's allowed -- or, with
+    `only_missing`, just the ones still on a graphic, and with `families`, just those
+    families (after the owner adds office photos, say). Returns how many now have a
+    picture. One post failing never stops the others -- it stays a graphic."""
     from business.profile import get_profile
     from store import get_store
 
-    if not generator.is_enabled():
-        return 0
     store = get_store(business_id)
     campaign = store.get_campaign(campaign_id)
     if campaign is None:
         return 0
     profile = get_profile(business_id)
 
+    def wanted(p: dict) -> bool:
+        if p["status"] not in OPEN_STATUSES:
+            return False
+        if only_missing and not on_graphic(p):
+            return False
+        fam = policy.creative_of(p, campaign["campaign_type"]).get("family")
+        return families is None or fam in families
+
     def one(post: dict) -> bool:
         try:
-            refresh_image(post, campaign, profile, store,
-                          background=background_for(post, campaign, profile))
-            return True
+            picture, layout = resolve(post, campaign, profile)
+            if picture.image is None and on_graphic(post) and post.get("creative"):
+                return False                     # already the graphic it would become
+            updated = apply(post, campaign, profile, store, picture, layout)
+            return (updated.get("creative") or {}).get("source") != "graphic"
         except (NoBackground, generator.GenerationError) as exc:
-            log.warning("no image for %s (day %s): %s", post["id"], post.get("day"), exc)
+            log.warning("no picture for %s (day %s): %s", post["id"], post.get("day"), exc)
         except Exception:                        # never let one post take the batch down
-            log.exception("image generation for %s crashed", post["id"])
+            log.exception("picture for %s crashed", post["id"])
         return False
 
-    todo = [p for p in campaign["posts"] if p["status"] in OPEN_STATUSES
-            and (still_on_its_card(p) or not only_missing)]
+    todo = [p for p in campaign["posts"] if wanted(p)]
     with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
         done = sum(pool.map(one, todo))
-    log.info("generated %d/%d images for campaign %s", done, len(todo), campaign_id)
+    log.info("pictures for %d/%d posts in campaign %s", done, len(todo), campaign_id)
     return done
+
+
+def generate_for_business(business_id: str, *, families: tuple[str, ...]) -> int:
+    """After the owner adds brand photos: fill every campaign's open posts of those
+    families that are still on a graphic. Uses only what's now available -- this is about
+    real photos arriving, so it never starts new AI generations."""
+    from store import get_store
+
+    total = 0
+    for c in get_store(business_id).list_campaigns():
+        total += generate_for_campaign(business_id, c["id"], only_missing=True, families=families)
+    return total
 
 
 def start(business_id: str, campaign_id: str) -> None:
     """Run generate_for_campaign on a background thread, carrying the caller's context --
     the request's identity travels in a ContextVar, and a bare thread would see none."""
-    if not (config.AUTO_GENERATE_IMAGES and generator.is_enabled()):
+    if not config.AUTO_GENERATE_IMAGES:
         return
+    _background(generate_for_campaign, business_id, campaign_id, name=f"images-{campaign_id}")
+
+
+def rerender_business(business_id: str) -> int:
+    """Redraw every open post that was rendered under the creative system -- after a new
+    logo or new brand colours. Free: each keeps its own picture. Posts from before the
+    creative system kept no separate background, so they're left exactly as they are rather
+    than lose a picture that can't be recovered."""
+    from business.profile import get_profile
+    from store import get_store
+
+    store = get_store(business_id)
+    profile = get_profile(business_id)
+    done = 0
+    for campaign in store.list_campaigns():
+        for post in campaign["posts"]:
+            spec = post.get("creative") or {}
+            if post["status"] not in OPEN_STATUSES or not spec.get("layout"):
+                continue
+            try:
+                rerender(post, campaign, profile, store)
+                done += 1
+            except Exception:
+                log.exception("re-render of %s failed", post["id"])
+    return done
+
+
+def start_business_fill(business_id: str, families: tuple[str, ...]) -> None:
+    _background(generate_for_business, business_id, families=families,
+                name=f"brand-fill-{business_id}")
+
+
+def start_business_rerender(business_id: str) -> None:
+    _background(rerender_business, business_id, name=f"brand-rerender-{business_id}")
+
+
+def start_campaign_fill(business_id: str, campaign_id: str, families: tuple[str, ...]) -> None:
+    """After new photos arrive for one campaign: its posts of these families re-pick from
+    the full set, so consecutive days show different photos."""
+    _background(generate_for_campaign, business_id, campaign_id, families=families,
+                name=f"photo-fill-{campaign_id}")
+
+
+def _background(fn, *args, name: str, **kwargs) -> None:
     context = contextvars.copy_context()
-    threading.Thread(target=lambda: context.run(generate_for_campaign, business_id, campaign_id),
-                     name=f"images-{campaign_id}", daemon=True).start()
+    threading.Thread(target=lambda: context.run(fn, *args, **kwargs), name=name,
+                     daemon=True).start()
 
 
 if __name__ == "__main__":        # backfill; see the module docstring
@@ -170,4 +397,4 @@ if __name__ == "__main__":        # backfill; see the module docstring
     redo_all = "--all" in sys.argv[2:]
     for c in get_store(bid).list_campaigns():
         n = generate_for_campaign(bid, c["id"], only_missing=not redo_all)
-        print(c["title"], "->", n, "images")
+        print(c["title"], "->", n, "with pictures")

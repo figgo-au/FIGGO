@@ -1,5 +1,5 @@
-"""media.autogen: which picture goes behind each post, and the whole-campaign pass that runs
-after a save. The image model is always stubbed -- nothing here reaches a provider."""
+"""media.autogen: which picture each post may use, and the pipeline that renders it. The
+image model and the vision check are always stubbed -- nothing here reaches a provider."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+import brand
 import config
 from business.profile import DEMO_BUSINESS
-from campaigns import agent
+from campaigns import agent, creative
 from core import claude
-from media import autogen, generator, uploads
+from media import autogen, generator, qa, uploads
 from tests.conftest import BRIEF, FakeClaude, make_campaign, make_post, response, text, tool_use
 
 BID = DEMO_BUSINESS["id"]
@@ -29,14 +30,16 @@ def _fresh_sessions():
 @pytest.fixture
 def model(monkeypatch):
     """A working image provider that records every prompt it's asked for."""
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
+    calls: list[str] = []
 
     def fake(prompt, **kw):
-        calls.append((prompt, kw))
-        return Image.new("RGB", (900, 1200), (30, 80, 120))
+        calls.append(prompt)
+        return generator.Generated(image=Image.new("RGB", (1088, 1360), (30, 80, 120)),
+                                   provider="openai", model="gpt-image-test", seconds=0.1,
+                                   usage={"output_tokens": 400})
 
-    monkeypatch.setattr(generator, "generate_background", fake)
+    monkeypatch.setattr(generator, "generate", fake)
     return calls
 
 
@@ -48,89 +51,244 @@ def save(campaign: dict) -> dict:
     return agent.handle_message(BRIEF)["campaign"]
 
 
-def _jpeg() -> bytes:
+def campaign_of(n=3, campaign_type="general", **post_fields) -> dict:
+    return make_campaign(n=n, campaign_type=campaign_type,
+                         posts=[make_post(d, **post_fields) for d in range(1, n + 1)])
+
+
+def _jpeg(colour=(200, 180, 150)) -> bytes:
     buf = io.BytesIO()
-    Image.new("RGB", (1600, 1200), (200, 180, 150)).save(buf, "JPEG")
+    Image.new("RGB", (1600, 1200), colour).save(buf, "JPEG")
     return buf.getvalue()
 
 
-def test_every_open_post_of_a_generic_campaign_gets_an_image_from_its_own_brief(isolated, model):
-    c = save(make_campaign(n=3, campaign_type="promotion",
-                           posts=[make_post(d, image_brief=f"Brief {d}") for d in (1, 2, 3)]))
-    before = {p["id"]: p["media_path"] for p in c["posts"]}
-
-    assert autogen.generate_for_campaign(BID, c["id"]) == 3
-    # generate_background() itself applies prompt_for(); the stub sees the brief as passed.
-    assert sorted(p for p, _ in model) == ["Brief 1", "Brief 2", "Brief 3"]
-    assert all(not kw.get("raw_prompt") for _, kw in model)
-    for pid, old in before.items():
-        new = isolated.store.get_post(pid)["media_path"]
-        assert new != old and Path(new).exists()
-        assert not Path(old).exists()   # the text card it replaced is cleaned up
+def _post(isolated, c, day):
+    return isolated.store.get_post(next(p["id"] for p in c["posts"] if p["day"] == day))
 
 
-def test_a_listing_post_with_no_photo_gets_a_neighbourhood_shot_never_the_house(isolated, model):
-    c = save(make_campaign(n=2))   # new_listing; make_post's brief is "The front of the house."
-    assert autogen.generate_for_campaign(BID, c["id"]) == 2
-    for prompt, kw in model:
-        assert "front of the house" not in prompt
-        assert "Balmain" in prompt and "not a specific house" in prompt
-        assert kw.get("raw_prompt") is True
+def spec(isolated, c, day) -> dict:
+    return _post(isolated, c, day)["creative"]
 
 
-def test_a_listing_post_uses_the_uploaded_photos_in_turn_and_never_calls_the_model(isolated, model):
-    c = save(make_campaign(n=3))
-    uploads.save_photo(c["id"], "a.jpg", "image/jpeg", _jpeg())
-    uploads.save_photo(c["id"], "b.jpg", "image/jpeg", _jpeg())
-    photos = uploads.list_photos(c["id"])
-    post = isolated.store.get_post(c["posts"][2]["id"])       # day 3 -> the first photo again
-
-    img = autogen.background_for(post, isolated.store.get_campaign(c["id"]), DEMO_BUSINESS)
-    assert Path(img.filename) == Path(photos[0]["path"])
-    assert autogen.generate_for_campaign(BID, c["id"]) == 3
-    assert model == []
+# --- at save time ---------------------------------------------------------------------------
 
 
-def test_with_lifestyle_off_a_listing_post_keeps_its_card(isolated, model, monkeypatch):
-    monkeypatch.setattr(config, "AI_LIFESTYLE_FOR_PROPERTY_POSTS", False)
-    c = save(make_campaign(n=2))
-    before = {p["id"]: p["media_path"] for p in c["posts"]}
+def test_every_saved_post_starts_as_its_brand_graphic_with_its_spec(isolated):
+    c = save(campaign_of(2, creative_family="local", micro_label="Local knowledge"))
+    for p in c["posts"]:
+        assert Path(p["media_path"]).exists()
+        s = p["creative"]
+        assert s["family"] == "local" and s["micro_label"] == "Local knowledge"
+        assert s["source"] == "graphic" and s["layout"] in creative.GRAPHIC_LAYOUTS
+        assert s["image_prompt"].startswith("A bright terrace living room")
 
+
+# --- the policy table -----------------------------------------------------------------------
+
+
+def test_an_offer_post_never_gets_an_illustration(isolated, model):
+    c = save(campaign_of(2, campaign_type="new_listing", creative_family="offer"))
     assert autogen.generate_for_campaign(BID, c["id"]) == 0
     assert model == []
-    for pid, old in before.items():
-        assert isolated.store.get_post(pid)["media_path"] == old and Path(old).exists()
+    s = spec(isolated, c, 1)
+    assert s["source"] == "graphic"
+    assert "Add photos of the property" in s["why_no_picture"]
+
+
+def test_an_offer_post_uses_the_listing_photos_in_turn(isolated, model):
+    c = save(campaign_of(3, campaign_type="new_listing", creative_family="offer"))
+    a = uploads.save_photo(c["id"], "a.jpg", "image/jpeg", _jpeg((200, 0, 0)))
+    b = uploads.save_photo(c["id"], "b.jpg", "image/jpeg", _jpeg((0, 200, 0)))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 3
+    assert model == []
+    used = [spec(isolated, c, d)["provenance"]["asset_id"] for d in (1, 2, 3)]
+    assert used == [a["id"], b["id"], a["id"]]
+    assert all(spec(isolated, c, d)["source"] == "customer_photo" for d in (1, 2, 3))
+    assert spec(isolated, c, 1)["labels"] == []
+
+
+def test_a_listing_campaign_never_gets_an_illustration_even_for_a_local_post(isolated, model):
+    c = save(campaign_of(1, campaign_type="new_listing", creative_family="local"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert model == [] and spec(isolated, c, 1)["source"] == "graphic"
+
+
+def test_a_local_photo_in_a_listing_campaign_is_labelled_a_location_shot(isolated, model):
+    """NSW Fair Trading: a photo of the area, not the property, says 'location shot'."""
+    brand.acknowledge_rights(BID)
+    brand.save_asset(BID, "park.jpg", "image/jpeg", _jpeg(), kind="locality", suburb="Balmain")
+    c = save(campaign_of(1, campaign_type="new_listing", creative_family="local"))
+    autogen.generate_for_campaign(BID, c["id"])
+    s = spec(isolated, c, 1)
+    assert s["source"] == "business_photo" and s["labels"] == [creative.LOCATION_LABEL]
+
+
+def test_a_local_post_elsewhere_prefers_the_business_photo_over_an_illustration(isolated, model):
+    brand.acknowledge_rights(BID)
+    brand.save_asset(BID, "street.jpg", "image/jpeg", _jpeg(), kind="locality")
+    c = save(campaign_of(1, creative_family="local"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert model == []
+    s = spec(isolated, c, 1)
+    assert s["source"] == "business_photo" and s["labels"] == []
+
+
+def test_a_local_post_with_no_photos_gets_a_labelled_illustration(isolated, model):
+    c = save(campaign_of(1, creative_family="local",
+                         image_prompt="Leafy harbourside street at dusk, eye-level 35mm"))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 1
+    prompt = model[0]
+    assert prompt.startswith(generator.house_prompt("real_estate"))
+    assert "Scene: Leafy harbourside street at dusk, eye-level 35mm." in prompt
+    assert "Composition:" in prompt
+    s = spec(isolated, c, 1)
+    assert s["source"] == "ai_generated" and s["labels"] == [creative.AI_LABEL]
+    assert s["layout"] in creative.PHOTO_LAYOUTS
+    assert s["provenance"]["model"] == "gpt-image-test" and s["provenance"]["prompt"] == prompt
+
+
+def test_the_ai_label_can_be_switched_off(isolated, model, monkeypatch):
+    monkeypatch.setattr(config, "AI_IMAGE_LABEL", False)
+    c = save(campaign_of(1, creative_family="advice"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert spec(isolated, c, 1)["labels"] == []
+
+
+def test_a_people_post_never_gets_invented_staff(isolated, model):
+    c = save(campaign_of(1, creative_family="people"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert model == []
+    assert "office or team" in spec(isolated, c, 1)["why_no_picture"]
+
+
+def test_a_people_post_uses_the_business_own_team_photo(isolated, model):
+    brand.acknowledge_rights(BID)
+    team = brand.save_asset(BID, "team.jpg", "image/jpeg", _jpeg(), kind="team")
+    c = save(campaign_of(1, creative_family="people"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert spec(isolated, c, 1)["provenance"]["asset_id"] == team["id"]
+
+
+def test_an_insight_post_is_always_a_graphic(isolated, model):
+    c = save(campaign_of(1, creative_family="insight", visual="photo"))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert model == [] and spec(isolated, c, 1)["source"] == "graphic"
+
+
+def test_a_post_designed_as_a_graphic_stays_one(isolated, model):
+    c = save(campaign_of(1, creative_family="advice", visual="graphic",
+                         key_points=["Book the inspection early", "Declutter first"]))
+    autogen.generate_for_campaign(BID, c["id"])
+    s = spec(isolated, c, 1)
+    assert model == [] and s["source"] == "graphic" and s["layout"] == creative.POINTS_LAYOUT
+
+
+def test_without_a_provider_illustrated_posts_stay_graphics(isolated, monkeypatch):
+    called = []
+    monkeypatch.setattr(generator, "generate", lambda *a, **kw: called.append(1))
+    c = save(campaign_of(2, creative_family="advice"))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 0
+    assert called == []
+
+
+# --- the visual check -----------------------------------------------------------------------
+
+
+def test_a_failed_check_is_retried_once_with_the_reason_as_feedback(isolated, model, monkeypatch):
+    verdicts = iter([qa.Verdict(passed=False, text_detected=True, reason="a shop sign is readable"),
+                     qa.Verdict(passed=True)])
+    monkeypatch.setattr(qa, "check", lambda img, **kw: next(verdicts))
+    c = save(campaign_of(1, creative_family="advice"))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 1
+    assert len(model) == 2
+    assert "rejected because: a shop sign is readable" in model[1]
+    attempts = spec(isolated, c, 1)["provenance"]["attempts"]
+    assert [a["qa"]["passed"] for a in attempts] == [False, True]
+
+
+def test_failing_the_check_twice_leaves_the_post_a_graphic(isolated, model, monkeypatch):
+    monkeypatch.setattr(qa, "check", lambda img, **kw: qa.Verdict(passed=False, reason="a face"))
+    c = save(campaign_of(1, creative_family="advice"))
+    assert autogen.generate_for_campaign(BID, c["id"]) == 0
+    assert len(model) == 2 and spec(isolated, c, 1)["source"] == "graphic"
 
 
 def test_one_failed_generation_leaves_the_rest_of_the_campaign_alone(isolated, monkeypatch):
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
 
     def flaky(prompt, **kw):
-        if "Brief 2" in prompt:
-            raise generator.GenerationError("HTTP 429: quota")
-        return Image.new("RGB", (900, 1200))
+        if "Scene: Two" in prompt:
+            raise generator.GenerationError("HTTP 500")
+        return generator.Generated(Image.new("RGB", (900, 1200)), "openai", "m", 0.1)
 
-    monkeypatch.setattr(generator, "generate_background", flaky)
-    c = save(make_campaign(n=3, campaign_type="promotion",
-                           posts=[make_post(d, image_brief=f"Brief {d}") for d in (1, 2, 3)]))
-    card = c["posts"][1]["media_path"]
-
+    monkeypatch.setattr(generator, "generate", flaky)
+    c = save(make_campaign(n=3, campaign_type="general", posts=[
+        make_post(1, creative_family="advice", image_prompt="One scene"),
+        make_post(2, creative_family="advice", image_prompt="Two scene"),
+        make_post(3, creative_family="advice", image_prompt="Three scene")]))
     assert autogen.generate_for_campaign(BID, c["id"]) == 2
-    assert isolated.store.get_post(c["posts"][1]["id"])["media_path"] == card
+    assert spec(isolated, c, 2)["source"] == "graphic"
 
 
-def test_published_posts_are_left_alone(isolated, model):
-    c = save(make_campaign(n=2, campaign_type="promotion"))
-    isolated.store.update_post(c["posts"][0]["id"], status="published")
-    assert autogen.generate_for_campaign(BID, c["id"]) == 1
+# --- files, re-renders and backfills ------------------------------------------------------------
 
 
-def test_without_a_provider_nothing_is_attempted(isolated, monkeypatch):
-    called = []
-    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
-    c = save(make_campaign(n=2, campaign_type="promotion"))
-    assert autogen.generate_for_campaign(BID, c["id"]) == 0
-    assert called == []
+def test_a_new_picture_replaces_the_old_files(isolated, model):
+    c = save(campaign_of(1, creative_family="advice"))
+    first_media = _post(isolated, c, 1)["media_path"]
+    autogen.generate_for_campaign(BID, c["id"])
+    p = _post(isolated, c, 1)
+    assert not Path(first_media).exists() and Path(p["media_path"]).exists()
+    old_bg = p["creative"]["background_path"]
+    campaign = isolated.store.get_campaign(c["id"])
+    autogen.refresh(p, campaign, DEMO_BUSINESS, isolated.store)
+    p2 = _post(isolated, c, 1)
+    assert not Path(old_bg).exists() and Path(p2["creative"]["background_path"]).exists()
+
+
+def test_a_rerender_keeps_the_picture_and_costs_nothing(isolated, model):
+    c = save(campaign_of(1, creative_family="advice"))
+    autogen.generate_for_campaign(BID, c["id"])
+    before = _post(isolated, c, 1)
+    isolated.store.update_post(before["id"], image_headline="A new headline")
+    campaign = isolated.store.get_campaign(c["id"])
+    autogen.rerender(isolated.store.get_post(before["id"]), campaign, DEMO_BUSINESS, isolated.store)
+    after = _post(isolated, c, 1)
+    assert len(model) == 1                                   # nothing generated again
+    assert after["creative"]["source"] == "ai_generated"
+    assert after["media_path"] != before["media_path"]
+
+
+def test_regenerating_moves_on_to_the_next_real_photo(isolated, model):
+    c = save(campaign_of(1, campaign_type="new_listing", creative_family="offer"))
+    a = uploads.save_photo(c["id"], "a.jpg", "image/jpeg", _jpeg((200, 0, 0)))
+    b = uploads.save_photo(c["id"], "b.jpg", "image/jpeg", _jpeg((0, 200, 0)))
+    autogen.generate_for_campaign(BID, c["id"])
+    assert spec(isolated, c, 1)["provenance"]["asset_id"] == a["id"]
+    campaign = isolated.store.get_campaign(c["id"])
+    autogen.refresh(_post(isolated, c, 1), campaign, DEMO_BUSINESS, isolated.store, rotate=True)
+    assert spec(isolated, c, 1)["provenance"]["asset_id"] == b["id"]
+
+
+def test_a_backfill_can_fill_only_the_posts_still_on_a_graphic(isolated, model):
+    c = save(campaign_of(3, creative_family="advice"))
+    campaign = isolated.store.get_campaign(c["id"])
+    autogen.refresh(_post(isolated, c, 1), campaign, DEMO_BUSINESS, isolated.store)
+    assert len(model) == 1
+    assert autogen.generate_for_campaign(BID, c["id"], only_missing=True) == 2
+    assert len(model) == 3
+
+
+def test_a_post_from_before_the_creative_spec_gets_a_safe_inferred_one(isolated, model):
+    legacy = {"id": "pst_old", "day": 1, "angle": "Who we are",
+              "image_brief": "Your own team photo outside the office."}
+    assert creative.legacy_creative(legacy, "general")["family"] == "people"
+    assert creative.legacy_creative({**legacy, "image_brief": "A quiet street."}, "general")["family"] == "advice"
+    assert creative.legacy_creative(legacy, "new_listing")["family"] == "offer"
+    assert creative.legacy_creative(legacy, "market_update")["visual"] == "graphic"
+
+
+# --- background starts ------------------------------------------------------------------------
 
 
 def test_start_does_nothing_while_automatic_generation_is_off(isolated, model, monkeypatch):
@@ -143,37 +301,5 @@ def test_start_does_nothing_while_automatic_generation_is_off(isolated, model, m
 def test_saving_a_campaign_starts_the_automatic_pass(isolated, model, monkeypatch):
     started = []
     monkeypatch.setattr(autogen, "start", lambda bid, cid: started.append((bid, cid)))
-    c = save(make_campaign(n=2, campaign_type="promotion"))
+    c = save(campaign_of(2))
     assert started == [(BID, c["id"])]
-
-
-def test_a_backfill_can_fill_only_the_posts_still_on_their_card(isolated, model):
-    c = save(make_campaign(n=3, campaign_type="promotion",
-                           posts=[make_post(d, image_brief=f"Brief {d}") for d in (1, 2, 3)]))
-    post = isolated.store.get_post(c["posts"][0]["id"])
-    autogen.refresh_image(post, isolated.store.get_campaign(c["id"]), DEMO_BUSINESS, isolated.store,
-                          background=Image.new("RGB", (900, 1200)))
-    assert not autogen.still_on_its_card(isolated.store.get_post(post["id"]))
-
-    assert autogen.generate_for_campaign(BID, c["id"], only_missing=True) == 2
-    assert sorted(p for p, _ in model) == ["Brief 2", "Brief 3"]
-    assert autogen.generate_for_campaign(BID, c["id"], only_missing=True) == 0
-
-
-@pytest.mark.parametrize("brief", [
-    "Your own team photo: the full team outside the office.",
-    "Your own photo of the shopfront, with contact details visible.",
-    "Staff headshots on a white wall.",
-])
-def test_a_brief_about_the_business_itself_gets_the_neighbourhood_instead(isolated, model, brief):
-    c = save(make_campaign(n=1, campaign_type="promotion", posts=[make_post(1, image_brief=brief)]))
-    assert autogen.generate_for_campaign(BID, c["id"]) == 1
-    prompt, kw = model[0]
-    assert "Balmain" in prompt and "not a specific house" in prompt and kw.get("raw_prompt") is True
-
-
-def test_an_ordinary_brief_that_mentions_a_word_in_passing_is_left_alone(isolated, model):
-    brief = "Sunlight through a terrace kitchen, a teapot on the bench."
-    c = save(make_campaign(n=1, campaign_type="promotion", posts=[make_post(1, image_brief=brief)]))
-    autogen.generate_for_campaign(BID, c["id"])
-    assert model[0][0] == brief

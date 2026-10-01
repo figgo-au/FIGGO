@@ -25,7 +25,7 @@ _POST_COLUMNS = (
     "business_id", "campaign_id", "day", "scheduled_at", "timezone", "angle", "platforms",
     "instagram_caption", "facebook_post", "google_business_post", "hashtags",
     "image_headline", "image_brief", "rationale", "media_path", "status", "attempts",
-    "results", "error", "approved_at", "source",
+    "results", "error", "approved_at", "source", "creative",
 )
 _POST_SELECT = "id, " + ", ".join(_POST_COLUMNS)
 
@@ -45,6 +45,7 @@ def _post_row(row) -> Post:
     d["platforms"] = list(d["platforms"] or [])
     d["hashtags"] = list(d["hashtags"] or [])
     d["results"] = d["results"] or {}
+    d["creative"] = d["creative"] or None
     return d  # type: ignore[return-value]
 
 
@@ -63,6 +64,9 @@ def _param(post: dict, column: str):
     """
     if column == "results":
         return json.dumps(post.get(column))
+    if column == "creative":
+        value = post.get(column)
+        return json.dumps(value) if value is not None else None
     if column == "source":
         return post.get(column) or "customer"
     return post.get(column)

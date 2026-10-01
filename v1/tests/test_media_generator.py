@@ -108,20 +108,36 @@ def test_a_non_json_response_raises_generation_error():
 
 # --- prompts ------------------------------------------------------------------------------
 
-def test_prompt_for_strips_the_note_to_the_owner_and_adds_the_house_style():
+def test_the_house_prompt_carries_the_rules_every_image_needs():
+    house = generator.house_prompt("real_estate")
+    for rule in ("Never include words, letters, numbers, signs", "never create an identifiable person",
+                 "Vertical 4:5", "property-magazine", "Do not invent factual details"):
+        assert rule in house
+
+
+def test_another_industry_gets_its_own_house_prompt():
+    cafe = generator.house_prompt("cafe")
+    assert "cafe" in cafe and "property-magazine" not in cafe
+    assert "Never include words, letters, numbers, signs" in cafe
+
+
+def test_build_prompt_is_house_then_scene_then_composition_then_feedback():
+    prompt = generator.build_prompt("  a quiet street   at dusk. ", composition="Keep the top calm.",
+                                    feedback="readable signage on a shop.")
+    house, scene, comp, fb = prompt.split("\n\n")
+    assert house == generator.house_prompt("real_estate")
+    assert scene == "Scene: a quiet street at dusk."
+    assert comp == "Composition: Keep the top calm."
+    assert fb.startswith("A previous attempt was rejected because: readable signage")
+
+
+def test_prompt_for_strips_a_legacy_note_to_the_owner():
     prompt = generator.prompt_for("Your own photo of a   terrace row at dusk.")
-    assert prompt.startswith("photo of a terrace row at dusk.")
-    assert "No text" in prompt and "4:5" in prompt
+    assert "Scene: photo of a terrace row at dusk." in prompt
 
 
 def test_prompt_for_an_empty_brief_is_just_the_house_style():
     assert generator.prompt_for("") == generator._STYLE
-
-
-def test_the_lifestyle_prompt_names_the_suburb_and_never_asks_for_a_house():
-    prompt = generator.lifestyle_prompt("Balmain", "NSW")
-    assert "Balmain, NSW" in prompt
-    assert "not a specific house" in prompt
 
 
 def test_a_raw_prompt_is_sent_as_is():
@@ -163,15 +179,28 @@ class FakeOpenAI(FakeGemini):
 
 def test_the_openai_request_shape(monkeypatch):
     monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
-    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-1")
-    fake = FakeOpenAI()
-    img = generator.generate_background("a coffee cup", http=client_for(fake))
-    assert img.size == (10, 10)
+    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-2.5-flare")
+    fake = FakeOpenAI(reply=(200, {"data": [{"b64_json": base64.b64encode(_valid_png_bytes()).decode()}],
+                                   "usage": {"output_tokens": 397}}))
+    made = generator.generate("a coffee cup", http=client_for(fake))
+    assert made.image.size == (10, 10)
+    assert made.provider == "openai" and made.model == "gpt-image-2.5-flare"
+    assert made.usage == {"output_tokens": 397}
     url, body = fake.calls[0]
     assert url == "https://api.openai.com/v1/images/generations"
     assert fake.headers[0]["authorization"] == "Bearer sk-test"
-    assert body["model"] == "gpt-image-1" and body["size"] == "1024x1536" and body["n"] == 1
-    assert "a coffee cup" in body["prompt"]
+    # Native 4:5 in multiples of 16 -- not a 2:3 frame cropped down afterwards.
+    assert body["model"] == "gpt-image-2.5-flare" and body["size"] == "1088x1360"
+    assert body["output_format"] == "jpeg" and body["n"] == 1 and body["quality"] == "medium"
+    assert body["prompt"] == "a coffee cup"
+
+
+def test_an_older_model_gets_its_own_portrait_size(monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-1")
+    fake = FakeOpenAI()
+    generator.generate("a coffee cup", http=client_for(fake))
+    assert fake.calls[0][1]["size"] == "1024x1536"
 
 
 def test_an_openai_error_raises_generation_error(monkeypatch):

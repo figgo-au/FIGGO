@@ -35,6 +35,7 @@
     --cell-dragover:#FFF6EE;
     --scrim:rgba(20,24,31,.35); --overlay:rgba(20,24,31,.72); --shadow:rgba(0,0,0,.09);
     --on-overlay:#FFFFFF;   /* text on --overlay, which is dark in both themes */
+    --logo-bg:#FFFFFF;      /* logos are drawn for white; their preview stays white in both themes */
     /* Chart series: the validated categorical slots 1-3 (CVD-checked against this surface,
        all pairs). Slot 3 is under 3:1 on white, so every chart also ships a table view. */
     --series-1:#2A78D6; --series-2:#EB6834; --series-3:#1BAF7A;
@@ -375,6 +376,28 @@
   .ap-drop { border:2px dashed var(--line); border-radius:11px; padding:22px; text-align:center;
              color:var(--muted); font-size:14px; cursor:pointer; }
   .ap-drop.over { border-color:var(--brand); background:var(--brand-soft); color:var(--brand); }
+
+  /* the picture behind a post: where it came from, and what would give it a better one */
+  .ap-pic { border:1px solid var(--line); border-radius:11px; padding:10px 12px; margin:10px 0;
+            font-size:13px; display:grid; gap:8px; }
+  .ap-pic .src { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px;
+                 border-radius:999px; background:var(--fill-subtle); color:var(--ink-2); margin-right:6px; }
+  .ap-pic .src.ai { background:var(--st-publishing-bg); color:var(--st-publishing-fg); }
+  .ap-pic .src.real { background:var(--st-published-bg); color:var(--st-published-fg); }
+  .ap-pic .hint { color:var(--ink-2); }
+  .ap-words { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; gap:6px; align-items:center; }
+  .ap-words input { min-width:0; }
+  .ap-kit-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .ap-logo-preview { height:64px; max-width:220px; object-fit:contain; border:1px solid var(--line);
+                     border-radius:9px; padding:6px; background:var(--logo-bg); }
+  .ap-swatch { display:flex; gap:8px; align-items:center; font-size:13px; }
+  .ap-swatch input[type=color] { width:44px; height:32px; padding:0; border:1px solid var(--line);
+                                 border-radius:7px; background:none; cursor:pointer; }
+  .ap-rights { display:flex; gap:10px; align-items:flex-start; font-size:13px; padding:10px 12px;
+               border-radius:10px; background:var(--brand-soft); border:1px solid var(--brand-line);
+               margin-bottom:14px; }
+  .ap-rights input { margin-top:3px; }
+  @media (max-width: 560px) { .ap-words { grid-template-columns:1fr; } }
 
   .ap-kv { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:14px; }
   .ap-kv dt { color:var(--muted); } .ap-kv dd { margin:0; }
@@ -1691,6 +1714,47 @@ function platformPreview(p, key) {
   return `<div class="ap-genbody" data-view="${key}">${esc(text) || '<span class="ap-note">Nothing written for this platform.</span>'}</div>`;
 }
 
+// Where a post's picture came from, in the owner's terms -- see campaigns/creative.py for
+// the policy behind it. Posts saved before the creative spec existed have no record, so they
+// show only the photo idea and the button.
+const PICTURE_SOURCE = {
+  customer_photo: ["Your property photo", "real"],
+  business_photo: ["Your photo", "real"],
+  ai_generated: ["AI illustration", "ai"],
+  graphic: ["Brand graphic", ""],
+};
+
+function pictureHtml(p, editable) {
+  const c = p.creative;
+  const idea = p.image_brief ? `<div class="ap-note"><b>Photo idea:</b> ${esc(p.image_brief)}</div>` : "";
+  if (!c) {
+    return `<div class="ap-pic">${idea}${editable ? `<div class="ap-row">
+      <button class="ghost" data-regen="${p.id}">New picture</button></div>` : ""}</div>`;
+  }
+  const [label, cls] = PICTURE_SOURCE[c.source] || PICTURE_SOURCE.graphic;
+  const notes = [];
+  if ((c.labels || []).length) notes.push(`shown with “${esc(c.labels.join(" · "))}”`);
+  const qa = c.provenance && c.provenance.qa;
+  if (c.source === "ai_generated" && qa) notes.push(qa.ran === false ? "not checked" : "checked: no text or faces");
+  const isProperty = c.family === "offer" || c.family === "proof";
+  const wantsBrandPhotos = c.source === "graphic" && (c.family === "people" || c.family === "local");
+  return `<div class="ap-pic">
+    <div><span class="src ${cls}">${label}</span><span class="ap-note">${notes.join(" · ")}</span></div>
+    ${c.why_no_picture && c.source === "graphic" ? `<div class="hint">${esc(c.why_no_picture)}</div>` : ""}
+    ${idea}
+    ${editable ? `<div class="ap-words">
+        <input data-words-micro="${p.id}" value="${esc(c.micro_label || "")}" placeholder="Label" maxlength="28" aria-label="Small label above the headline">
+        <input data-words-head="${p.id}" value="${esc(p.image_headline || "")}" placeholder="Headline" maxlength="56" aria-label="Headline on the image">
+        <button class="ghost" data-words="${p.id}">Update image</button>
+      </div>
+      <div class="ap-row">
+        ${isProperty ? `<button class="ghost" data-addphotos="${p.campaign_id}">${c.source === "customer_photo" ? "Add more photos" : "Add property photos"}</button>` : ""}
+        ${wantsBrandPhotos ? `<button class="ghost" data-gobrand="1">Add photos in Brand &amp; style</button>` : ""}
+        <button class="ghost" data-regen="${p.id}">New picture</button>
+      </div>` : ""}
+  </div>`;
+}
+
 function postHtml(p) {
   const {date, time} = localParts(p.scheduled_at);
   const editable = p.status === "awaiting_approval" || p.status === "scheduled" || p.status === "expired";
@@ -1751,14 +1815,13 @@ function postHtml(p) {
       ${panes}
 
       <div class="why">${esc(p.rationale)}</div>
-      <details><summary>Image brief (for the image model)</summary><div class="caption">${esc(p.image_brief)}</div></details>
+      ${pictureHtml(p, editable)}
       ${resultsHtml(p)}
       ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
       <div class="ap-row">
         ${p.status === "awaiting_approval" ? `<button data-approve="${p.id}">Approve</button>` : ""}
         ${p.status === "scheduled" ? `<button class="ghost" data-unapprove="${p.id}">Unapprove</button>` : ""}
         ${p.status === "awaiting_approval" || p.status === "scheduled" ? `<button class="warn" data-now="${p.id}">${LIVE ? "Publish now" : "Simulate publish"}</button>` : ""}
-        ${editable ? `<button class="ghost" data-regen="${p.id}">Regenerate photo</button>` : ""}
         ${p.status === "awaiting_approval" || p.status === "expired" ? `<button class="ghost" data-discard="${p.id}">Discard</button>` : ""}
       </div>
     </div>
@@ -1793,6 +1856,8 @@ function campaignCardHtml(campaign) {
     <div class="ap-camprows">${rows}</div>
     <div class="ap-row" style="margin-top:12px">
       <button data-approvecamp="${campaign.id}">Approve all ${posts.length} posts</button>
+      ${posts.some(p => p.creative && (p.creative.family === "offer" || p.creative.family === "proof"))
+        ? `<button class="ghost" data-addphotos="${campaign.id}">Add property photos</button>` : ""}
       <button class="ghost" data-opencal="${posts[0] ? localParts(posts[0].scheduled_at).date : ""}">Open in calendar</button>
     </div>
   </div>`;
@@ -1863,12 +1928,24 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && DRAWER_DAY
 // --- brand & style ------------------------------------------------------------------------------------
 
 async function renderBrand() {
-  let b, refs = [];
+  let b, assets = [], kit = null;
   try { b = await api("/api/business"); } catch (e) { $("brandBody").innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
-  try { refs = await api("/api/brand/assets"); } catch { /* references are optional */ }
+  try { assets = await api("/api/brand/assets"); } catch { /* the kit is optional */ }
+  try { kit = await api("/api/brand/settings"); } catch { /* older server: no kit settings */ }
   PROFILE = b.profile;
   const p = b.profile;
   const row = (l, v) => v && v.length ? `<dt>${l}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>` : "";
+  const of = (...kinds) => assets.filter(a => kinds.includes(a.kind || "style"));
+  const grid = (list, note) => list.length ? `<div class="ap-refs" style="margin-top:12px">${list.map(r => `<div class="ap-ref">
+      <img src="/api/brand/assets/${r.id}/file" alt="${esc(r.filename)}" loading="lazy">
+      <button class="rm" data-delref="${r.id}">Remove</button>
+      <div class="nt">${esc(note(r))}</div>
+    </div>`).join("")}</div>` : "";
+  const agency = p.industry === "real_estate" ? "agency" : "business";
+  const logo = of("logo")[0];
+  const eff = (kit && kit.effective) || {primary: "#1C3D44", accent: "#E07A3F"};
+  const rights = kit && !kit.rights_acknowledged_at ? `<label class="ap-rights">
+      <input type="checkbox" id="rightsAck"><span>${esc(kit.rights_text)}</span></label>` : "";
 
   $("brandBody").innerHTML = `
     <div class="ap-card">
@@ -1890,23 +1967,65 @@ async function renderBrand() {
       ${(p.avoid || []).length ? `<p class="ap-note"><b>Never:</b> ${esc(p.avoid.join("; "))}</p>` : ""}
     </div>
 
+    ${kit ? `${rights}
+    <div class="ap-card">
+      <h3>Logo &amp; colours</h3>
+      <p class="ap-note">Your logo sits small on every post — we never redraw it. Colours set the
+        brand graphics and accents; posts use a slightly deeper shade wherever white text needs it.</p>
+      <div class="ap-kit-row">
+        ${logo ? `<img class="ap-logo-preview" src="/api/brand/assets/${logo.id}/file" alt="Your logo">` : ""}
+        <button class="ghost" data-kitupload="logo">${logo ? "Replace logo" : "Upload logo"}</button>
+        ${logo ? `<button class="ghost" data-delref="${logo.id}">Remove</button>` : ""}
+      </div>
+      <div class="ap-kit-row">
+        <label class="ap-swatch"><input type="color" id="kitPrimary" value="${esc(kit.primary || eff.primary)}"> Main colour</label>
+        <label class="ap-swatch"><input type="color" id="kitAccent" value="${esc(kit.accent || eff.accent)}"> Accent</label>
+        <button class="ghost" data-savecolours="1">Save colours</button>
+      </div>
+      ${kit.primary && !kit.colours_set_by_owner ? `<p class="ap-note" style="margin-top:8px">Suggested from your logo — change them if they're not quite right.</p>` : ""}
+    </div>
+
+    <div class="ap-card">
+      <h3>Your ${agency}</h3>
+      <p class="ap-note">Real photos of your office and team. Posts about your ${agency} use only
+        these — with none, those posts are designed graphics. We never invent staff.</p>
+      <div class="ap-kit-row">
+        <button class="ghost" data-kitupload="office">Add office photos</button>
+        <button class="ghost" data-kitupload="team">Add team photos</button>
+      </div>
+      ${grid(of("office", "team"), r => r.kind === "team" ? "Team" : "Office")}
+    </div>
+
+    <div class="ap-card">
+      <h3>Your area</h3>
+      <p class="ap-note">Real photos of the suburbs you work in — streets, parks, the water. Local
+        posts use these before any illustration; in a listing campaign they're marked “Location shot”.</p>
+      <div class="ap-kit-row">
+        <input id="kitSuburb" placeholder="Suburb (optional)" value="${esc(p.suburb || "")}" style="max-width:200px">
+        <button class="ghost" data-kitupload="locality">Add local photos</button>
+      </div>
+      ${grid(of("locality"), r => r.suburb || "Local")}
+    </div>` : ""}
+
     <div class="ap-card">
       <h3>Style references</h3>
       <p class="ap-note" style="margin-bottom:12px">Posts or posters you like the look of. You can
         describe your taste badly and still recognise it instantly — so show us instead. These are
-        what the image model will be shown as a reference once image generation lands.</p>
-      <div class="ap-drop" id="refDrop">Drop images here, or click to choose. JPG, PNG or WebP, up to 8MB.</div>
+        never published.</p>
+      <div class="ap-drop" id="refDrop">Drop images here, or click to choose. JPG, PNG or WebP, up to 12MB.</div>
       <input type="file" id="refFile" accept="image/jpeg,image/png,image/webp" multiple hidden>
-      <div class="ap-refs" id="refGrid" style="margin-top:14px">
-        ${refs.map(r => `<div class="ap-ref">
-            <img src="/api/brand/assets/${r.id}/file" alt="${esc(r.filename)}" loading="lazy">
-            <button class="rm" data-delref="${r.id}">Remove</button>
-            <div class="nt">${esc(r.note || r.filename)}</div>
-          </div>`).join("")}
-      </div>
-      ${refs.length ? "" : `<p class="ap-empty">No references yet.</p>`}
+      ${grid(of("style"), r => r.note || r.filename)}
+      ${of("style").length ? "" : `<p class="ap-empty">No references yet.</p>`}
     </div>`;
 
+  const ack = $("rightsAck");
+  if (ack) ack.onchange = async () => {
+    if (!ack.checked) return;
+    try { await api("/api/brand/settings", {method: "PUT", body: JSON.stringify({rights_acknowledged: true})}); }
+    catch (e) { return toast(e.message); }
+    toast("Thanks — you can add photos now");
+    renderBrand();
+  };
   wireUploads();
 }
 
@@ -1976,6 +2095,40 @@ async function renderAccounts() {
 // even when the first had already succeeded. loadAll() usually replaces btn outright with
 // a freshly rendered (enabled) one; the explicit re-enable below only matters on the rarer
 // path where btn survives the re-render untouched.
+// The playbook's rights acknowledgement: asked once, before anything that gets published.
+async function ensureRights() {
+  let s;
+  try { s = await api("/api/brand/settings"); } catch (e) { toast(e.message); return false; }
+  if (s.rights_acknowledged_at) return true;
+  if (!confirm(s.rights_text)) return false;
+  await api("/api/brand/settings", {method: "PUT", body: JSON.stringify({rights_acknowledged: true})});
+  return true;
+}
+
+function pickFiles(multiple) {
+  return new Promise(resolve => {
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/jpeg,image/png,image/webp"; input.multiple = !!multiple;
+    input.onchange = () => resolve([...input.files]);
+    input.click();
+  });
+}
+
+async function uploadFiles(url, files, fields = {}) {
+  let ok = 0;
+  for (const file of files) {
+    const form = new FormData();
+    form.append("file", file);
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    try {
+      const r = await fetch(url, {method: "POST", body: form});
+      if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(errorText(b, r.status)); }
+      ok++;
+    } catch (e) { toast(e.message); }
+  }
+  return ok;
+}
+
 async function act(fn, ok, btn) {
   if (btn) btn.disabled = true;
   try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message); }
@@ -2050,12 +2203,45 @@ async function handleClick(e) {
     return act(() => api(`/api/posts/${d.discard}/discard`, {method: "POST"}), "Discarded", t);
   }
   if (d.regen) {
-    const brief = prompt("What should the new photo show? Leave blank to try again from the post's own brief.", "");
+    const brief = prompt("Describe a different scene (optional). Leave blank for the next of your own photos, or a fresh take on the post's scene.", "");
     if (brief === null) return;   // cancelled
-    t.disabled = true; t.textContent = "Generating…";
+    t.disabled = true; t.textContent = "Working…";
     return act(() => api(`/api/posts/${d.regen}/regenerate-image`,
                          {method: "POST", body: JSON.stringify({brief: brief || ""})}),
-              "New photo ready");
+              "New picture ready");
+  }
+  if (d.words) {
+    const micro = document.querySelector(`[data-words-micro="${d.words}"]`).value.trim();
+    const head = document.querySelector(`[data-words-head="${d.words}"]`).value.trim();
+    if (!head) return toast("The headline can't be empty.");
+    return act(() => api(`/api/posts/${d.words}/edit`, {method: "POST",
+      body: JSON.stringify({image_headline: head, micro_label: micro})}), "Image updated", t);
+  }
+  if (d.addphotos) {
+    if (!(await ensureRights())) return;
+    const files = await pickFiles(true);
+    if (!files.length) return;
+    t.disabled = true; t.textContent = `Uploading ${files.length}…`;
+    const ok = await uploadFiles(`/api/campaigns/${d.addphotos}/photos`, files);
+    if (ok) toast(`Added ${ok} photo${ok > 1 ? "s" : ""} — the property posts are updating`);
+    setTimeout(() => loadAll(), 1500);
+    return loadAll();
+  }
+  if (d.gobrand) return showView("brand");
+  if (d.kitupload) {
+    const kind = d.kitupload;
+    if (kind !== "style" && !(await ensureRights())) return;
+    const files = await pickFiles(kind !== "logo");
+    if (!files.length) return;
+    const suburb = kind === "locality" ? (($("kitSuburb") || {}).value || "").trim() : "";
+    const ok = await uploadFiles("/api/brand/assets", files, {kind, suburb});
+    if (ok) toast(kind === "logo" ? "Logo saved — your posts are being redrawn" : `Added ${ok} photo${ok > 1 ? "s" : ""}`);
+    return renderBrand();
+  }
+  if (d.savecolours) {
+    const primary = $("kitPrimary").value, accent = $("kitAccent").value;
+    return act(() => api("/api/brand/settings", {method: "PUT", body: JSON.stringify({primary, accent})})
+      .then(renderBrand), "Colours saved — your posts are being redrawn", t);
   }
 
   if (d.filter) { POST_FILTER = d.filter; return renderPosts(); }

@@ -233,6 +233,23 @@ def test_results_jsonb_round_trips(tenants):
     assert got["instagram"]["status"] == "published"
 
 
+def test_creative_jsonb_round_trips_and_starts_empty(tenants):
+    assert tenants.alpha.get_post(tenants.a2)["creative"] is None   # a post from before it
+    spec = {"family": "local", "micro_label": "Local knowledge", "key_points": ["One"],
+            "source": "ai_generated", "labels": ["AI-generated illustration"],
+            "provenance": {"model": "gpt-image-2.5-flare", "qa": {"passed": True}}}
+    tenants.alpha.update_post(tenants.a2, creative=spec)
+    assert tenants.alpha.get_post(tenants.a2)["creative"] == spec
+
+
+def test_a_post_saved_with_a_creative_spec_keeps_it(tenants):
+    cid, pid = f"cmp_{uuid.uuid4().hex[:8]}", f"pst_{uuid.uuid4().hex[:8]}"
+    spec = {"family": "offer", "micro_label": "Just listed"}
+    tenants.alpha.save_campaign(make_campaign(cid, tenants.a_id),
+                                [make_post(pid, tenants.a_id, cid, 1, FUTURE, creative=spec)])
+    assert tenants.alpha.get_post(pid)["creative"] == spec
+
+
 def test_list_campaigns_carries_its_posts(tenants):
     listed = tenants.alpha.list_campaigns()
     mine = next(c for c in listed if c["id"] == tenants.a_cmp)

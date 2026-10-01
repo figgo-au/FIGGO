@@ -164,3 +164,48 @@ def test_instagram_text_puts_hashtags_after_a_blank_line():
 # not here -- see tests/test_slots.py. It used to be a rules.py function; superseded by
 # Kalam's more complete version (DST-safe, covers publishing/published, partial-platform
 # drops) rather than kept alongside it as a second, competing implementation.
+
+
+# --- The words on the image, and the prompt behind it ---------------------------------------
+
+def test_a_headline_too_long_to_read_at_a_glance_is_rejected():
+    c = make_campaign()
+    c["posts"][0]["image_headline"] = "This is a very long headline that keeps on going here"
+    assert any("Day 1" in e and "image_headline" in e and "too long" in e for e in check(c))
+
+
+def test_an_empty_headline_is_rejected():
+    c = make_campaign()
+    c["posts"][0]["image_headline"] = "  "
+    assert any("Day 1" in e and "image_headline is empty" in e for e in check(c))
+
+
+def test_a_long_micro_label_and_too_many_points_are_rejected():
+    c = make_campaign()
+    c["posts"][0]["micro_label"] = "A label that is far too long to sit small"
+    c["posts"][1]["key_points"] = ["One", "Two", "Three", "Four"]
+    errors = check(c)
+    assert any("Day 1" in e and "micro_label" in e for e in errors)
+    assert any("Day 2" in e and "at most 3" in e for e in errors)
+
+
+def test_an_invented_figure_on_the_image_is_caught_like_one_in_a_caption():
+    c = make_campaign()
+    c["posts"][0]["key_points"] = ["Homes here sold 12% above guide"]
+    c["posts"][1]["micro_label"] = "Save $50k"
+    errors = check(c)
+    assert any("Day 1" in e and "12%" in e for e in errors)
+    assert any("Day 2" in e and "$50k" in e for e in errors)
+
+
+def test_an_image_prompt_must_not_name_a_real_place_business_or_person():
+    from business.profile import DEMO_BUSINESS
+    c = make_campaign()
+    c["posts"][0]["image_prompt"] = "A leafy street in Balmain at dusk"
+    c["posts"][1]["image_prompt"] = "Sophie Wren smiling at her desk"
+    errors = rules.validate_campaign(c, now_local=NOW, source_text=BRIEF, profile=DEMO_BUSINESS)
+    assert any("Day 1" in e and "image_prompt names Balmain" in e for e in errors)
+    assert any("Day 2" in e and "Sophie Wren" in e for e in errors)
+    # A word that merely contains a place name isn't a match.
+    from campaigns import creative
+    assert creative.named_in_prompt("A rozelleish street", DEMO_BUSINESS) == []

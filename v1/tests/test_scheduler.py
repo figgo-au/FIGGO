@@ -356,46 +356,51 @@ def _png_bytes():
     return buf.getvalue()
 
 
-def test_regenerating_a_generic_post_calls_the_configured_provider(isolated, monkeypatch):
+def _stub_generator(monkeypatch):
     import config
     from media import generator
     from PIL import Image
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(generator, "generate_background",
-                        lambda brief, **kw: Image.new("RGB", (900, 900), (5, 6, 7)))
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
+    prompts = []
 
+    def fake(prompt, **kw):
+        prompts.append(prompt)
+        return generator.Generated(Image.new("RGB", (900, 900), (5, 6, 7)), "openai", "m", 0.1)
+    monkeypatch.setattr(generator, "generate", fake)
+    return prompts
+
+
+def _acknowledge(api):
+    r = api.put("/api/brand/settings", json={"rights_acknowledged": True})
+    assert r.status_code == 200 and r.json()["rights_acknowledged_at"]
+
+
+def test_regenerating_an_advice_post_illustrates_the_brief(isolated, monkeypatch):
+    prompts = _stub_generator(monkeypatch)
+    # A promotion post saved before the creative spec existed reads as "advice".
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
                     campaign_type="promotion")
-    before = Path(isolated.store.get_post(pid)["media_path"]).read_bytes()
+    before = isolated.store.get_post(pid)["media_path"]
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice graphic"})
-    assert r.status_code == 200
-    after = Path(isolated.store.get_post(pid)["media_path"]).read_bytes()
-    assert after != before
+    assert r.status_code == 200, r.text
+    assert "Scene: a nice graphic." in prompts[0]
+    after = isolated.store.get_post(pid)
+    assert after["media_path"] != before and after["creative"]["source"] == "ai_generated"
 
 
-def test_regenerating_a_generic_post_without_a_brief_reuses_the_posts_own(isolated, monkeypatch):
-    import config
-    from media import generator
-    from PIL import Image
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    briefs = []
-    monkeypatch.setattr(generator, "generate_background",
-                        lambda brief, **kw: (briefs.append(brief), Image.new("RGB", (900, 900)))[1])
+def test_regenerating_without_a_brief_uses_the_posts_own_scene(isolated, monkeypatch):
+    prompts = _stub_generator(monkeypatch)
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
                     campaign_type="promotion")
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "  "})
     assert r.status_code == 200, r.text
-    assert briefs == ["B"]   # seed_post's image_brief
+    assert "Scene: B." in prompts[0]   # seed_post's image_brief, as a legacy scene
 
 
 def test_a_regenerated_image_gets_a_new_file_and_the_old_one_is_removed(isolated, monkeypatch):
     """A new file name is what makes the browser show the new picture instead of its cached
     copy of the old one; removing the old file keeps regenerations from piling up on disk."""
-    import config
-    from media import generator
-    from PIL import Image
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(generator, "generate_background", lambda brief, **kw: Image.new("RGB", (900, 900)))
+    _stub_generator(monkeypatch)
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
                     campaign_type="promotion")
     api = TestClient(app_module.app)
@@ -408,55 +413,60 @@ def test_a_regenerated_image_gets_a_new_file_and_the_old_one_is_removed(isolated
 
 
 def test_regenerating_without_a_configured_provider_is_refused(isolated, monkeypatch):
-    import config
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
                     campaign_type="promotion")
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "anything"})
     assert r.status_code == 503
 
 
-def test_regenerating_a_property_post_without_a_photo_is_refused_when_lifestyle_is_off(isolated, monkeypatch):
-    import config
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(config, "AI_LIFESTYLE_FOR_PROPERTY_POSTS", False)
-    # seed_post's default campaign_type is new_listing.
+def test_regenerating_a_property_post_without_a_photo_says_what_to_upload(isolated, monkeypatch):
+    prompts = _stub_generator(monkeypatch)
+    # seed_post's default campaign_type is new_listing: its posts are the offer.
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
     r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice kitchen"})
     assert r.status_code == 422
-    assert "real photo" in r.json()["detail"]
+    assert "Add photos of the property" in r.json()["detail"]
+    assert prompts == []
 
 
-def test_regenerating_a_property_post_without_a_photo_gets_a_neighbourhood_shot(isolated, monkeypatch):
-    import config
-    from media import generator
-    from PIL import Image
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    prompts = []
-    monkeypatch.setattr(generator, "generate_background",
-                        lambda prompt, **kw: (prompts.append(prompt), Image.new("RGB", (900, 900)))[1])
-    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
-    r = TestClient(app_module.app).post(f"/api/posts/{pid}/regenerate-image", json={"brief": "a nice kitchen"})
-    assert r.status_code == 200, r.text
-    assert len(prompts) == 1 and "kitchen" not in prompts[0]
-
-
-def test_regenerating_a_property_post_uses_the_uploaded_photo(isolated):
+def test_adding_property_photos_puts_them_on_the_property_posts(isolated, monkeypatch):
+    prompts = _stub_generator(monkeypatch)
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
     campaign_id = isolated.store.get_post(pid)["campaign_id"]
     api = TestClient(app_module.app)
+    _acknowledge(api)
     up = api.post(f"/api/campaigns/{campaign_id}/photos",
                   files={"file": ("kitchen.jpg", _png_bytes(), "image/jpeg")})
     assert up.status_code == 200, up.text
+    post = isolated.store.get_post(pid)
+    assert post["creative"]["source"] == "customer_photo"
+    assert post["creative"]["provenance"]["asset_id"] == up.json()["id"]
+    assert prompts == []                       # real photos never cost a generation
 
     r = api.post(f"/api/posts/{pid}/regenerate-image", json={})
     assert r.status_code == 200, r.text
+
+
+def test_uploading_photos_needs_the_rights_acknowledgement_first(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    campaign_id = isolated.store.get_post(pid)["campaign_id"]
+    api = TestClient(app_module.app)
+    r = api.post(f"/api/campaigns/{campaign_id}/photos",
+                 files={"file": ("kitchen.jpg", _png_bytes(), "image/jpeg")})
+    assert r.status_code == 403 and "permission" in r.json()["detail"]
+    r = api.post("/api/brand/assets", data={"kind": "team"},
+                 files={"file": ("team.jpg", _png_bytes(), "image/jpeg")})
+    assert r.status_code == 400 and "permission" in r.json()["detail"]
+    # Style references are never published, so they don't need it.
+    r = api.post("/api/brand/assets", files={"file": ("ref.jpg", _png_bytes(), "image/jpeg")})
+    assert r.status_code == 200 and r.json()["kind"] == "style"
 
 
 def test_campaign_photos_round_trip_over_http(isolated):
     pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
     campaign_id = isolated.store.get_post(pid)["campaign_id"]
     api = TestClient(app_module.app)
+    _acknowledge(api)
 
     assert api.get(f"/api/campaigns/{campaign_id}/photos").json() == []
     up = api.post(f"/api/campaigns/{campaign_id}/photos",
@@ -472,6 +482,58 @@ def test_campaign_photos_round_trip_over_http(isolated):
 
     assert api.delete(f"/api/campaigns/{campaign_id}/photos/{photo_id}").status_code == 200
     assert api.get(f"/api/campaigns/{campaign_id}/photos").json() == []
+
+
+# --- brand kit over HTTP ---------------------------------------------------------------------
+
+
+def test_brand_colours_round_trip_and_are_made_legible(isolated):
+    api = TestClient(app_module.app)
+    r = api.put("/api/brand/settings", json={"primary": "#F7E36B", "accent": "#123456"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["primary"] == "#F7E36B" and body["colours_set_by_owner"]
+    # Posts are drawn with a darkened version that white type can sit on.
+    assert body["effective"]["primary"] != "#F7E36B"
+    assert api.put("/api/brand/settings", json={"primary": "yellow"}).status_code == 400
+
+
+def test_a_logo_suggests_brand_colours_until_the_owner_sets_their_own(isolated):
+    import io
+    from PIL import Image
+    api = TestClient(app_module.app)
+    _acknowledge(api)
+    buf = io.BytesIO()
+    logo = Image.new("RGBA", (300, 120), (0, 0, 0, 0))
+    logo.paste((20, 90, 160, 255), (0, 0, 300, 60))       # blue
+    logo.paste((230, 120, 30, 255), (0, 60, 300, 120))    # orange
+    logo.save(buf, "PNG")
+    r = api.post("/api/brand/assets", data={"kind": "logo"},
+                 files={"file": ("logo.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 200, r.text
+    settings = api.get("/api/brand/settings").json()
+    assert settings["has_logo"] and settings["primary"] and not settings["colours_set_by_owner"]
+
+
+def test_editing_the_headline_redraws_the_image(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp,
+                    campaign_type="promotion")
+    api = TestClient(app_module.app)
+    before = isolated.store.get_post(pid)["media_path"]
+    r = api.post(f"/api/posts/{pid}/edit", json={"image_headline": "Weekend open homes",
+                                                  "micro_label": "Open home"})
+    assert r.status_code == 200, r.text
+    post = isolated.store.get_post(pid)
+    assert post["image_headline"] == "Weekend open homes"
+    assert post["creative"]["micro_label"] == "Open home"
+    assert post["media_path"] != before
+
+
+def test_a_headline_too_long_for_the_image_is_refused(isolated):
+    pid = seed_post(isolated.store, status="awaiting_approval", minutes_from_now=60, tmp=isolated.tmp)
+    r = TestClient(app_module.app).post(
+        f"/api/posts/{pid}/edit", json={"image_headline": "word " * 12})
+    assert r.status_code == 400 and "too long" in r.json()["detail"]
 
 
 def test_uploading_a_photo_to_an_unknown_campaign_is_404(isolated):

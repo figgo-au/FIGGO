@@ -29,10 +29,10 @@ import usage_guard
 from business.onboarding import OnboardingIn, to_profile
 from business.profile import DEMO_BUSINESS, current_business_id, get_profile, profile_text
 from pg_store import ensure_business
-from campaigns import agent, rules, slots
+from campaigns import agent, creative, rules, slots
 from campaigns.starters import baseline_brief, starters_for
 from campaigns.tools import slot_views
-from media import autogen, generator, uploads
+from media import autogen, compositor, generator, uploads
 from publishing import get_publisher
 from store import get_store
 
@@ -82,10 +82,18 @@ class PostEditIn(BaseModel):
     facebook_post: str | None = None
     google_business_post: str | None = None
     hashtags: list[str] | None = None
+    image_headline: str | None = None   # these two are words on the image: the image is
+    micro_label: str | None = None      # redrawn, with the same picture, when they change
+
+
+class BrandSettingsIn(BaseModel):
+    primary: str | None = None
+    accent: str | None = None
+    rights_acknowledged: bool | None = None
 
 
 class RegenerateImageIn(BaseModel):
-    brief: str = ""   # ignored when a real uploaded photo is used instead
+    brief: str = ""   # a scene to illustrate; ignored where only real photos are allowed
 
 
 def _tz() -> ZoneInfo:
@@ -425,28 +433,46 @@ def stats() -> dict:
     }
 
 
-# --- Brand: style references ------------------------------------------------------------
+# --- Brand kit: logo, colours, the business's own photos, style references ---------------------
+
+def _public(asset: dict) -> dict:
+    return {k: v for k, v in asset.items() if k != "path"}
+
 
 @app.get("/api/brand/assets")
-def brand_assets() -> list[dict]:
-    return [{k: v for k, v in a.items() if k != "path"} for a in brand.list_assets(current_business_id())]
+def brand_assets(kind: str | None = None) -> list[dict]:
+    return [_public(a) for a in brand.list_assets(current_business_id(), kind)]
 
 
 @app.post("/api/brand/assets")
-async def upload_brand_asset(file: UploadFile = File(...), note: str = Form("")) -> dict:
+async def upload_brand_asset(file: UploadFile = File(...), note: str = Form(""),
+                             kind: str = Form("style"), suburb: str = Form("")) -> dict:
+    business_id = current_business_id()
     blob = await file.read()
     try:
-        asset = brand.save_asset(current_business_id(), file.filename or "upload",
-                                 file.content_type or "", blob, note)
+        asset = brand.save_asset(business_id, file.filename or "upload",
+                                 file.content_type or "", blob, note, kind=kind, suburb=suburb)
     except brand.BrandError as exc:
         raise HTTPException(400, str(exc))
-    return {k: v for k, v in asset.items() if k != "path"}
+    # New real photos replace graphics on the posts that were waiting for exactly these;
+    # a new logo (and the colours suggested from it) redraws every open post.
+    if kind in ("office", "team"):
+        autogen.start_business_fill(business_id, ("people",))
+    elif kind == "locality":
+        autogen.start_business_fill(business_id, ("local",))
+    elif kind == "logo":
+        autogen.start_business_rerender(business_id)
+    return _public(asset)
 
 
 @app.delete("/api/brand/assets/{asset_id}")
 def delete_brand_asset(asset_id: str) -> dict:
-    if not brand.delete_asset(current_business_id(), asset_id):
-        raise HTTPException(404, "no such reference")
+    business_id = current_business_id()
+    asset = brand.get_asset(business_id, asset_id)
+    if asset is None or not brand.delete_asset(business_id, asset_id):
+        raise HTTPException(404, "no such image")
+    if asset["kind"] == "logo":
+        autogen.start_business_rerender(business_id)
     return {"ok": True}
 
 
@@ -454,31 +480,68 @@ def delete_brand_asset(asset_id: str) -> dict:
 def brand_asset_file(asset_id: str):
     asset = brand.get_asset(current_business_id(), asset_id)
     if asset is None or not Path(asset["path"]).exists():
-        raise HTTPException(404, "no such reference")
+        raise HTTPException(404, "no such image")
     return FileResponse(asset["path"], media_type=asset["content_type"])
 
 
+@app.get("/api/brand/settings")
+def brand_settings() -> dict:
+    business_id = current_business_id()
+    s = brand.get_settings(business_id)
+    effective = compositor.resolve_style(brand.style_for(business_id, get_profile()))
+    return {
+        "primary": s.get("primary"),
+        "accent": s.get("accent"),
+        "colours_set_by_owner": bool(s.get("colours_set_by_owner")),
+        # What posts are actually drawn with: the owner's colours after the contrast
+        # adjustment white type needs, or the default palette.
+        "effective": {"primary": effective["primary"], "accent": effective["accent"]},
+        "rights_acknowledged_at": s.get("rights_acknowledged_at"),
+        "rights_text": brand.RIGHTS_TEXT,
+        "has_logo": brand.logo_path(business_id) is not None,
+    }
+
+
+@app.put("/api/brand/settings")
+def update_brand_settings(body: BrandSettingsIn) -> dict:
+    business_id = current_business_id()
+    if body.rights_acknowledged:
+        brand.acknowledge_rights(business_id)
+    if body.primary or body.accent:
+        try:
+            brand.update_settings(business_id, primary=body.primary, accent=body.accent)
+        except brand.BrandError as exc:
+            raise HTTPException(400, str(exc))
+        autogen.start_business_rerender(business_id)
+    return brand_settings()
+
+
 # --- Campaign photos -----------------------------------------------------------------------
-# Real photos of a real listing/shop/product -- never shown to an image model, never used as
-# a style reference. See media/uploads.py's docstring for why this is a separate surface
-# from brand assets above.
+# Real photos of the actual listing/shop/product: the only pictures an "offer" or "proof"
+# post may ever show. Never shown to an image model. See media/uploads.py.
 
 @app.get("/api/campaigns/{campaign_id}/photos")
 def campaign_photos(campaign_id: str) -> list[dict]:
     _campaign_or_404(campaign_id)
-    return [{k: v for k, v in p.items() if k != "path"} for p in uploads.list_photos(campaign_id)]
+    return [_public(p) for p in uploads.list_photos(campaign_id)]
 
 
 @app.post("/api/campaigns/{campaign_id}/photos")
 async def upload_campaign_photo(campaign_id: str, file: UploadFile = File(...)) -> dict:
-    _campaign_or_404(campaign_id)
+    campaign = _campaign_or_404(campaign_id)
+    business_id = current_business_id()
+    if not brand.rights_acknowledged(business_id):
+        raise HTTPException(403, "Please confirm you have permission to use these photos first.")
     blob = await file.read()
     try:
         photo = uploads.save_photo(campaign_id, file.filename or "upload",
                                    file.content_type or "", blob)
     except uploads.UploadError as exc:
         raise HTTPException(400, str(exc))
-    return {k: v for k, v in photo.items() if k != "path"}
+    # The campaign's property posts re-pick from the new set straight away. Offer and proof
+    # posts only ever use real photos, so this is never a paid generation.
+    autogen.start_campaign_fill(business_id, campaign["id"], ("offer", "proof"))
+    return _public(photo)
 
 
 @app.delete("/api/campaigns/{campaign_id}/photos/{photo_id}")
@@ -580,22 +643,33 @@ def edit_post(post_id: str, body: PostEditIn) -> dict:
     fields = {k: v for k, v in body.model_dump().items() if v is not None}
     if not fields:
         return post
-    candidate = {**post, **fields}
+    new_label = fields.pop("micro_label", None)
+    campaign = _campaign_or_404(post["campaign_id"])
+    spec = dict(creative.creative_of(post, campaign["campaign_type"]))
+    if new_label is not None:
+        spec["micro_label"] = new_label
+    candidate = {**post, **fields, "creative": spec}
 
-    campaign = get_store().get_campaign(post["campaign_id"])
-    source = (campaign or {}).get("prompt", "") + "\n" + profile_text(get_profile())
+    profile = get_profile()
+    source = campaign.get("prompt", "") + "\n" + profile_text(profile)
     problems = rules.validate_post_edit(candidate, source_text=source)
     if problems:
         raise HTTPException(400, "; ".join(problems))
 
-    return get_store().update_post(post_id, **fields)
+    store = get_store()
+    updated = store.update_post(post_id, **fields, creative=spec)
+    if "image_headline" in fields or new_label is not None:
+        updated = autogen.rerender(updated, campaign, profile, store)
+    return updated
 
 
 @app.post("/api/posts/{post_id}/regenerate-image")
 def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
-    """The UI's direct version of the generate_post_image agent tool -- the same source
-    decision (media/autogen.background_for), reached with a click instead of a sentence in
-    chat. A blank brief means "try again from the post's own brief"."""
+    """The UI's direct version of the generate_post_image agent tool -- the same decision
+    (media/autogen.resolve), reached with a click instead of a sentence in chat. With a
+    brief, a post that may be illustrated gets a new illustration of it; without one, the
+    next of its real photos, or a fresh illustration from its own scene. A post whose
+    family allows neither stays its graphic, and the 422 says what would change that."""
     post = _post_or_404(post_id)
     if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
         raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
@@ -603,13 +677,16 @@ def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
     profile = get_profile()
 
     try:
-        background = autogen.background_for(post, campaign, profile, brief=body.brief.strip() or None)
+        picture, layout = autogen.resolve(post, campaign, profile,
+                                          brief=body.brief.strip() or None, rotate=True)
     except autogen.NoBackground as exc:
-        status = {"not_configured": 503, "bad_photo": 500}.get(exc.reason, 422)
+        status = {"not_configured": 503, "bad_photo": 500, "qa_failed": 502}.get(exc.reason, 422)
         raise HTTPException(status, str(exc))
     except generator.GenerationError as exc:
         raise HTTPException(502, f"the image model failed: {exc}")
-    return autogen.refresh_image(post, campaign, profile, get_store(), background=background)
+    if picture.image is None:
+        raise HTTPException(422, autogen.why_no_picture(post, campaign))
+    return autogen.apply(post, campaign, profile, get_store(), picture, layout)
 
 
 @app.post("/api/posts/{post_id}/discard")

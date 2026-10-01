@@ -49,8 +49,18 @@ const CAMPAIGN = {
   created_at: new Date().toISOString(), source: "customer",
   post_ids: ["p1", "p2", "p3", "p4"],
   posts: [
-    post("p1", 1, "awaiting_approval", "Just listed", soon(1, 9)),
-    post("p2", 2, "scheduled", "Renovated kitchen", soon(2, 18)),
+    // p1: a property post with no listing photos yet, so it's a brand graphic that says
+    // what to upload. p2: an illustrated post that passed its check.
+    {...post("p1", 1, "awaiting_approval", "Just listed", soon(1, 9)),
+     creative: {family: "offer", visual: "photo", micro_label: "Just listed", key_points: [],
+                image_prompt: "", layout: "graphic_statement", source: "graphic", labels: [],
+                why_no_picture: "Add photos of the property to this campaign and this post will use them.",
+                provenance: {source: "graphic"}}},
+    {...post("p2", 2, "scheduled", "Renovated kitchen", soon(2, 18)),
+     creative: {family: "advice", visual: "photo", micro_label: "Buyer advice", key_points: [],
+                image_prompt: "A bright kitchen", layout: "photo_lower", source: "ai_generated",
+                labels: ["AI-generated illustration"], why_no_picture: null,
+                provenance: {source: "ai_generated", qa: {passed: true, ran: true}}}},
     post("p3", 3, "published", "Neighbourhood", soon(-2, 9)),
     // The one auto-written-at-signup post in the fixture, so the badge and the source
     // filter both have something real to find.
@@ -106,6 +116,10 @@ const ROUTES = {
     publisher_detail: "DRY RUN — nothing is actually posted", live: false,
   },
   "/api/brand/assets": [],
+  "/api/brand/settings": {primary: null, accent: null, colours_set_by_owner: false,
+                          effective: {primary: "#1C3D44", accent: "#E07A3F"},
+                          rights_acknowledged_at: null, has_logo: false,
+                          rights_text: "I confirm that I own or have permission to upload and use these images."},
 };
 
 const calls = [];
@@ -252,7 +266,18 @@ await wait(120);
 check("clicking a day opens the drawer", !!$("drawerBody"));
 check("the drawer shows the post", $("drawerBody").querySelectorAll(".ap-pv").length > 0);
 check("the drawer offers Approve", !!$("drawerBody").querySelector("[data-approve]"));
-check("an editable post offers Regenerate photo", !!$("drawerBody").querySelector("[data-regen]"));
+check("an editable post offers a new picture", !!$("drawerBody").querySelector("[data-regen]"));
+const pic = $("drawerBody").querySelector(".ap-pic");
+check("the post says where its picture came from", !!pic && pic.textContent.includes("Brand graphic"));
+check("...and, for a property post with no photos, what to upload",
+  pic.textContent.includes("Add photos of the property"));
+check("...with the upload one click away", !!pic.querySelector('[data-addphotos="cmp_1"]'));
+check("the owner sees the photo idea, not an image-model prompt",
+  pic.textContent.includes("Photo idea") && !$("drawerBody").textContent.includes("for the image model"));
+check("the words on the image are editable in place",
+  pic.querySelector('[data-words-head="p1"]').value === "H"
+  && pic.querySelector('[data-words-micro="p1"]').value === "Just listed");
+
 check("the drawer identifies itself as a dialog", $("drawerBody").getAttribute("role") === "dialog"
   && $("drawerBody").getAttribute("aria-modal") === "true");
 check("opening it moves keyboard focus inside, not left on the calendar behind it",
@@ -387,6 +412,12 @@ window.document.querySelector('#apNav button[data-view="brand"]').click();
 await wait(150);
 check("brand voice is shown", $("brandBody").textContent.includes("Warm and local"));
 check("the style-reference dropzone exists", !!$("refDrop"));
+check("the brand kit offers a logo upload", !!$("brandBody").querySelector('[data-kitupload="logo"]'));
+check("...brand colours", !!$("kitPrimary") && !!$("kitAccent"));
+check("...the agency's own photos", !!$("brandBody").querySelector('[data-kitupload="team"]')
+  && $("brandBody").textContent.includes("Your agency"));
+check("...local photos with a suburb tag", !!$("kitSuburb") && !!$("brandBody").querySelector('[data-kitupload="locality"]'));
+check("the rights acknowledgement is asked before anything is published", !!$("rightsAck"));
 window.document.querySelector('#apNav button[data-view="accounts"]').click();
 await wait(150);
 check("accounts says nothing is connected", $("accountsBody").textContent.includes("not connected"));
@@ -641,6 +672,19 @@ const pageCss = window.document.querySelector("style").textContent;
 const afterTokens = pageCss.slice(pageCss.indexOf(':root[data-theme="dark"]'));
 const strayHex = afterTokens.slice(afterTokens.indexOf("}") + 1).match(/#[0-9a-f]{3,8}\b/gi);
 check("no hardcoded colour anywhere below the token block", !strayHex, strayHex && strayHex.join(" "));
+
+console.log("\nWords on the image");
+window.document.querySelector('#apNav button[data-view="calendar"]').click();
+await wait(120);
+const editableCell = [...$("cal").querySelectorAll(".ap-cell")]
+  .find(c => c.querySelector(".ap-pill.awaiting_approval"));
+editableCell.click();
+await wait(120);
+$("drawerBody").querySelector('[data-words-head="p1"]').value = "Open this Saturday";
+$("drawerBody").querySelector('[data-words="p1"]').click();
+await wait(150);
+check("updating the headline posts to the edit endpoint",
+  calls.some(c => c.path === "/api/posts/p1/edit" && c.method === "POST"));
 
 console.log(`\n${failures ? failures + " FAILED" : "all checks passed"}`);
 process.exit(failures ? 1 : 0);

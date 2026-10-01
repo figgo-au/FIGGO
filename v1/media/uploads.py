@@ -5,10 +5,10 @@ This is deliberately a separate surface from brand.py's style references. Style 
 exist only to show the AI a *look* to imitate; they are never posted. These are the opposite:
 never shown to an image model, never altered in a way that changes what they depict --
 normalized (cropped/resized, see media/rules.py) at compose time, nothing more -- and used
-directly as a post's background. campaigns/prompts.py already says why the distinction has
-to exist: an AI-generated image may stand in for a generic graphic, never for a specific
-real property or product. If a business has no real photos for a listing post, the agent
-should ask for some rather than the compositor inventing a background.
+directly as a post's background. They are the only pictures an "offer" or "proof" post may
+ever show (campaigns/creative.py): an AI image never stands in for a specific real property
+or product. With none uploaded, those posts are brand graphics that say what to upload, and
+adding photos here re-picks them straight away (app.py's upload endpoint).
 
 Same storage shape and API as brand.py, scoped by campaign_id instead of business_id.
 """

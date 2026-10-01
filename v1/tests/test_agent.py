@@ -9,7 +9,8 @@ import pytest
 
 from campaigns import agent, tools
 from core import claude
-from tests.conftest import (BRIEF, NOW, SYDNEY, FakeClaude, make_campaign, response, text, tool_use)
+from tests.conftest import (BRIEF, NOW, SYDNEY, FakeClaude, make_campaign, make_post, response, text,
+                            tool_use)
 
 
 @pytest.fixture(autouse=True)
@@ -539,28 +540,38 @@ def test_stream_surfaces_a_failure_instead_of_hanging(isolated):
 
 
 # --- generate_post_image ------------------------------------------------------------------
-# The scalpel for a bad photo, matching edit_post's role for bad copy: only the background
-# changes, and a property-depicting campaign type can never get an AI photo standing in for
-# the real thing.
+# The scalpel for a bad picture, matching edit_post's role for bad copy: only the picture
+# changes, and what a post may show is fixed by its creative family -- an offer or people
+# post can never get an illustration standing in for the real thing.
 
-def test_generating_a_new_image_for_a_generic_post_uses_the_configured_provider(isolated, monkeypatch):
+def _stub_generator(monkeypatch, calls=None, image=None):
     import config
-    from media import generator
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-
     from PIL import Image
-    fake_bg = Image.new("RGB", (900, 900), (10, 20, 30))
-    calls = []
-    monkeypatch.setattr(generator, "generate_background",
-                        lambda brief, **kw: (calls.append(brief), fake_bg)[1])
+    from media import generator
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
+    calls = [] if calls is None else calls
 
+    def fake(prompt, **kw):
+        calls.append(prompt)
+        return generator.Generated(image or Image.new("RGB", (900, 900), (10, 20, 30)),
+                                   "openai", "gpt-image-test", 0.1)
+    monkeypatch.setattr(generator, "generate", fake)
+    return calls
+
+
+def _advice_campaign(n=1):
+    return make_campaign(n=n, campaign_type="promotion",
+                         posts=[make_post(d, creative_family="advice") for d in range(1, n + 1)])
+
+
+def test_generating_a_new_image_illustrates_the_agents_scene(isolated, monkeypatch):
+    calls = _stub_generator(monkeypatch)
     saved = run(FakeClaude(
-        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", _advice_campaign(), "t1"), stop="tool_use"),
         response(text("Saved.")),
     ), BRIEF)
     post_id = saved["campaign"]["post_ids"][0]
-    from pathlib import Path
-    original_bytes = Path(isolated.store.get_post(post_id)["media_path"]).read_bytes()
+    original = isolated.store.get_post(post_id)["media_path"]
 
     fake = FakeClaude(
         response(tool_use("generate_post_image", {"day": 1, "brief": "a cosy cafe counter"}, "t1"), stop="tool_use"),
@@ -568,24 +579,21 @@ def test_generating_a_new_image_for_a_generic_post_uses_the_configured_provider(
     )
     out = run(fake, "I don't like the photo", session_id=saved["session_id"])
     assert out["campaign"] is not None
-    assert calls == ["a cosy cafe counter"]
+    assert len(calls) == 1 and "Scene: a cosy cafe counter." in calls[0]
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert not result["is_error"] and "new illustration" in result["content"]
     post = isolated.store.get_post(post_id)
-    # Same deterministic path (one file per post id), genuinely different picture on disk.
-    assert Path(post["media_path"]).read_bytes() != original_bytes
+    assert post["media_path"] != original and post["creative"]["source"] == "ai_generated"
     # Nothing else about the post changed.
     assert post["instagram_caption"] == saved["campaign"]["posts"][0]["instagram_caption"]
     assert post["day"] == 1 and post["status"] == "awaiting_approval"
 
 
 def test_generation_is_refused_without_a_configured_provider(isolated, monkeypatch):
-    import config
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
-
     saved = run(FakeClaude(
-        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", _advice_campaign(), "t1"), stop="tool_use"),
         response(text("Saved.")),
     ), BRIEF)
-
     fake = FakeClaude(
         response(tool_use("generate_post_image", {"day": 1, "brief": "anything"}, "t1"), stop="tool_use"),
         response(text("Can't right now.")),
@@ -598,17 +606,16 @@ def test_generation_is_refused_without_a_configured_provider(isolated, monkeypat
 def test_generation_failure_is_reported_not_silently_swallowed(isolated, monkeypatch):
     import config
     from media import generator
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
 
-    def boom(brief, **kw):
+    def boom(prompt, **kw):
         raise generator.GenerationError("the model timed out")
-    monkeypatch.setattr(generator, "generate_background", boom)
+    monkeypatch.setattr(generator, "generate", boom)
 
     saved = run(FakeClaude(
-        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="promotion"), "t1"), stop="tool_use"),
+        response(tool_use("save_campaign", _advice_campaign(), "t1"), stop="tool_use"),
         response(text("Saved.")),
     ), BRIEF)
-
     fake = FakeClaude(
         response(tool_use("generate_post_image", {"day": 1, "brief": "anything"}, "t1"), stop="tool_use"),
         response(text("Couldn't.")),
@@ -618,45 +625,13 @@ def test_generation_failure_is_reported_not_silently_swallowed(isolated, monkeyp
     assert result["is_error"] and "the model timed out" in result["content"]
 
 
-def test_a_property_post_never_gets_an_ai_picture_of_the_house(isolated, monkeypatch):
-    """new_listing is real estate's whole reason for existing -- an AI photo standing in
-    for the actual house is exactly the misleading-conduct risk the text rules already
-    guard against. With no uploaded photo, the post gets a neighbourhood shot instead, and
-    the agent's own brief ("a nice kitchen") is never what the image model is asked for."""
-    import config
-    from PIL import Image
-    from media import generator
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    prompts = []
-    monkeypatch.setattr(generator, "generate_background",
-                        lambda prompt, **kw: (prompts.append((prompt, kw)), Image.new("RGB", (900, 900)))[1])
-
-    # make_campaign()'s default campaign_type is new_listing.
-    saved = run(FakeClaude(
-        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
-        response(text("Saved.")),
-    ))
-    fake = FakeClaude(
-        response(tool_use("generate_post_image", {"day": 1, "brief": "a nice kitchen"}, "t1"), stop="tool_use"),
-        response(text("Done.")),
-    )
-    run(fake, "New photo please", session_id=saved["session_id"])
-    result = fake.requests[1]["messages"][-1]["content"][0]
-    assert not result["is_error"]
-    assert len(prompts) == 1
-    prompt, kw = prompts[0]
-    assert "kitchen" not in prompt
-    assert "not a specific house" in prompt and kw.get("raw_prompt") is True
-
-
-def test_a_property_post_is_refused_outright_when_lifestyle_images_are_off(isolated, monkeypatch):
-    import config
-    from media import generator
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(config, "AI_LIFESTYLE_FOR_PROPERTY_POSTS", False)
-    called = []
-    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
-
+def test_an_offer_post_never_gets_an_illustration_whatever_the_agent_asks(isolated, monkeypatch):
+    """new_listing is real estate's whole reason for existing -- an AI picture standing in
+    for the actual house is exactly the misleading-conduct risk the text rules guard
+    against. The agent's brief ("a nice kitchen") is never sent; the reply says what the
+    customer can upload instead."""
+    calls = _stub_generator(monkeypatch)
+    # make_campaign()'s defaults: a new_listing campaign of "offer" posts.
     saved = run(FakeClaude(
         response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
         response(text("Saved.")),
@@ -667,16 +642,32 @@ def test_a_property_post_is_refused_outright_when_lifestyle_images_are_off(isola
     )
     run(fake, "New photo please", session_id=saved["session_id"])
     result = fake.requests[1]["messages"][-1]["content"][0]
-    assert result["is_error"]
-    assert "real photo" in result["content"] and "upload" in result["content"]
-    assert called == []   # never even asked the image model
+    assert result["is_error"] and "Add photos of the property" in result["content"]
+    assert calls == []   # never even asked the image model
+
+
+def test_a_people_post_never_gets_invented_staff_whatever_the_agent_asks(isolated, monkeypatch):
+    calls = _stub_generator(monkeypatch)
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1, campaign_type="general", posts=[
+            make_post(1, creative_family="people")]), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ), BRIEF)
+    fake = FakeClaude(
+        response(tool_use("generate_post_image", {"day": 1, "brief": "the team smiling outside"}, "t1"),
+                 stop="tool_use"),
+        response(text("Upload a team photo.")),
+    )
+    run(fake, "Show our team", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "office or team" in result["content"]
+    assert calls == []
 
 
 def test_a_property_post_uses_an_uploaded_photo_when_one_exists(isolated, monkeypatch):
     import io
-    import config
     from PIL import Image
-    from media import generator, uploads
+    from media import uploads
 
     saved = run(FakeClaude(
         response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
@@ -688,10 +679,7 @@ def test_a_property_post_uses_an_uploaded_photo_when_one_exists(isolated, monkey
     buf = io.BytesIO()
     Image.new("RGB", (1600, 1200), (50, 80, 60)).save(buf, "JPEG")
     uploads.save_photo(campaign_id, "kitchen.jpg", "image/jpeg", buf.getvalue())
-
-    called = []
-    monkeypatch.setattr(generator, "generate_background", lambda *a, **kw: called.append(1))
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "")   # not even configured -- shouldn't matter
+    calls = _stub_generator(monkeypatch)
 
     fake = FakeClaude(
         response(tool_use("generate_post_image", {"day": 1, "brief": "irrelevant"}, "t1"), stop="tool_use"),
@@ -699,9 +687,32 @@ def test_a_property_post_uses_an_uploaded_photo_when_one_exists(isolated, monkey
     )
     out = run(fake, "Use my photo instead", session_id=saved["session_id"])
     assert out["campaign"] is not None
-    assert called == []   # the real photo was used, the image model was never called
+    assert calls == []   # the real photo was used, the image model was never called
+    post = isolated.store.get_post(post_id)
+    assert post["creative"]["source"] == "customer_photo"
     from pathlib import Path
-    assert Path(isolated.store.get_post(post_id)["media_path"]).exists()
+    assert Path(post["media_path"]).exists()
+
+
+def test_edit_post_can_change_the_words_on_the_image(isolated, monkeypatch):
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
+    post_id = saved["campaign"]["post_ids"][0]
+    before = isolated.store.get_post(post_id)["media_path"]
+    fake = FakeClaude(
+        response(tool_use("edit_post", {"day": 1, "instagram_caption": None, "facebook_post": None,
+                                        "google_business_post": None, "hashtags": None,
+                                        "image_headline": "Open this Saturday",
+                                        "micro_label": "Open home"}, "t1"), stop="tool_use"),
+        response(text("Updated.")),
+    )
+    run(fake, "Change the headline", session_id=saved["session_id"])
+    post = isolated.store.get_post(post_id)
+    assert post["image_headline"] == "Open this Saturday"
+    assert post["creative"]["micro_label"] == "Open home"
+    assert post["media_path"] != before        # the image was redrawn with the new words
 
 
 def test_generate_image_for_an_unknown_day_is_refused(isolated):

@@ -27,6 +27,10 @@ BRIEF = ("New listing at 14 Cameron Street, Balmain. 3 bed terrace, price guide 
 def isolated(tmp_path, monkeypatch):
     """Every test gets its own store, media folder and a dry-run publisher. Nothing real."""
     monkeypatch.setattr(config, "MEDIA_DIR", tmp_path / "media")
+    # The brand kit (brand.py) lives under DATA_DIR: without this, a test would read -- and
+    # an upload test would write -- the real logo, colours and photos of whoever's checkout
+    # it ran on.
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     # Tests run as though no accounts and no database were configured, so they need no
     # session and never touch a real Postgres. Without this, merely having real credentials
     # in .env turns tests red (or, worse, has them quietly write into a real database) --
@@ -49,6 +53,14 @@ def isolated(tmp_path, monkeypatch):
     # background threads, which can outlive the test and write into the next one's store.
     # tests/test_media_autogen.py calls generate_for_campaign directly instead.
     monkeypatch.setattr(config, "AUTO_GENERATE_IMAGES", False)
+    # The vision check on generated images is a real (paid) Claude call; tests that exercise
+    # it switch it back on and stub the client (tests/test_media_qa.py).
+    monkeypatch.setattr(config, "IMAGE_QA", False)
+    # Uploads kick off follow-up work (re-picking photos, redrawing posts) on background
+    # threads; in tests that work runs inline instead, so it can't outlive the test and so
+    # a test can see what an upload changed.
+    from media import autogen
+    monkeypatch.setattr(autogen, "_background", lambda fn, *a, name="", **kw: fn(*a, **kw))
     s = store_module.Store(tmp_path / "store.json")
     store_module.set_store(s)
     pub = DryRunPublisher()
@@ -76,8 +88,13 @@ def make_post(day: int, start: date = NOW.date(), **overrides) -> dict:
         "facebook_post": "",
         "google_business_post": "",
         "hashtags": ["#BalmainRealEstate", "#InnerWestSydney", "#JustListed"],
+        "creative_family": "offer",
+        "visual": "photo",
+        "micro_label": "Just listed",
         "image_headline": f"Day {day} headline",
+        "key_points": [],
         "image_brief": "The front of the house.",
+        "image_prompt": "A bright terrace living room in morning light, eye-level 35mm editorial.",
         "rationale": "Because.",
     }
     p.update(overrides)
