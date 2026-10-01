@@ -163,10 +163,10 @@ function Examples() {
 // estimate that says it is one and shows its working. No invented customer results.
 function Numbers() {
   const items = [
-    { node: <CountUp value={14} />, label: 'posts written for your first two weeks', note: 'Ready the day you sign up.' },
-    { node: <CountUp value={3} />, label: 'platforms from one approval', note: 'Instagram, Facebook and Google Business Profile.' },
-    { node: <><CountUp value={1} /> tap</>, label: 'to approve a post', note: 'Or a whole week at once.' },
-    { node: <CountUp prefix="~" value={15} suffix=" hrs" />, label: 'a month back', note: 'Our estimate*' },
+    { node: <CountUp whenSeen value={14} />, label: 'posts written for your first two weeks', note: 'Ready the day you sign up.' },
+    { node: <CountUp whenSeen value={3} />, label: 'platforms from one approval', note: 'Instagram, Facebook and Google Business Profile.' },
+    { node: <><CountUp whenSeen value={1} /> tap</>, label: 'to approve a post', note: 'Or a whole week at once.' },
+    { node: <CountUp whenSeen prefix="~" value={15} suffix=" hrs" />, label: 'a month back', note: 'Our estimate*' },
   ]
   return (
     <section className="relative overflow-hidden bg-night text-night-ink">

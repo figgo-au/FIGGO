@@ -36,14 +36,19 @@ export function Reveal({ as: Tag = 'div', delay = 0, className, children, ...res
   )
 }
 
-/** Counts a number up from zero when it first becomes visible. */
-export function CountUp({ value, suffix = '', prefix = '', duration = 1200, className }:
-  { value: number; suffix?: string; prefix?: string; duration?: number; className?: string }) {
+/** Counts a number up from zero.
+ *  Default (app screens): only if it is on screen when the page loads; a number further
+ *  down shows its real value from the start, so a printout or a quick scroll never
+ *  catches a made-up 0. `whenSeen` (marketing pages): counts up whenever it scrolls in. */
+export function CountUp({ value, suffix = '', prefix = '', duration = 1200, className, whenSeen = false }:
+  { value: number; suffix?: string; prefix?: string; duration?: number; className?: string; whenSeen?: boolean }) {
   const [ref, inView] = useInView<HTMLSpanElement>()
-  const [shown, setShown] = useState(0)
+  const [mountedAt] = useState(() => performance.now())
+  const [shown, setShown] = useState(whenSeen ? 0 : value)
   useEffect(() => {
-    if (!inView) return
-    if (reducedMotion()) { setShown(value); return }
+    if (!inView) { if (!whenSeen) setShown(value); return }
+    const late = !whenSeen && performance.now() - mountedAt > 600
+    if (reducedMotion() || late) { setShown(value); return }
     let raf = 0
     const t0 = performance.now()
     const tick = (t: number) => {
@@ -53,7 +58,7 @@ export function CountUp({ value, suffix = '', prefix = '', duration = 1200, clas
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [inView, value, duration])
+  }, [inView, value, duration, whenSeen, mountedAt])
   return <span ref={ref} className={cn('tabular-nums', className)}>{prefix}{shown}{suffix}</span>
 }
 

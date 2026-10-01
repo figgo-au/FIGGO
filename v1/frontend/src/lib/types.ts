@@ -97,6 +97,12 @@ export interface Stats {
   next_7_days: number
   approval_rate: number | null
   median_approve_minutes: number | null
+  campaigns_by_source?: Partial<Record<Source, number>>
+  approval_rate_by_source?: Partial<Record<Source, number | null>>
+  approved_campaign_types?: Record<string, number>
+  failure_reasons?: Record<string, number>
+  published_by_week?: { week_start: string; by_platform: Partial<Record<Platform, number>> }[]
+  usage_today?: { spend_usd: number | null; cap_usd: number | null; requests: number | null }
 }
 
 export const PLATFORM_LABEL: Record<Platform, string> = {

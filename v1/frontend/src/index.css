@@ -60,6 +60,12 @@
   --color-st-expired: var(--st-expired);
   --color-st-expired-soft: var(--st-expired-soft);
 
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+
   --color-night: var(--night);
   --color-night-raised: var(--night-raised);
   --color-night-line: var(--night-line);
@@ -218,6 +224,15 @@
   --st-expired: oklch(0.50 0.01 260);
   --st-expired-soft: oklch(0.95 0.003 260);
 
+  /* Chart series (Instagram, Facebook, Google). Fixed, not per palette: validated with the
+     dataviz validator for colour-blind separation on both card colours. Green is under 3:1
+     on white, so every chart using it also offers a table view. */
+  --series-1: #2A78D6;
+  --series-2: #EB6834;
+  --series-3: #1BAF7A;
+  --grid: oklch(0.93 0.006 var(--p-hue));
+  --axis: oklch(0.80 0.01 var(--p-hue));
+
   --night: var(--p-night);
   --night-raised: var(--p-night-raised);
   --night-line: oklch(1 0 0 / 10%);
@@ -262,6 +277,12 @@
   --st-expired: oklch(0.72 0.01 260);
   --st-expired-soft: oklch(0.27 0.006 260);
 
+  --series-1: #3987E5;
+  --series-2: #D95926;
+  --series-3: #199E70;
+  --grid: oklch(1 0 0 / 7%);
+  --axis: oklch(1 0 0 / 18%);
+
   --night: oklch(0.14 0.02 var(--p-hue));
   --night-raised: oklch(0.19 0.025 var(--p-hue));
 }
@@ -289,6 +310,10 @@
 .reveal.is-in { opacity: 1; transform: none; }
 
 .glow-blob { animation: drift 18s ease-in-out infinite; }
+
+/* Chart columns grow up from the baseline when they first draw. */
+@keyframes grow-y { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+.grow-y { transform-box: fill-box; transform-origin: bottom; animation: grow-y 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 /* Respect the OS "reduce motion" setting: no drifting, floating, marquees or reveals. */
 @media (prefers-reduced-motion: reduce) {
