@@ -10,6 +10,8 @@
       // Apply the saved theme before first paint so there is no light-to-dark flash.
       // Marketing pages ignore it (they have their own fixed look); the app reads it.
       try {
+        var pal = localStorage.getItem('ct-palette')
+        if (pal) document.documentElement.dataset.palette = pal
         var t = localStorage.getItem('ct-theme')
         if (location.pathname.indexOf('/app') === 0 && (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)))
           document.documentElement.classList.add('dark')

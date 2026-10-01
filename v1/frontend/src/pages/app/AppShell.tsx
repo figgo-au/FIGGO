@@ -36,7 +36,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh bg-subtle lg:grid lg:grid-cols-[240px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-background lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-night text-night-muted lg:flex">
         <Sidebar />
       </aside>
 
@@ -50,16 +50,19 @@ export function AppShell() {
       </header>
       {menuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button className="absolute inset-0 bg-black/40" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-background shadow-xl">
-            <button className="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-md hover:bg-accent"
+          <button className="absolute inset-0 bg-black/40 animate-in fade-in duration-300" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-night text-night-muted shadow-xl animate-in slide-in-from-left duration-300">
+            <button className="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-md text-night-ink hover:bg-white/10"
               aria-label="Close menu" onClick={() => setMenuOpen(false)}><X className="size-4" /></button>
             <Sidebar />
           </div>
         </div>
       )}
 
-      <main className="min-w-0"><Outlet /></main>
+      {/* Keyed on the path so each screen fades in as you move between them. */}
+      <main className="min-w-0">
+        <div key={pathname} className="animate-in fade-in slide-in-from-bottom-1 duration-300"><Outlet /></div>
+      </main>
     </div>
   )
 }
@@ -72,29 +75,32 @@ function Sidebar() {
 
   return (
     <>
-      <div className="flex h-16 items-center px-5"><Link to="/app"><Logo /></Link></div>
+      <div className="flex h-16 items-center px-5"><Link to="/app" className="text-night-ink"><Logo onDark /></Link></div>
       <nav className="flex flex-1 flex-col gap-0.5 px-3 py-2" aria-label="App">
         {NAV.map(n => (
           <NavLink key={n.to} to={n.to} end={n.end}
             className={({ isActive }) => cn(
-              'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-              isActive ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+              'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200',
+              isActive ? 'bg-white/10 font-medium text-night-ink' : 'hover:translate-x-0.5 hover:bg-white/5 hover:text-night-ink',
             )}>
-            <n.icon className="size-4" aria-hidden />{n.label}
+            {({ isActive }) => (<>
+              {isActive && <span aria-hidden className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-bright animate-in fade-in zoom-in-50 duration-300" />}
+              <n.icon className={cn('size-4 transition-colors', isActive && 'text-brand-bright')} aria-hidden />{n.label}
+            </>)}
           </NavLink>
         ))}
       </nav>
-      <div className="space-y-3 border-t p-3">
+      <div className="space-y-3 border-t border-night-line p-3">
         <ThemeSwitch />
         <div className="flex items-center gap-3 rounded-md px-2 py-1.5">
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-bright to-pop text-xs font-semibold text-white">
             {(name ?? '?').slice(0, 1).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{name ?? '…'}</p>
-            <p className="truncate text-xs text-muted-foreground">{session.data?.open ? 'Local mode, no sign-in' : session.data?.email}</p>
+            <p className="truncate text-sm font-medium text-night-ink">{name ?? '…'}</p>
+            <p className="truncate text-xs">{session.data?.open ? 'Local mode, no sign-in' : session.data?.email}</p>
           </div>
-          <button onClick={signOut} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Log out" title="Log out">
+          <button onClick={signOut} className="inline-flex size-8 items-center justify-center rounded-md hover:bg-white/10 hover:text-night-ink" aria-label="Log out" title="Log out">
             <LogOut className="size-4" />
           </button>
         </div>
@@ -107,12 +113,12 @@ function ThemeSwitch() {
   const { choice, setChoice } = useTheme()
   const opts: [ThemeChoice, typeof Sun, string][] = [['light', Sun, 'Light'], ['dark', Moon, 'Dark'], ['system', Monitor, 'Match device']]
   return (
-    <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+    <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1">
       {opts.map(([v, Icon, label]) => (
         <button key={v} role="radio" aria-checked={choice === v} title={label} aria-label={label}
           onClick={() => setChoice(v)}
-          className={cn('inline-flex h-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-            choice === v && 'bg-background text-foreground shadow-sm')}>
+          className={cn('inline-flex h-7 items-center justify-center rounded-md transition-colors hover:text-night-ink',
+            choice === v && 'bg-white/15 text-night-ink shadow-sm')}>
           <Icon className="size-3.5" />
         </button>
       ))}

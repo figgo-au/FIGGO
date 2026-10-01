@@ -37,7 +37,7 @@ export function MarketingLayout() {
             <Link to="/login" className="rounded-md px-3 py-2 text-sm text-night-muted transition-colors hover:text-night-ink">
               Log in
             </Link>
-            <Link to="/signup" className="rounded-md bg-night-ink px-3.5 py-2 text-sm font-medium text-night transition-opacity hover:opacity-90">
+            <Link to="/signup" className="rounded-lg bg-brand px-3.5 py-2 text-sm font-medium text-brand-foreground transition-all hover:-translate-y-px hover:shadow-[0_6px_20px_-6px_var(--brand)]">
               Get started
             </Link>
           </div>
@@ -49,13 +49,13 @@ export function MarketingLayout() {
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
-        <div id="mobile-nav" hidden={!open} className="border-t border-night-line px-4 pb-5 md:hidden">
+        <div id="mobile-nav" hidden={!open} className="border-t border-night-line px-4 pb-5 animate-in fade-in slide-in-from-top-2 duration-200 md:hidden">
           <nav className="flex flex-col py-2 text-night-muted" aria-label="Main">
             {NAV.map(n => <Link key={n.to} to={n.to} className="py-3 text-base">{n.label}</Link>)}
           </nav>
           <div className="grid grid-cols-2 gap-2">
             <Link to="/login" className="rounded-md border border-night-line py-2.5 text-center text-sm">Log in</Link>
-            <Link to="/signup" className="rounded-md bg-night-ink py-2.5 text-center text-sm font-medium text-night">Get started</Link>
+            <Link to="/signup" className="rounded-lg bg-brand py-2.5 text-center text-sm font-medium text-brand-foreground">Get started</Link>
           </div>
         </div>
       </header>

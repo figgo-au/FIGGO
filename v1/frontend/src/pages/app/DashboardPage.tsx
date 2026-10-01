@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, Check, Loader2, MessageSquarePlus, Sparkles, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CalendarClock, Check, Hourglass, Loader2, MessageSquarePlus, Send, Sparkles, TrendingUp, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CountUp } from '@/components/motion'
 import { ApiError } from '@/lib/api'
 import { allPosts, captionOf, dayKey, fmt, relativeDay, timeOf } from '@/lib/posts'
 import { useBusiness, useCampaigns, usePostAction, useStats } from '@/lib/queries'
@@ -30,8 +31,10 @@ export function DashboardPage() {
   const loading = campaigns.isPending || business.isPending
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="relative mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
+      {/* A soft wash of the brand colour behind the greeting. Decoration only. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-20 -z-0 h-72 bg-[radial-gradient(ellipse_45%_70%_at_45%_0%,color-mix(in_oklch,var(--brand)_14%,transparent),transparent_70%)]" />
+      <header className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm text-muted-foreground">{fmt(new Date().toISOString(), tz, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">
@@ -52,10 +55,13 @@ export function DashboardPage() {
       ) : (
         <>
           {awaiting.length > 0 && (
-            <a href="#approvals" className="mt-8 flex items-center gap-3 rounded-xl border border-st-awaiting/25 bg-st-awaiting-soft px-4 py-3 text-sm text-st-awaiting transition-colors hover:border-st-awaiting/50">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-st-awaiting/15 font-semibold tabular-nums">{awaiting.length}</span>
+            <a href="#approvals" className="group mt-8 flex items-center gap-3 rounded-xl border border-st-awaiting/25 bg-st-awaiting-soft px-4 py-3 text-sm text-st-awaiting transition-all animate-in fade-in slide-in-from-top-2 duration-500 hover:border-st-awaiting/50">
+              <span className="relative grid size-7 shrink-0 place-items-center">
+                <span aria-hidden className="absolute inset-0 animate-ping-soft rounded-full bg-st-awaiting/25" />
+                <span className="relative grid size-7 place-items-center rounded-full bg-st-awaiting/15 font-semibold tabular-nums">{awaiting.length}</span>
+              </span>
               <span className="flex-1 font-medium">{awaiting.length === 1 ? 'A post needs' : 'Posts need'} your approval before they can go out.</span>
-              <ArrowRight className="size-4" aria-hidden />
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
             </a>
           )}
 
@@ -81,7 +87,7 @@ function greeting(tz: string) {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-const card = 'rounded-xl border bg-card'
+const card = 'rounded-xl border bg-card shadow-[0_1px_2px_oklch(0_0_0/0.04)] transition-shadow duration-300 hover:shadow-[0_8px_30px_-12px_oklch(0.3_0.08_264/0.18)]'
 
 function CardHead({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
@@ -101,8 +107,18 @@ function ApproveButton({ post, size = 'default', quiet = false }: { post: Post; 
       </Button>
     )
   }
+  // Between the server saying yes and the list refreshing, the button turns green, so the
+  // owner sees their tap land before the row moves away.
+  if (approve.isSuccess) {
+    return (
+      <Button size={size} disabled className="border-transparent bg-st-published text-white opacity-100 animate-in zoom-in-90 duration-300">
+        <Check /> Approved
+      </Button>
+    )
+  }
   return (
-    <Button size={size} variant={quiet ? 'outline' : 'default'} disabled={approve.isPending} onClick={() => approve.mutate(post.id)}>
+    <Button size={size} variant={quiet ? 'outline' : 'default'} disabled={approve.isPending} onClick={() => approve.mutate(post.id)}
+      className={cn('transition-all active:scale-95', quiet && 'hover:border-brand hover:bg-brand hover:text-brand-foreground')}>
       {approve.isPending ? <Loader2 className="animate-spin" /> : <Check />} Approve
     </Button>
   )
@@ -113,7 +129,9 @@ function NextUp({ post, tz }: { post: Post; tz: string }) {
     <section className={card} aria-labelledby="next-up">
       <CardHead title="Next up" action={<StatusBadge status={post.status} />} />
       <div className="grid gap-5 p-5 sm:grid-cols-[200px_1fr]">
-        <PostImage post={post} className="aspect-square w-full max-w-56 rounded-lg border sm:max-w-none" />
+        <div className="group/img overflow-hidden rounded-lg border">
+          <PostImage post={post} className="aspect-square w-full max-w-56 transition-transform duration-500 group-hover/img:scale-105 sm:max-w-none" />
+        </div>
         <div className="flex min-w-0 flex-col">
           <p id="next-up" className="text-sm font-medium">
             {relativeDay(post.scheduled_at, tz)} <span className="text-muted-foreground">· {timeOf(post.scheduled_at, tz)}</span>
@@ -186,8 +204,9 @@ function ApprovalList({ posts, tz }: { posts: Post[]; tz: string }) {
     <section id="approvals" className={cn(card, 'scroll-mt-20')}>
       <CardHead title="Waiting for your approval" action={<span className="text-xs text-muted-foreground tabular-nums">{posts.length}</span>} />
       <ul className="divide-y">
-        {posts.map(p => (
-          <li key={p.id} className="flex items-center gap-4 px-5 py-3.5">
+        {posts.map((p, k) => (
+          <li key={p.id} style={{ animationDelay: `${k * 60}ms` }}
+            className="flex items-center gap-4 px-5 py-3.5 transition-colors animate-in fade-in slide-in-from-left-2 fill-mode-both duration-500 hover:bg-subtle">
             <PostImage post={p} className="size-12 shrink-0 rounded-md border" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{relativeDay(p.scheduled_at, tz)} <span className="font-normal text-muted-foreground">· {timeOf(p.scheduled_at, tz)}</span></p>
@@ -202,18 +221,21 @@ function ApprovalList({ posts, tz }: { posts: Post[]; tz: string }) {
 }
 
 function Snapshot({ stats }: { stats?: import('@/lib/types').Stats }) {
-  const tiles: [string, string][] = [
-    ['Published, last 30 days', String(stats?.published_30d ?? '—')],
-    ['Scheduled', String(stats?.scheduled ?? '—')],
-    ['Waiting for approval', String(stats?.awaiting ?? '—')],
-    ['Approval rate', stats?.approval_rate == null ? '—' : `${Math.round(stats.approval_rate * 100)}%`],
+  // Numbers count up when they first appear; a missing one shows a dash, never a 0.
+  const num = (v: number | null | undefined, suffix = '') => v == null ? '—' : <CountUp value={v} suffix={suffix} duration={800} />
+  const tiles: [string, React.ReactNode, typeof Send, string][] = [
+    ['Published, last 30 days', num(stats?.published_30d), Send, 'bg-st-published-soft text-st-published'],
+    ['Scheduled', num(stats?.scheduled), CalendarClock, 'bg-st-scheduled-soft text-st-scheduled'],
+    ['Waiting for approval', num(stats?.awaiting), Hourglass, 'bg-st-awaiting-soft text-st-awaiting'],
+    ['Approval rate', num(stats?.approval_rate == null ? null : Math.round(stats.approval_rate * 100), '%'), TrendingUp, 'bg-brand-soft text-brand'],
   ]
   return (
     <section className={card}>
       <CardHead title="At a glance" action={<Link to="/app/analytics" className="text-xs font-medium text-muted-foreground hover:text-foreground">Analytics</Link>} />
       <dl className="grid grid-cols-2 gap-px bg-border">
-        {tiles.map(([label, value]) => (
+        {tiles.map(([label, value, Icon, tint]) => (
           <div key={label} className="bg-card px-5 py-4">
+            <span aria-hidden className={cn('mb-2 inline-grid size-7 place-items-center rounded-lg', tint)}><Icon className="size-3.5" /></span>
             <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{value}</dd>
           </div>

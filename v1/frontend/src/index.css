@@ -6,11 +6,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
-  Design tokens. Every colour in the app comes from here, so a rebrand (once there is a
-  name and a logo) is a change to --brand and its two partners, nothing else.
+  Design tokens. Every colour in the app comes from here.
 
-  Neutrals are a very slightly cool grey rather than pure grey: pure grey reads as
-  unfinished next to a coloured accent. The brand hue is a placeholder teal.
+  Palettes: three candidate brand schemes, picked by data-palette on <html> (see
+  src/lib/palette.ts). Each palette sets only the "p-" values below; everything else is
+  derived from them, so a palette is ~12 lines and a rebrand is one more block.
+  Rule of thumb used (60-30-10): neutral surfaces 60%, the structural "night" colour 30%
+  (hero, sidebar), the brand colour 10% (buttons, links, focus). "pop" is a second accent
+  for small things only (badges, notification dots, highlights), never a button fill:
+  white text on it does not reach 4.5:1.
 */
 
 @theme inline {
@@ -40,8 +44,11 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-bright: var(--brand-bright);
+  --color-pop: var(--pop);
+  --color-pop-soft: var(--pop-soft);
+  --color-pop-ink: var(--pop-ink);
 
-  /* Post status: one background/foreground pair each, used together, never colour alone. */
   --color-st-awaiting: var(--st-awaiting);
   --color-st-awaiting-soft: var(--st-awaiting-soft);
   --color-st-scheduled: var(--st-scheduled);
@@ -53,7 +60,6 @@
   --color-st-expired: var(--st-expired);
   --color-st-expired-soft: var(--st-expired-soft);
 
-  /* The marketing site's dark surfaces, used whatever the app theme is. */
   --color-night: var(--night);
   --color-night-raised: var(--night-raised);
   --color-night-line: var(--night-line);
@@ -67,39 +73,92 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-slow: float 8s ease-in-out infinite;
+  --animate-shimmer: shimmer 2s linear infinite;
+  --animate-ping-soft: ping-soft 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
+
+/* --- Palettes ---------------------------------------------------------------------- */
+
+/* Cobalt: modern SaaS. Cobalt actions, deep navy structure, coral for notifications. */
+:root, :root[data-palette="cobalt"] {
+  --p-brand: oklch(0.52 0.21 264);
+  --p-brand-dark: oklch(0.72 0.14 264);
+  --p-brand-bright: oklch(0.68 0.17 255);
+  --p-hue: 264;
+  --p-pop: oklch(0.68 0.18 38);
+  --p-pop-ink: oklch(0.50 0.17 35);
+  --p-night: oklch(0.21 0.055 272);
+  --p-night-raised: oklch(0.26 0.06 272);
+  --p-night-muted: oklch(0.74 0.035 270);
+}
+
+/* Navy & sky: trust and stability. Sky-blue actions on a #1A1A40-style navy. */
+:root[data-palette="navy"] {
+  --p-brand: oklch(0.55 0.14 240);
+  --p-brand-dark: oklch(0.78 0.12 232);
+  --p-brand-bright: oklch(0.78 0.13 230);
+  --p-hue: 240;
+  --p-pop: oklch(0.80 0.12 230);
+  --p-pop-ink: oklch(0.48 0.12 240);
+  --p-night: oklch(0.24 0.07 280);
+  --p-night-raised: oklch(0.29 0.075 280);
+  --p-night-muted: oklch(0.76 0.04 275);
+}
+
+/* Emerald: growth and action. Charcoal structure, emerald actions, amber highlights. */
+:root[data-palette="emerald"] {
+  --p-brand: oklch(0.53 0.13 160);
+  --p-brand-dark: oklch(0.76 0.14 160);
+  --p-brand-bright: oklch(0.74 0.16 158);
+  --p-hue: 160;
+  --p-pop: oklch(0.80 0.15 75);
+  --p-pop-ink: oklch(0.52 0.12 65);
+  --p-night: oklch(0.20 0.01 260);
+  --p-night-raised: oklch(0.25 0.012 260);
+  --p-night-muted: oklch(0.72 0.01 260);
+}
+
+/* --- Derived tokens, light ---------------------------------------------------------- */
 
 :root {
   --radius: 0.5rem;
 
-  --brand: oklch(0.50 0.09 180);
+  --brand: var(--p-brand);
   --brand-foreground: oklch(0.99 0 0);
-  --brand-soft: oklch(0.96 0.025 180);
+  --brand-soft: oklch(0.96 0.03 var(--p-hue));
+  --brand-bright: var(--p-brand-bright);
+  --pop: var(--p-pop);
+  --pop-soft: color-mix(in oklch, var(--p-pop) 16%, white);
+  --pop-ink: var(--p-pop-ink);
 
-  --background: oklch(0.985 0.002 250);
-  --foreground: oklch(0.20 0.01 260);
+  --background: oklch(0.985 0.003 var(--p-hue));
+  --foreground: oklch(0.21 0.02 var(--p-hue));
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.22 0.01 260);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.003 260);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: oklch(0.96 0.006 var(--p-hue));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.96 0.003 260);
-  --muted-foreground: oklch(0.50 0.012 260);
-  --accent: oklch(0.955 0.004 260);
+  --muted: oklch(0.96 0.006 var(--p-hue));
+  --muted-foreground: oklch(0.50 0.02 var(--p-hue));
+  --accent: oklch(0.955 0.008 var(--p-hue));
   --accent-foreground: var(--foreground);
-  --subtle: oklch(0.975 0.003 260);
+  --subtle: oklch(0.975 0.005 var(--p-hue));
   --destructive: oklch(0.56 0.20 27);
-  --border: oklch(0.915 0.005 260);
-  --input: oklch(0.89 0.006 260);
+  --border: oklch(0.915 0.008 var(--p-hue));
+  --input: oklch(0.89 0.01 var(--p-hue));
   --ring: var(--brand);
 
   --st-awaiting: oklch(0.52 0.12 70);
   --st-awaiting-soft: oklch(0.96 0.045 85);
-  --st-scheduled: oklch(0.50 0.13 250);
-  --st-scheduled-soft: oklch(0.95 0.03 250);
+  --st-scheduled: oklch(0.50 0.15 255);
+  --st-scheduled-soft: oklch(0.95 0.03 255);
   --st-published: oklch(0.50 0.11 155);
   --st-published-soft: oklch(0.95 0.04 155);
   --st-failed: oklch(0.53 0.19 27);
@@ -107,48 +166,86 @@
   --st-expired: oklch(0.50 0.01 260);
   --st-expired-soft: oklch(0.95 0.003 260);
 
-  --night: oklch(0.155 0.006 260);
-  --night-raised: oklch(0.20 0.008 260);
-  --night-line: oklch(1 0 0 / 9%);
-  --night-ink: oklch(0.97 0.003 260);
-  --night-muted: oklch(0.72 0.01 260);
+  --night: var(--p-night);
+  --night-raised: var(--p-night-raised);
+  --night-line: oklch(1 0 0 / 10%);
+  --night-ink: oklch(0.97 0.005 var(--p-hue));
+  --night-muted: var(--p-night-muted);
 }
 
-.dark {
-  --brand: oklch(0.74 0.11 180);
-  --brand-foreground: oklch(0.18 0.03 180);
-  --brand-soft: oklch(0.28 0.04 180);
+/* --- Derived tokens, dark ----------------------------------------------------------- */
 
-  --background: oklch(0.165 0.006 260);
-  --foreground: oklch(0.95 0.004 260);
-  --card: oklch(0.205 0.007 260);
+.dark {
+  --brand: var(--p-brand-dark);
+  --brand-foreground: oklch(0.17 0.05 var(--p-hue));
+  --brand-soft: oklch(0.28 0.06 var(--p-hue));
+  --pop-soft: color-mix(in oklch, var(--p-pop) 22%, oklch(0.2 0.01 260));
+  --pop-ink: var(--p-pop);
+
+  --background: oklch(0.165 0.012 var(--p-hue));
+  --foreground: oklch(0.95 0.006 var(--p-hue));
+  --card: oklch(0.205 0.014 var(--p-hue));
   --card-foreground: var(--foreground);
-  --popover: oklch(0.225 0.008 260);
+  --popover: oklch(0.225 0.016 var(--p-hue));
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.95 0.004 260);
-  --primary-foreground: oklch(0.20 0.01 260);
-  --secondary: oklch(0.255 0.008 260);
+  --secondary: oklch(0.255 0.015 var(--p-hue));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.255 0.008 260);
-  --muted-foreground: oklch(0.70 0.012 260);
-  --accent: oklch(0.27 0.009 260);
+  --muted: oklch(0.255 0.015 var(--p-hue));
+  --muted-foreground: oklch(0.70 0.02 var(--p-hue));
+  --accent: oklch(0.27 0.018 var(--p-hue));
   --accent-foreground: var(--foreground);
-  --subtle: oklch(0.19 0.007 260);
+  --subtle: oklch(0.19 0.012 var(--p-hue));
   --destructive: oklch(0.70 0.17 25);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 14%);
-  --ring: var(--brand);
 
   --st-awaiting: oklch(0.82 0.12 80);
   --st-awaiting-soft: oklch(0.30 0.05 75);
-  --st-scheduled: oklch(0.78 0.10 250);
-  --st-scheduled-soft: oklch(0.29 0.05 255);
+  --st-scheduled: oklch(0.78 0.11 255);
+  --st-scheduled-soft: oklch(0.29 0.06 260);
   --st-published: oklch(0.79 0.12 155);
   --st-published-soft: oklch(0.29 0.05 155);
   --st-failed: oklch(0.76 0.13 25);
   --st-failed-soft: oklch(0.30 0.06 25);
   --st-expired: oklch(0.72 0.01 260);
   --st-expired-soft: oklch(0.27 0.006 260);
+
+  --night: oklch(0.14 0.02 var(--p-hue));
+  --night-raised: oklch(0.19 0.025 var(--p-hue));
+}
+
+/* --- Motion -------------------------------------------------------------------------- */
+
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+@keyframes shimmer { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+@keyframes ping-soft { 75%, 100% { transform: scale(2.2); opacity: 0 } }
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1) }
+  33% { transform: translate(6%, -4%) scale(1.08) }
+  66% { transform: translate(-5%, 3%) scale(0.95) }
+}
+
+/* Scroll reveal: elements start slightly low and transparent, and <Reveal> adds .is-in
+   once they are on screen. Pure CSS transitions, so nothing runs while idle. */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-in { opacity: 1; transform: none; }
+
+.glow-blob { animation: drift 18s ease-in-out infinite; }
+
+/* Respect the OS "reduce motion" setting: no drifting, floating, marquees or reveals. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
 }
 
 @layer base {
