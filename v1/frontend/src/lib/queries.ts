@@ -13,8 +13,8 @@ export const useCampaigns = () =>
 export const useStats = () =>
   useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/api/stats'), ...LIVE })
 
-export const useBusiness = () =>
-  useQuery({ queryKey: ['business'], queryFn: () => api<BusinessInfo>('/api/business'), staleTime: 5 * 60_000 })
+export const useBusiness = ({ enabled = true }: { enabled?: boolean } = {}) =>
+  useQuery({ queryKey: ['business'], queryFn: () => api<BusinessInfo>('/api/business'), staleTime: 5 * 60_000, enabled })
 
 /** A post action (approve, unapprove, discard...) that refreshes the lists after. */
 export function usePostAction(action: 'approve' | 'unapprove' | 'discard', success: string) {

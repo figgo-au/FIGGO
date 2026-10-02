@@ -44,7 +44,7 @@ export function AppShell() {
 
       {/* Phones and tablets: a top bar with a slide-in panel holding the same sidebar. */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
-        <Link to="/app"><Logo /></Link>
+        <Link to="/" aria-label="Home page"><Logo /></Link>
         <button className="inline-flex size-10 items-center justify-center rounded-md hover:bg-accent"
           aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <Menu className="size-5" />
@@ -78,7 +78,7 @@ function Sidebar() {
 
   return (
     <>
-      <div className="flex h-16 items-center px-5"><Link to="/app" className="text-night-ink"><Logo onDark /></Link></div>
+      <div className="flex h-16 items-center px-5"><Link to="/" aria-label="Home page" className="text-night-ink"><Logo onDark /></Link></div>
       <nav className="flex flex-1 flex-col gap-0.5 px-3 py-2" aria-label="App">
         {NAV.map(n => (
           <NavLink key={n.to} to={n.to} end={n.end}
