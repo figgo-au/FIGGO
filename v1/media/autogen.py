@@ -43,7 +43,7 @@ from PIL import Image, UnidentifiedImageError
 import brand
 import config
 from campaigns import creative as policy
-from media import compositor, generator, qa, rules, uploads
+from media import compositor, enhance, generator, qa, rules, uploads
 
 log = logging.getLogger(__name__)
 
@@ -81,19 +81,35 @@ def _open(path: str) -> Image.Image:
         raise NoBackground(f"couldn't open the uploaded photo: {exc}", "bad_photo") from exc
 
 
-def _real_photo(post: dict, campaign: dict, profile: dict, family: str, *,
-                rotate: bool = False) -> Picture | None:
-    """The real photo this family may use, cycling through the set by day so consecutive
-    posts don't repeat one. `rotate` (an explicit regenerate) moves past the photo the post
-    already shows, so the button visibly does something when there's more than one."""
+def _photo_set(post: dict, campaign: dict, profile: dict, family: str) -> tuple[list[dict], str]:
+    """The real photos this post may draw from, and what kind of source they are. A photo
+    uploaded in answer to this post's own request comes first, whatever the family; then
+    the family's own sources (creative.REAL_SOURCES)."""
+    campaign_photos = uploads.list_photos(campaign["id"]) if campaign.get("id") else []
+    mine = [x for x in campaign_photos if x.get("post_id") == post.get("id")]
+    if mine:
+        return mine, "customer_photo" if family in ("offer", "proof") else "business_photo"
     kinds = policy.REAL_SOURCES.get(family, ())
     if "campaign" in kinds:
-        photos, source = uploads.list_photos(campaign["id"]), "customer_photo"
-    else:
-        photos, source = [], "business_photo"
-        if kinds:
-            photos = brand.photos_of(campaign.get("business_id") or profile.get("id", ""),
-                                     tuple(kinds), suburb=profile.get("suburb", ""))
+        return [x for x in campaign_photos if not x.get("post_id")], "customer_photo"
+    if kinds:
+        return brand.photos_of(campaign.get("business_id") or profile.get("id", ""), tuple(kinds),
+                               suburb=profile.get("suburb", "")), "business_photo"
+    return [], ""
+
+
+def _open_real(asset: dict) -> Image.Image:
+    """A real photo, with the lighting-only correction applied (media/enhance.py)."""
+    img = _open(asset["path"])
+    return enhance.lighting(img) if config.PHOTO_ENHANCE else img
+
+
+def _real_photo(post: dict, campaign: dict, profile: dict, family: str, *,
+                rotate: bool = False) -> Picture | None:
+    """The real photo this post may use, cycling through the set by day so consecutive
+    posts don't repeat one. `rotate` (an explicit regenerate) moves past the photo the post
+    already shows, so the button visibly does something when there's more than one."""
+    photos, source = _photo_set(post, campaign, profile, family)
     if not photos:
         return None
     ids = [x["id"] for x in photos]
@@ -102,10 +118,11 @@ def _real_photo(post: dict, campaign: dict, profile: dict, family: str, *,
     if rotate and len(photos) > 1 and current in ids:
         index = (ids.index(current) + 1) % len(photos)
     chosen = photos[index]
-    return Picture(_open(chosen["path"]), source,
+    return Picture(_open_real(chosen), source,
                    {"source": source, "asset_id": chosen["id"],
                     "asset_kind": chosen.get("kind", "campaign"),
-                    "suburb": chosen.get("suburb", "")})
+                    "suburb": chosen.get("suburb", ""),
+                    "enhanced": "lighting only" if config.PHOTO_ENHANCE else None})
 
 
 def _ai_picture(post: dict, spec: dict, profile: dict, layout: str, brief: str | None) -> Picture:
@@ -211,9 +228,11 @@ def _replace_file(old: str | None, new: str, folder: Path) -> None:
 
 def _render(post: dict, campaign: dict, profile: dict, picture: Picture,
             layout: str) -> tuple[dict, Path]:
-    """Render `post` with `picture` in `layout`: the creative to store and the new file."""
+    """Render `post` with `picture` in `layout` -- and, for a carousel, its slides: the
+    creative to store and the new cover file."""
     spec = dict(policy.creative_of(post, campaign["campaign_type"]))
-    labels = policy.labels_for(source=picture.source, family=spec.get("family", ""),
+    family = spec.get("family", "")
+    labels = policy.labels_for(source=picture.source, family=family,
                                campaign_type=campaign["campaign_type"])
     if not config.AI_IMAGE_LABEL:
         labels = [x for x in labels if x != policy.AI_LABEL]
@@ -225,10 +244,41 @@ def _render(post: dict, campaign: dict, profile: dict, picture: Picture,
     spec["background_path"] = (_save_background(post, picture.image)
                                if picture.image is not None else None)
     spec["why_no_picture"] = why_no_picture(post, campaign) if picture.image is None else None
+    if spec.get("photo_request_status") == "open" and picture.source in ("customer_photo",
+                                                                          "business_photo"):
+        spec["photo_request_status"] = "fulfilled"
     path = compositor.render(post={**post, "creative": spec}, style=style,
                              background=picture.image, layout=layout, labels=labels,
                              name=f"{post['id']}-{uuid.uuid4().hex[:8]}")
+    spec["slide_media"] = _render_slides(post, spec, campaign, profile, style, picture)
     return spec, path
+
+
+def _render_slides(post: dict, spec: dict, campaign: dict, profile: dict, style: dict,
+                   cover: Picture) -> list[dict]:
+    """A carousel's slides after the cover. A slide that asks for a photo gets the next real
+    photo the cover isn't already showing -- never an illustration, and never the same photo
+    twice; with none left, it's a designed text slide."""
+    slides = spec.get("slides") or []
+    if spec.get("format") != "carousel" or not slides:
+        return []
+    family = spec.get("family", "")
+    photos, source = _photo_set(post, campaign, profile, family)
+    available = [x for x in photos if x["id"] != cover.provenance.get("asset_id")]
+    total, out, k = 1 + len(slides), [], 0
+    for index, slide in enumerate(slides, start=2):
+        asset = None
+        if slide.get("picture") == "photo" and k < len(available):
+            asset, k = available[k], k + 1
+        bg = _open_real(asset) if asset else None
+        slide_labels = (policy.labels_for(source=source, family=family,
+                                          campaign_type=campaign["campaign_type"]) if bg else [])
+        path = compositor.render_slide(slide=slide, index=index, total=total, style=style,
+                                       background=bg, labels=slide_labels,
+                                       name=f"{post['id']}-s{index}-{uuid.uuid4().hex[:8]}")
+        out.append({"path": str(path), "source": source if bg else "graphic",
+                    "asset_id": asset["id"] if asset else None})
+    return out
 
 
 def first_render(post: dict, campaign: dict, profile: dict) -> dict:
@@ -244,11 +294,16 @@ def apply(post: dict, campaign: dict, profile: dict, store, picture: Picture, la
     the post, and remove the files it replaces. A fresh file name each time means a fresh
     URL, so a browser that already showed the old picture shows the new one."""
     old_media = post.get("media_path")
-    old_bg = (post.get("creative") or {}).get("background_path")
+    old_spec = post.get("creative") or {}
+    old_bg = old_spec.get("background_path")
     spec, path = _render(post, campaign, profile, picture, layout)
     updated = store.update_post(post["id"], media_path=str(path), creative=spec)
     _replace_file(old_media, str(path), Path(config.MEDIA_DIR))
     _replace_file(old_bg, spec["background_path"] or "", Path(config.MEDIA_DIR) / "backgrounds")
+    new_slides = {x["path"] for x in spec.get("slide_media") or []}
+    for old in old_spec.get("slide_media") or []:
+        if old.get("path") not in new_slides:
+            _replace_file(old.get("path"), "", Path(config.MEDIA_DIR))
     return updated
 
 
@@ -368,6 +423,28 @@ def rerender_business(business_id: str) -> int:
             except Exception:
                 log.exception("re-render of %s failed", post["id"])
     return done
+
+
+def refresh_post(business_id: str, post_id: str) -> dict | None:
+    """Re-resolve one post's picture from scratch -- after the agent reworks a day (a new
+    family, scene or visual can change what it may show). A failure leaves it as it was."""
+    from business.profile import get_profile
+    from store import get_store
+
+    store = get_store(business_id)
+    post = store.get_post(post_id)
+    if post is None or post["status"] not in OPEN_STATUSES:
+        return None
+    campaign = store.get_campaign(post["campaign_id"])
+    try:
+        return refresh(post, campaign, get_profile(business_id), store)
+    except (NoBackground, generator.GenerationError) as exc:
+        log.warning("refresh of %s failed: %s", post_id, exc)
+        return None
+
+
+def start_post_refresh(business_id: str, post_id: str) -> None:
+    _background(refresh_post, business_id, post_id, name=f"post-refresh-{post_id}")
 
 
 def start_business_fill(business_id: str, families: tuple[str, ...]) -> None:

@@ -106,10 +106,11 @@ def _spec(post: dict, name: str, default=None):
 
 
 def image_text(post: dict) -> str:
-    """Every word that will be set on the image itself."""
+    """Every word that will be set on the image itself, carousel slides included."""
     points = _spec(post, "key_points") or []
+    slides = [f"{x.get('title', '')} {x.get('body', '')}" for x in (_spec(post, "slides") or [])]
     return " ".join([post.get("image_headline") or "", _spec(post, "micro_label") or "",
-                     *points])
+                     *points, *slides])
 
 
 def creative_errors(post: dict, *, profile: dict | None = None) -> list[str]:
@@ -135,6 +136,24 @@ def creative_errors(post: dict, *, profile: dict | None = None) -> list[str]:
     if long_points:
         errors.append(f"key_points must each be under {creative.KEY_POINT_MAX_CHARS} "
                       f"characters: {long_points}.")
+    fmt = _spec(post, "format") or "single"
+    slides = _spec(post, "slides") or []
+    if fmt == "carousel":
+        if not creative.CAROUSEL_MIN_SLIDES <= len(slides) <= creative.CAROUSEL_MAX_SLIDES:
+            errors.append(f"a carousel needs {creative.CAROUSEL_MIN_SLIDES}-"
+                          f"{creative.CAROUSEL_MAX_SLIDES} slides after the cover; got {len(slides)}.")
+        if "instagram" not in (post.get("platforms") or []):
+            errors.append("a carousel only exists on Instagram -- add Instagram or make it single.")
+        for i, slide in enumerate(slides, start=2):
+            title = " ".join((slide.get("title") or "").split())
+            if not title or len(title) > creative.SLIDE_TITLE_MAX_CHARS:
+                errors.append(f"slide {i} needs a title under {creative.SLIDE_TITLE_MAX_CHARS} characters.")
+            if len(slide.get("body") or "") > creative.SLIDE_BODY_MAX_CHARS:
+                errors.append(f"slide {i}'s body is over {creative.SLIDE_BODY_MAX_CHARS} characters.")
+    elif slides:
+        errors.append("slides are only for a carousel -- leave them empty for a single post.")
+    if len(_spec(post, "photo_request") or "") > creative.PHOTO_REQUEST_MAX:
+        errors.append(f"photo_request must be one sentence, under {creative.PHOTO_REQUEST_MAX} characters.")
     family = _spec(post, "family") or post.get("creative_family")
     if family is not None and family not in creative.FAMILIES:
         errors.append(f"creative_family must be one of {', '.join(creative.FAMILY_NAMES)}.")

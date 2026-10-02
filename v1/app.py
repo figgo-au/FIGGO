@@ -689,6 +689,65 @@ def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
     return autogen.apply(post, campaign, profile, get_store(), picture, layout)
 
 
+@app.post("/api/posts/{post_id}/photo")
+async def upload_post_photo(post_id: str, file: UploadFile = File(...)) -> dict:
+    """A real photo for one post -- usually the one its photo request asked for. It's filed
+    where it can be reused (creative.upload_target): the listing's own photos, the business's
+    team/office/local photos, or just this post. The post re-picks straight away; a photo
+    never costs a generation."""
+    post = _post_or_404(post_id)
+    if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
+        raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
+    business_id = current_business_id()
+    if not brand.rights_acknowledged(business_id):
+        raise HTTPException(403, "Please confirm you have permission to use these photos first.")
+    campaign = _campaign_or_404(post["campaign_id"])
+    spec = creative.creative_of(post, campaign["campaign_type"])
+    where, kind = creative.upload_target(spec)
+    blob = await file.read()
+    try:
+        if where == "brand":
+            brand.save_asset(business_id, file.filename or "upload", file.content_type or "", blob,
+                             kind=kind, suburb=get_profile().get("suburb", "") if kind == "locality" else "")
+        else:
+            uploads.save_photo(campaign["id"], file.filename or "upload", file.content_type or "",
+                               blob, post_id=post_id if where == "post" else "")
+    except (brand.BrandError, uploads.UploadError) as exc:
+        raise HTTPException(400, str(exc))
+    store = get_store()
+    try:
+        updated = autogen.refresh(store.get_post(post_id), campaign, get_profile(), store,
+                                  allow_ai=False)
+    except autogen.NoBackground as exc:
+        raise HTTPException(500, str(exc))
+    # Everything else that was waiting for a photo like this one picks it up too.
+    if where == "brand":
+        autogen.start_business_fill(business_id, ("people",) if kind in ("team", "office") else ("local",))
+    elif where == "campaign":
+        autogen.start_campaign_fill(business_id, campaign["id"], ("offer", "proof"))
+    return updated
+
+
+@app.post("/api/posts/{post_id}/photo-request/skip")
+def skip_photo_request(post_id: str) -> dict:
+    """The owner won't upload the photo this post asked for. If the agent said the post
+    still works ("keep"), that's the end of it; if it said it doesn't ("rewrite"), the day is
+    handed back to the agent, in the background, to rework without it."""
+    post = _post_or_404(post_id)
+    campaign = _campaign_or_404(post["campaign_id"])
+    spec = dict(creative.creative_of(post, campaign["campaign_type"]))
+    if not spec.get("photo_request") or spec.get("photo_request_status") != "open":
+        raise HTTPException(409, "this post has no open photo request")
+    spec["photo_request_status"] = "skipped"
+    updated = get_store().update_post(post_id, creative=spec)
+    rework = spec.get("if_no_photo") == "rewrite" and post["status"] in ("awaiting_approval", "scheduled", "expired")
+    if rework:
+        autogen._background(agent.rework_without_photo, current_business_id(), campaign["id"],
+                            post["day"], spec["photo_request"], campaign.get("source") or "customer",
+                            name=f"rework-{post_id}")
+    return {**updated, "reworking": rework}
+
+
 @app.post("/api/posts/{post_id}/discard")
 def discard(post_id: str) -> dict:
     post = _post_or_404(post_id)
@@ -740,6 +799,17 @@ def publish_now(post_id: str) -> dict:
     if result is None:
         raise HTTPException(409, "post is already publishing or published")
     return result
+
+
+@app.get("/media/{post_id}/slides/{number}.jpg")
+def media_slide(post_id: str, number: int):
+    """Slide `number` (1 = the first slide after the cover) of a carousel post."""
+    post = _post_or_404(post_id)
+    slides = (post.get("creative") or {}).get("slide_media") or []
+    if not 1 <= number <= len(slides) or not Path(slides[number - 1]["path"]).exists():
+        raise HTTPException(404, "no such slide")
+    return FileResponse(slides[number - 1]["path"], media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/media/{post_id}.jpg")

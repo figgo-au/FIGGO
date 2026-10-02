@@ -140,3 +140,19 @@ def test_wrong_username_means_no_instagram_account(monkeypatch):
 def test_error_mapping(status, body, retryable):
     _, r = map_error(status, body)
     assert r is retryable
+
+
+def test_a_carousel_uploads_every_slide_and_sends_them_in_order(image, tmp_path):
+    slides = []
+    for i in (2, 3):
+        p = tmp_path / f"s{i}.jpg"
+        p.write_bytes(b"\xff\xd8slide")
+        slides.append(p)
+    fake = FakeZernio()
+    r = make(fake).publish(platform="instagram", text="Hello", media_path=image,
+                           idempotency_key="pst_1-instagram", extra_media=tuple(slides))
+    assert r.status == "processing"
+    presigns = [c for c in fake.calls if c[1].endswith("/v1/media/presign")]
+    assert [c[2]["filename"] for c in presigns] == ["img.jpg", "s2.jpg", "s3.jpg"]
+    body = fake.calls[-1][2]
+    assert len(body["mediaItems"]) == 3 and all(m["type"] == "image" for m in body["mediaItems"])

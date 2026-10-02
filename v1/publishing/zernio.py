@@ -165,24 +165,31 @@ class ZernioPublisher(Publisher):
     def supports(self, platform: str) -> bool:
         return PLATFORM_NAMES.get(platform) in self.accounts()
 
-    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str) -> PublishResult:
+    def _upload(self, media_path: Path) -> str:
+        """Presign and upload one image; its public URL."""
+        data = Path(media_path).read_bytes()
+        presign = self._call("POST", "/v1/media/presign", json={
+            "filename": Path(media_path).name, "contentType": "image/jpeg", "size": len(data)})
+        put = self.http.put(presign["uploadUrl"], content=data, headers={"Content-Type": "image/jpeg"})
+        if put.status_code >= 400:
+            raise ZernioError(f"Image upload failed (HTTP {put.status_code}).", retryable=True)
+        return presign["publicUrl"]
+
+    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
+                extra_media: tuple[Path, ...] = ()) -> PublishResult:
         zplatform = PLATFORM_NAMES[platform]
         account = self.accounts().get(zplatform)
         if not account:
             return PublishResult(status="skipped", error=f"No {platform} account connected in Zernio.")
         try:
-            data = Path(media_path).read_bytes()
-            presign = self._call("POST", "/v1/media/presign", json={
-                "filename": Path(media_path).name, "contentType": "image/jpeg", "size": len(data)})
-            put = self.http.put(presign["uploadUrl"], content=data, headers={"Content-Type": "image/jpeg"})
-            if put.status_code >= 400:
-                raise ZernioError(f"Image upload failed (HTTP {put.status_code}).", retryable=True)
-
+            # A carousel is the same call with more mediaItems: Instagram takes up to 10, all
+            # shown at the first one's shape -- every slide here is the same 4:5 as the cover.
+            urls = [self._upload(media_path)] + [self._upload(x) for x in extra_media[:9]]
             body = {
                 "content": text,
                 "publishNow": True,
                 "platforms": [{"platform": zplatform, "accountId": str(account["_id"])}],
-                "mediaItems": [{"url": presign["publicUrl"], "type": "image"}],
+                "mediaItems": [{"url": u, "type": "image"} for u in urls],
             }
             try:
                 resp = self._call("POST", "/v1/posts", json=body, headers={"x-request-id": idempotency_key})

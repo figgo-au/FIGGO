@@ -27,8 +27,10 @@ class DryRunPublisher(Publisher):
     def supports(self, platform: str) -> bool:
         return True
 
-    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str) -> PublishResult:
-        self.sent.append({"platform": platform, "text": text, "media": str(media_path), "key": idempotency_key})
+    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
+                extra_media: tuple[Path, ...] = ()) -> PublishResult:
+        self.sent.append({"platform": platform, "text": text, "media": str(media_path),
+                          "extra_media": [str(x) for x in extra_media], "key": idempotency_key})
         log.info("[dry run] %s: %s", platform, text[:80].replace("\n", " "))
         # No url on purpose. A fake link that goes nowhere is worse than no link,
         # especially with someone watching over your shoulder.

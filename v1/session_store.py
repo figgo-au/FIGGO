@@ -170,3 +170,20 @@ def load(session_id: str, business_id: str):
         if field in (usage or {}):
             setattr(session.usage, field, usage[field])
     return session
+
+
+def find_for_campaign(campaign_id: str, business_id: str) -> str | None:
+    """The id of the most recent conversation that wrote this campaign, scoped to the
+    business like `load` -- or None. Lets the app hand a day back to the agent that wrote
+    it (a skipped photo request) with the whole conversation intact."""
+    if not _active():
+        return None
+    try:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT id FROM agent_sessions WHERE campaign_id = %s AND business_id = %s"
+                        " ORDER BY updated_at DESC LIMIT 1", (campaign_id, business_id))
+            row = cur.fetchone()
+    except Exception:
+        log.exception("could not look up the session for campaign %s", campaign_id)
+        return None
+    return row[0] if row else None

@@ -81,6 +81,20 @@ GET_SCHEDULING_CONTEXT = {
     "input_schema": _NO_INPUT,
 }
 
+_SLIDE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string", "description": "2-6 words."},
+        "body": {"type": "string", "description": "One or two short sentences, under 160 characters."},
+        "picture": {"type": "string", "enum": creative.SLIDE_PICTURES,
+                    "description": "'photo' to show one of the customer's own photos on this "
+                                   "slide when there is one (otherwise it becomes a text "
+                                   "slide); 'none' for a text slide."},
+    },
+    "required": ["title", "body", "picture"],
+    "additionalProperties": False,
+}
+
 _POST_SCHEMA = {
     "type": "object",
     "properties": {
@@ -115,11 +129,26 @@ _POST_SCHEMA = {
                                         "post may use an illustration -- subject, setting, "
                                         "light, mood, camera. No real place names, businesses, "
                                         "people or text."},
+        "format": {"type": "string", "enum": creative.FORMATS,
+                   "description": "'carousel' for a post with several distinct points or "
+                                  "several real photos to show; 'single' otherwise. Instagram "
+                                  "only -- Facebook and Google show the cover."},
+        "slides": {"type": "array", "items": _SLIDE_SCHEMA,
+                   "description": "For a carousel, 2-6 slides after the cover. Empty for a "
+                                  "single post."},
+        "photo_request": {"type": "string",
+                          "description": "If a specific real photo the customer hasn't given "
+                                         "you would clearly make this post better, ask for it "
+                                         "in one plain sentence. Empty otherwise."},
+        "if_no_photo": {"type": "string", "enum": creative.IF_NO_PHOTO,
+                        "description": "If they skip the photo request: 'keep' the post as it "
+                                       "is, or 'rewrite' it (you'll be asked to)."},
         "rationale": {"type": "string", "description": "One sentence: why this post, on this day."},
     },
     "required": ["day", "date", "time", "angle", "platforms", "instagram_caption", "facebook_post",
                  "google_business_post", "hashtags", "creative_family", "visual", "micro_label",
-                 "image_headline", "key_points", "image_brief", "image_prompt", "rationale"],
+                 "image_headline", "key_points", "image_brief", "image_prompt", "format",
+                 "slides", "photo_request", "if_no_photo", "rationale"],
     "additionalProperties": False,
 }
 
@@ -154,9 +183,10 @@ EDIT_POST = {
         "Change one post in the campaign you already saved this conversation, without "
         "touching any other day or its schedule. Use this -- never save_campaign -- when "
         "the customer points at a specific day ('change day 2', 'shorten Tuesday's caption', "
-        "'I don't like the Saturday post, redo it'). Send only the fields that actually "
-        "change; leave the rest null and they stay exactly as they were. Refused if that "
-        "day has already been approved or published."
+        "'I don't like the Saturday post, redo it'), or when a day has to work without a "
+        "photo the customer chose not to give. Send only the fields that actually change; "
+        "leave the rest null and they stay exactly as they were. Refused if that day has "
+        "already been approved or published."
     ),
     "strict": True,
     "input_schema": {
@@ -169,9 +199,20 @@ EDIT_POST = {
             "hashtags": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New 3-5 hashtags, or null to leave unchanged."},
             "image_headline": {"type": ["string", "null"], "description": "New 2-6 word headline on the image, or null to leave unchanged."},
             "micro_label": {"type": ["string", "null"], "description": "New 1-3 word label above the headline, or null to leave unchanged."},
+            "creative_family": {"type": ["string", "null"], "description": "New creative family (offer, local, insight, advice, people, proof), or null."},
+            "visual": {"type": ["string", "null"], "description": "'photo' or 'graphic', or null."},
+            "key_points": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New list points, or null."},
+            "image_brief": {"type": ["string", "null"], "description": "New photo idea for the owner, or null."},
+            "image_prompt": {"type": ["string", "null"], "description": "New scene for the image model, or null."},
+            "format": {"type": ["string", "null"], "description": "'single' or 'carousel', or null."},
+            "slides": {"type": ["array", "null"], "items": _SLIDE_SCHEMA, "description": "New carousel slides (empty for single), or null."},
+            "photo_request": {"type": ["string", "null"], "description": "New photo request (empty string to withdraw it), or null."},
+            "if_no_photo": {"type": ["string", "null"], "description": "'keep' or 'rewrite', or null."},
         },
         "required": ["day", "instagram_caption", "facebook_post", "google_business_post", "hashtags",
-                     "image_headline", "micro_label"],
+                     "image_headline", "micro_label", "creative_family", "visual", "key_points",
+                     "image_brief", "image_prompt", "format", "slides", "photo_request",
+                     "if_no_photo"],
         "additionalProperties": False,
     },
 }
@@ -227,7 +268,24 @@ SUGGESTED_TIMES = {
 # --- Implementations -------------------------------------------------------------------
 
 def _business_profile(ctx: ToolContext) -> ToolReply:
-    return ToolReply(profile_text(get_profile(ctx.business_id)))
+    return ToolReply(profile_text(get_profile(ctx.business_id)) + "\n" + photos_on_file(ctx.business_id))
+
+
+def photos_on_file(business_id: str) -> str:
+    """What real photos exist, so the agent can plan posts around them and ask only for
+    what's missing. Kept out of profile_text: that text is also what rules.py reads figures
+    from, and photo counts aren't facts a caption should quote."""
+    import brand
+
+    assets = brand.list_assets(business_id)
+
+    def count(kind: str) -> int:
+        return sum(1 for a in assets if a.get("kind") == kind)
+    suburbs = sorted({a.get("suburb") for a in assets if a.get("kind") == "locality" and a.get("suburb")})
+    local = f"{count('locality')}" + (f" ({', '.join(suburbs)})" if suburbs else "")
+    return (f"Photos on file: logo {'yes' if count('logo') else 'no'}; office photos "
+            f"{count('office')}; team photos {count('team')}; local photos {local}. Photos of a "
+            "specific listing are added to its campaign after it's saved.")
 
 
 def slot_views(tz) -> list:
@@ -342,6 +400,11 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
                 "micro_label": html.unescape(raw["micro_label"]),
                 "key_points": [html.unescape(k) for k in raw["key_points"]],
                 "image_prompt": raw["image_prompt"],
+                "format": raw["format"],
+                "slides": _slides(raw["slides"]) if raw["format"] == "carousel" else [],
+                "photo_request": raw["photo_request"].strip(),
+                "if_no_photo": raw["if_no_photo"],
+                "photo_request_status": "open" if raw["photo_request"].strip() else None,
             },
         }
         post.update(autogen.first_render(post, campaign_stub, profile))
@@ -414,6 +477,17 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
 
 
 _EDITABLE_FIELDS = ("instagram_caption", "facebook_post", "google_business_post", "hashtags")
+# edit_post argument -> key in the post's creative spec.
+_CREATIVE_EDITS = {"creative_family": "family", "visual": "visual", "key_points": "key_points",
+                   "image_prompt": "image_prompt", "format": "format", "slides": "slides",
+                   "photo_request": "photo_request", "if_no_photo": "if_no_photo"}
+# Changes that can change which picture the post may use, not just how it's drawn.
+_PICTURE_KEYS = {"family", "visual", "image_prompt"}
+
+
+def _slides(raw: list[dict]) -> list[dict]:
+    return [{"title": html.unescape(x["title"]), "body": html.unescape(x["body"]),
+             "picture": x["picture"]} for x in raw]
 
 
 def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
@@ -439,13 +513,29 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
     fields = {k: args[k] for k in _EDITABLE_FIELDS if args.get(k) is not None}
     if args.get("image_headline") is not None:
         fields["image_headline"] = html.unescape(args["image_headline"])
+    if args.get("image_brief") is not None:
+        fields["image_brief"] = args["image_brief"]
     new_label = args.get("micro_label")
-    if not fields and new_label is None:
+    changed = {key for arg, key in _CREATIVE_EDITS.items() if args.get(arg) is not None}
+    if not fields and new_label is None and not changed:
         return ToolReply("Nothing to change -- every field was left null.", is_error=True)
     spec = dict(creative.creative_of(post, campaign["campaign_type"]))
     if new_label is not None:
         spec["micro_label"] = html.unescape(new_label)
+    for arg, key in _CREATIVE_EDITS.items():
+        if args.get(arg) is not None:
+            spec[key] = _slides(args[arg]) if key == "slides" else args[arg]
+    if spec.get("format") != "carousel":
+        spec["slides"] = []
+    if "photo_request" in changed:
+        spec["photo_request"] = spec["photo_request"].strip()
+        spec["photo_request_status"] = "open" if spec["photo_request"] else None
     candidate = {**post, **fields, "creative": spec}
+    bad = [f"{arg} must be one of {', '.join(allowed)}" for arg, allowed in (
+        ("visual", creative.VISUALS), ("format", creative.FORMATS),
+        ("if_no_photo", creative.IF_NO_PHOTO)) if args.get(arg) is not None and args[arg] not in allowed]
+    if bad:
+        return ToolReply(f"NOT SAVED. Day {args['day']}: " + "; ".join(bad) + ".", is_error=True)
 
     profile = get_profile(ctx.business_id)
     # Named rule_source, not source: ctx.source (customer/baseline) is a different concept
@@ -460,7 +550,11 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
 
     store = get_store()
     updated = store.update_post(post["id"], **fields, creative=spec)
-    if "image_headline" in fields or new_label is not None:
+    if changed & _PICTURE_KEYS:
+        # It may now be allowed (or need) a different picture -- possibly a new illustration,
+        # so in the background, like the automatic pass after a save.
+        autogen.start_post_refresh(ctx.business_id, post["id"])
+    elif "image_headline" in fields or new_label is not None or changed:
         autogen.rerender(updated, campaign, profile, store)
     ctx.changed_this_turn = True
     return ToolReply(f"Day {args['day']} updated. Every other day in the campaign is untouched.")

@@ -85,6 +85,36 @@ COMPOSITION_HINTS: dict[str, str] = {
                    "be cropped slightly wider than it is tall.",
 }
 
+# Carousels (Instagram only; Facebook and Google show the cover). The agent decides per post;
+# the cover is the post's own image, then 2-6 slides: a real photo where one exists and the
+# slide asks for it, otherwise a designed text slide. Zernio allows up to 10 items.
+FORMATS = ["single", "carousel"]
+SLIDE_PICTURES = ["photo", "none"]
+CAROUSEL_MIN_SLIDES, CAROUSEL_MAX_SLIDES = 2, 6
+SLIDE_TITLE_MAX_CHARS = 56
+SLIDE_BODY_MAX_CHARS = 160
+
+# Photo requests: the agent may ask the owner for one specific real photo per post, and says
+# up front what happens if they skip it -- "keep" the post as it is (a graphic or an
+# illustration), or "rewrite" it, which hands the day back to the agent.
+IF_NO_PHOTO = ["keep", "rewrite"]
+PHOTO_REQUEST_MAX = 200
+
+
+def upload_target(spec: dict) -> tuple[str, str]:
+    """Where a photo uploaded in answer to a post's request belongs, so it's reused where it
+    can be: the listing's own photos, the business's team/office/local photos (every later
+    campaign gets them too), or -- for anything else -- that one post."""
+    family = spec.get("family")
+    if family in ("offer", "proof"):
+        return "campaign", ""
+    if family == "people":
+        return "brand", "office" if "office" in (spec.get("photo_request") or "").lower() else "team"
+    if family == "local":
+        return "brand", "locality"
+    return "post", ""
+
+
 MICRO_LABEL_MAX = 28
 # The agent is asked for 2-6 words; the hard limit is looser so posts saved under the old
 # 3-8 word guidance can still have their captions edited without tripping it.

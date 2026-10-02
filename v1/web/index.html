@@ -399,6 +399,22 @@
   .ap-rights input { margin-top:3px; }
   @media (max-width: 560px) { .ap-words { grid-template-columns:1fr; } }
 
+  /* carousel slides under the Instagram preview */
+  .ap-slides { padding:8px 12px 2px; }
+  .ap-slides .strip { display:flex; gap:6px; overflow-x:auto; padding:6px 0 4px; }
+  .ap-slides img { width:76px; aspect-ratio:4/5; object-fit:cover; border-radius:6px;
+                   border:1px solid var(--line); flex:none; }
+
+  /* a photo the AI asked the owner for */
+  .ap-req { display:grid; grid-template-columns:56px minmax(0,1fr) auto; gap:12px; align-items:center;
+            padding:10px 0; border-top:1px solid var(--line); }
+  .ap-req:first-child { border-top:0; }
+  .ap-req img { width:56px; aspect-ratio:4/5; object-fit:cover; border-radius:7px; }
+  .ap-req .info { font-size:13.5px; } .ap-req .info b { display:block; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .ap-ask { border-radius:9px; padding:9px 11px; background:var(--st-awaiting-bg); color:var(--st-awaiting-fg);
+            display:grid; gap:7px; }
+  @media (max-width: 560px) { .ap-req { grid-template-columns:48px minmax(0,1fr); } .ap-req .ap-row { grid-column:1 / -1; } }
+
   .ap-kv { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:14px; }
   .ap-kv dt { color:var(--muted); } .ap-kv dd { margin:0; }
   .ap-conn span { font-size:12px; font-weight:600; padding:4px 10px; border-radius:999px; margin-right:7px; }
@@ -604,6 +620,37 @@
   </div>
 </div>
 
+<!-- Right after onboarding: an optional logo and a few photos ----------------------------->
+<div class="gate roomy" id="obPhotos" hidden>
+  <div class="panel">
+    <h2>Make your posts look like you</h2>
+    <p class="lede">Optional, and recommended: your logo and two or three real photos — your
+      team, your office, or the streets you work in. Posts use real photos instead of graphics,
+      and the AI will ask for anything else it needs as it writes. You can add more any time in
+      Brand &amp; style.</p>
+    <label class="ap-rights"><input type="checkbox" id="obRights"><span>I confirm that I own or
+      have permission to upload and use these images for marketing, and that I have the necessary
+      permission for identifiable people shown in them.</span></label>
+    <div class="ap-kit-row">
+      <button type="button" class="ghost" id="obAddLogo">Add your logo</button>
+      <span class="ap-note" id="obLogoNote"></span>
+    </div>
+    <div class="ap-kit-row">
+      <select id="obPhotoKind" aria-label="What the photos show">
+        <option value="team">Your team</option>
+        <option value="office">Your office</option>
+        <option value="locality">Your area</option>
+      </select>
+      <button type="button" class="ghost" id="obAddPhotos">Add photos</button>
+      <span class="ap-note" id="obPhotoNote"></span>
+    </div>
+    <div class="ap-row" style="margin-top:20px">
+      <button id="obPhotosDone">Continue</button>
+      <button class="ghost" id="obPhotosSkip">Skip for now</button>
+    </div>
+  </div>
+</div>
+
 <!-- The signed-in app ------------------------------------------------------------------>
 <main id="app" hidden>
   <aside class="ap-side">
@@ -641,6 +688,7 @@
       <h1 class="ap-h1" id="dashHi">Dashboard</h1>
       <p class="ap-lede" id="dashLede"></p>
       <div id="dashNeeds"></div>
+      <div class="ap-card" id="dashPhotos" hidden></div>
       <div class="ap-card ap-status" id="dashBaseline" hidden>
         <span class="dot"></span><span class="txt"></span>
       </div>
@@ -750,7 +798,7 @@ function toast(t) { const el = $("toast"); el.textContent = t; el.style.display 
 // Which of the three screens is showing. Only one at a time, and the header is part of
 // every one of them.
 function showScreen(name) {
-  for (const id of ["gate", "onboard", "app"]) $(id).hidden = (id !== name);
+  for (const id of ["gate", "onboard", "obPhotos", "app"]) $(id).hidden = (id !== name);
   if (name !== "app") { clearInterval(POLL); POLL = null; }
 }
 
@@ -953,18 +1001,44 @@ $("obForm").addEventListener("submit", async (e) => {
   }
   $("obSubmit").disabled = true; $("obSubmit").textContent = "Setting up…";
   try {
-    const result = await api("/api/onboarding", {method: "POST", body: JSON.stringify(payload)});
-    await boot();
-    toast("You are all set");
-    // Never blocks onboarding on it -- boot() has already shown the dashboard by the time
-    // this starts, and the customer watches it happen rather than staring at a blank screen.
-    if (result.start_posting === "today") runBaseline();
+    OB_RESULT = await api("/api/onboarding", {method: "POST", body: JSON.stringify(payload)});
+    // The optional photo step comes before anything is written, so the first two weeks can
+    // already use the logo and photos the owner adds here.
+    $("obLogoNote").textContent = ""; $("obPhotoNote").textContent = "";
+    showScreen("obPhotos");
   } catch (err) {
     $("obErr").hidden = false; $("obErr").textContent = err.message;
   } finally {
     $("obSubmit").disabled = false; $("obSubmit").textContent = "Start writing campaigns";
   }
 });
+
+let OB_RESULT = null;
+
+async function obUpload(kind, multiple, note) {
+  if (!$("obRights").checked) return toast("Please tick the permission box first.");
+  try { await api("/api/brand/settings", {method: "PUT", body: JSON.stringify({rights_acknowledged: true})}); }
+  catch (e) { return toast(e.message); }
+  const files = await pickFiles(multiple);
+  if (!files.length) return;
+  $(note).textContent = "Uploading…";
+  const ok = await uploadFiles("/api/brand/assets", files, {kind});
+  const had = Number($(note).dataset.count || 0) + ok;
+  $(note).dataset.count = had;
+  $(note).textContent = ok ? (kind === "logo" ? "Logo added ✓" : `${had} photo${had > 1 ? "s" : ""} added ✓`) : "";
+}
+$("obAddLogo").onclick = () => obUpload("logo", false, "obLogoNote");
+$("obAddPhotos").onclick = () => obUpload($("obPhotoKind").value, true, "obPhotoNote");
+
+async function finishOnboarding() {
+  await boot();
+  toast("You are all set");
+  // Never blocks onboarding on it -- boot() has already shown the dashboard by the time
+  // this starts, and the customer watches it happen rather than staring at a blank screen.
+  if (OB_RESULT && OB_RESULT.start_posting === "today") runBaseline();
+}
+$("obPhotosDone").onclick = finishOnboarding;
+$("obPhotosSkip").onclick = finishOnboarding;
 
 // --- app shell --------------------------------------------------------------------------
 
@@ -1313,6 +1387,7 @@ function renderDash() {
   $("dashHi").textContent = `Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}`;
   $("dashLede").textContent = `Here is what is happening at ${name}.`;
   $("dashNeeds").innerHTML = needsHtml();
+  renderPhotoRequests();
 
   // No posts and nothing generated -- either "start today" never finished (a dropped
   // connection, item 2) or the owner chose to start manually and hasn't yet. Either way
@@ -1343,6 +1418,28 @@ function renderDash() {
     : `<div class="ap-empty">Nothing published yet.</div>`;
 
   renderSuggestions();
+}
+
+// Photos the AI asked for while writing, on posts that can still change. Each one goes
+// straight onto its post when added; skipping hands the decision back to the AI.
+function openPhotoRequests() {
+  return POSTS.filter(p => p.creative && p.creative.photo_request && p.creative.photo_request_status === "open"
+    && ["awaiting_approval", "scheduled", "expired"].includes(p.status)).sort(byTime);
+}
+
+function renderPhotoRequests() {
+  const reqs = openPhotoRequests();
+  $("dashPhotos").hidden = !reqs.length;
+  $("dashPhotos").innerHTML = reqs.length ? `
+    <h3>Photos that would make your posts better</h3>
+    <p class="ap-note" style="margin-bottom:6px">The AI asked for these while writing. Add one and
+      that post uses it straight away — or skip it, and the AI decides what to do instead.</p>
+    <div>${reqs.map(p => `<div class="ap-req">
+        <img src="${mediaUrl(p)}" alt="" loading="lazy">
+        <div class="info"><b>${esc(p.campaign_title || "")} · day ${p.day}</b>${esc(p.creative.photo_request)}</div>
+        <div class="ap-row"><button data-postphoto="${p.id}">Add photo</button>
+          <button class="ghost" data-skipphoto="${p.id}">Skip</button></div>
+      </div>`).join("")}</div>` : "";
 }
 
 // The product cannot depend on the owner having news, so when the week ahead is thin we
@@ -1695,6 +1792,17 @@ const PLATFORM_META = {
   google_business: {label: "Google Business", field: "google_business_post",  limit: 1500},
 };
 
+// A carousel's slides after the cover. Each slide file gets a fresh name when it's redrawn,
+// so the name doubles as a cache-buster, the same way mediaUrl() does for the cover.
+function slidesHtml(p) {
+  const c = p.creative || {};
+  const slides = c.format === "carousel" ? (c.slide_media || []) : [];
+  if (!slides.length) return "";
+  return `<div class="ap-slides"><span class="ap-note">Carousel · ${slides.length + 1} images — swipe on Instagram</span>
+    <div class="strip">${slides.map((sl, i) => `<img src="/media/${p.id}/slides/${i + 1}.jpg?v=${encodeURIComponent(String(sl.path || "").split(/[\\/]/).pop())}"
+      alt="Slide ${i + 2}" loading="lazy">`).join("")}</div></div>`;
+}
+
 function platformPreview(p, key) {
   const meta = PLATFORM_META[key];
   const text = p[meta.field] || "";
@@ -1705,6 +1813,7 @@ function platformPreview(p, key) {
     return `<div class="ap-igcard">
       <div class="ap-ighead"><span class="ap-igavatar"></span><span class="ap-ighandle">${esc(handle)}</span></div>
       <img class="ap-igimg" src="${mediaUrl(p)}" alt="" loading="lazy">
+      ${slidesHtml(p)}
       <div class="ap-igbody">
         <div class="ap-igcap" data-view="${key}"><b>${esc(handle)}</b>${esc(text)}</div>
         ${tags}
@@ -1741,6 +1850,12 @@ function pictureHtml(p, editable) {
   return `<div class="ap-pic">
     <div><span class="src ${cls}">${label}</span><span class="ap-note">${notes.join(" · ")}</span></div>
     ${c.why_no_picture && c.source === "graphic" ? `<div class="hint">${esc(c.why_no_picture)}</div>` : ""}
+    ${editable && c.photo_request && c.photo_request_status === "open" ? `<div class="ap-ask">
+        <div><b>The AI asks:</b> ${esc(c.photo_request)}</div>
+        <div class="ap-row"><button data-postphoto="${p.id}">Add photo</button>
+          <button class="ghost" data-skipphoto="${p.id}">Skip</button></div>
+      </div>` : ""}
+    ${c.photo_request_status === "skipped" && c.if_no_photo === "rewrite" ? `<div class="ap-note">You skipped the photo — the AI is reworking this post.</div>` : ""}
     ${idea}
     ${editable ? `<div class="ap-words">
         <input data-words-micro="${p.id}" value="${esc(c.micro_label || "")}" placeholder="Label" maxlength="28" aria-label="Small label above the headline">
@@ -2228,6 +2343,21 @@ async function handleClick(e) {
     return loadAll();
   }
   if (d.gobrand) return showView("brand");
+  if (d.postphoto) {
+    if (!(await ensureRights())) return;
+    const files = await pickFiles(false);
+    if (!files.length) return;
+    t.disabled = true; t.textContent = "Adding…";
+    const ok = await uploadFiles(`/api/posts/${d.postphoto}/photo`, files);
+    if (ok) toast("Photo added — the post is using it");
+    return loadAll();
+  }
+  if (d.skipphoto) {
+    return act(async () => {
+      const r = await api(`/api/posts/${d.skipphoto}/photo-request/skip`, {method: "POST"});
+      toast(r.reworking ? "Skipped — the AI is reworking that post" : "Skipped — the post stays as it is");
+    }, null, t);
+  }
   if (d.kitupload) {
     const kind = d.kitupload;
     if (kind !== "style" && !(await ensureRights())) return;

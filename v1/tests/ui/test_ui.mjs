@@ -55,11 +55,14 @@ const CAMPAIGN = {
      creative: {family: "offer", visual: "photo", micro_label: "Just listed", key_points: [],
                 image_prompt: "", layout: "graphic_statement", source: "graphic", labels: [],
                 why_no_picture: "Add photos of the property to this campaign and this post will use them.",
-                provenance: {source: "graphic"}}},
+                photo_request: "A photo of the front of 14 Cameron Street.", if_no_photo: "keep",
+                photo_request_status: "open", provenance: {source: "graphic"}}},
     {...post("p2", 2, "scheduled", "Renovated kitchen", soon(2, 18)),
      creative: {family: "advice", visual: "photo", micro_label: "Buyer advice", key_points: [],
                 image_prompt: "A bright kitchen", layout: "photo_lower", source: "ai_generated",
                 labels: ["AI-generated illustration"], why_no_picture: null,
+                format: "carousel", slides: [{title: "A", body: "a", picture: "none"}, {title: "B", body: "b", picture: "none"}],
+                slide_media: [{path: "x-s2.jpg", source: "graphic"}, {path: "x-s3.jpg", source: "graphic"}],
                 provenance: {source: "ai_generated", qa: {passed: true, ran: true}}}},
     post("p3", 3, "published", "Neighbourhood", soon(-2, 9)),
     // The one auto-written-at-signup post in the fixture, so the badge and the source
@@ -156,6 +159,9 @@ function fakeFetch(url, opts = {}) {
   }
   // A hand-edit, reschedule, discard or approve doesn't need its own fixture: these tests
   // check the request was made and the UI's own state (not a re-fetched server truth).
+  if (path.endsWith("/photo-request/skip")) {
+    return Promise.resolve({ok: true, status: 200, json: async () => ({reworking: false})});
+  }
   if (method !== "GET" && (/^\/api\/posts\//.test(path) || /^\/api\/campaigns\/.+\/approve$/.test(path))) {
     return Promise.resolve({ok: true, status: 200, json: async () => ({})});
   }
@@ -274,6 +280,9 @@ check("...and, for a property post with no photos, what to upload",
 check("...with the upload one click away", !!pic.querySelector('[data-addphotos="cmp_1"]'));
 check("the owner sees the photo idea, not an image-model prompt",
   pic.textContent.includes("Photo idea") && !$("drawerBody").textContent.includes("for the image model"));
+check("the AI's photo request is shown on the post, with add and skip",
+  pic.textContent.includes("front of 14 Cameron Street")
+  && !!pic.querySelector('[data-postphoto="p1"]') && !!pic.querySelector('[data-skipphoto="p1"]'));
 check("the words on the image are editable in place",
   pic.querySelector('[data-words-head="p1"]').value === "H"
   && pic.querySelector('[data-words-micro="p1"]').value === "Just listed");
@@ -556,9 +565,15 @@ nextBaselineFrames = [
 ];
 calls.length = 0;
 $("obForm").dispatchEvent(new window.Event("submit", {bubbles: true, cancelable: true}));
-await wait(250);
+await wait(150);
 check("submitting with \"today\" selected calls /api/onboarding",
   calls.some(c => c.path === "/api/onboarding" && c.method === "POST"));
+check("...then offers the optional logo-and-photos step", !$("obPhotos").hidden && $("app").hidden);
+check("...which nothing has been written behind yet",
+  !calls.some(c => c.path === "/api/campaigns/first-two-weeks"));
+check("...and which can be skipped", !!$("obPhotosSkip"));
+$("obPhotosSkip").click();
+await wait(250);
 check("...and then starts writing the first two weeks",
   calls.some(c => c.path === "/api/campaigns/first-two-weeks" && c.method === "POST"));
 check("the dashboard banner ends up hidden again once the campaign is ready", $("dashBaseline").hidden);
@@ -568,6 +583,8 @@ fillRequiredOnboardingFields();
 calls.length = 0;
 window.document.querySelector('input[name="obStartPosting"][value="manual"]').checked = true;
 $("obForm").dispatchEvent(new window.Event("submit", {bubbles: true, cancelable: true}));
+await wait(150);
+$("obPhotosDone").click();
 await wait(150);
 check("submitting with \"manual\" selected still calls /api/onboarding",
   calls.some(c => c.path === "/api/onboarding" && c.method === "POST"));
@@ -672,6 +689,28 @@ const pageCss = window.document.querySelector("style").textContent;
 const afterTokens = pageCss.slice(pageCss.indexOf(':root[data-theme="dark"]'));
 const strayHex = afterTokens.slice(afterTokens.indexOf("}") + 1).match(/#[0-9a-f]{3,8}\b/gi);
 check("no hardcoded colour anywhere below the token block", !strayHex, strayHex && strayHex.join(" "));
+
+console.log("\nPhoto requests and carousels");
+window.document.querySelector('#apNav button[data-view="dash"]').click();
+await wait(120);
+check("the dashboard lists the photos the AI asked for", !$("dashPhotos").hidden
+  && $("dashPhotos").textContent.includes("front of 14 Cameron Street"));
+calls.length = 0;
+$("dashPhotos").querySelector('[data-skipphoto="p1"]').click();
+await wait(150);
+check("skipping one calls the skip endpoint",
+  calls.some(c => c.path === "/api/posts/p1/photo-request/skip" && c.method === "POST"));
+window.document.querySelector('#apNav button[data-view="calendar"]').click();
+await wait(120);
+const carouselCell = [...$("cal").querySelectorAll(".ap-cell")].find(c => c.querySelector(".ap-pill.scheduled"));
+carouselCell.click();
+await wait(120);
+const strip = $("drawerBody").querySelector(".ap-slides");
+check("a carousel shows its slides under the cover", !!strip && strip.querySelectorAll("img").length === 2
+  && strip.textContent.includes("3 images"));
+check("...served from the slide endpoint", strip.querySelector("img").getAttribute("src").startsWith("/media/p2/slides/1.jpg"));
+$("drawerClose").click();
+await wait(50);
 
 console.log("\nWords on the image");
 window.document.querySelector('#apNav button[data-view="calendar"]').click();

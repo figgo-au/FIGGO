@@ -203,3 +203,30 @@ def stream_message(text: str, session_id: str | None = None, business_id: str | 
         if kind is None:
             return
         yield kind, data
+
+
+# --- The app handing a day back to the agent ------------------------------------------------
+
+
+def rework_without_photo(business_id: str, campaign_id: str, day: int, request: str,
+                         origin: str = "customer") -> dict:
+    """The owner skipped a photo the agent asked for, and the agent had said the post
+    wouldn't work without it ("rewrite"). Resume the conversation that wrote the campaign --
+    or, if that's gone, a fresh one pointed at the campaign -- and have it rework that day
+    with edit_post. Costs one agent turn, like any request in chat."""
+    session = next((s for s in _sessions.values() if s.ctx.business_id == business_id
+                    and s.ctx.campaign_id == campaign_id), None)
+    if session is None:
+        sid = session_store.find_for_campaign(campaign_id, business_id)
+        session = session_store.load(sid, business_id) if sid else None
+        if session is not None:
+            _sessions[session.id] = session
+    if session is None:
+        session = _new_session(business_id, origin=origin)
+        session.ctx.campaign_id = campaign_id
+    note = (f"[Automatic note from the app, not typed by the customer] The customer chose not "
+            f"to upload the photo you asked for on day {day} (\"{request}\"). Rework day {day} "
+            "with edit_post so it works well without that photo -- change its creative family, "
+            "visual, headline or slides as you see fit, and clear its photo_request. Then reply "
+            "in one sentence.")
+    return handle_message(note, session_id=session.id, business_id=business_id)

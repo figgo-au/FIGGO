@@ -95,6 +95,10 @@ def make_post(day: int, start: date = NOW.date(), **overrides) -> dict:
         "key_points": [],
         "image_brief": "The front of the house.",
         "image_prompt": "A bright terrace living room in morning light, eye-level 35mm editorial.",
+        "format": "single",
+        "slides": [],
+        "photo_request": "",
+        "if_no_photo": "keep",
         "rationale": "Because.",
     }
     p.update(overrides)

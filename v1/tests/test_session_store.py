@@ -218,3 +218,13 @@ def test_disabled_for_tests_short_circuits_before_touching_the_database(monkeypa
     ctx = ToolContext(session_id="ses_x", business_id="whoever")
     session_store.save(Session(id="ses_x", ctx=ctx))   # set_enabled_for_tests(False) by default
     assert session_store.load("ses_x", "whoever") is None
+
+
+def test_the_conversation_that_wrote_a_campaign_can_be_found_by_its_owner_only(enabled, business):
+    cid = f"cmp_{uuid.uuid4().hex[:8]}"
+    older, newer = make_session(business, campaign_id=cid), make_session(business, campaign_id=cid)
+    session_store.save(older)
+    session_store.save(newer)          # saved last: the one a resumed day should continue
+    assert session_store.find_for_campaign(cid, business) == newer.id
+    assert session_store.find_for_campaign(cid, "someone-else") is None
+    assert session_store.find_for_campaign("cmp_nope", business) is None

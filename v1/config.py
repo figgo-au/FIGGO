@@ -69,6 +69,9 @@ IMAGE_QA_MODEL = os.getenv("IMAGE_QA_MODEL", "claude-sonnet-5-5")
 # AI backgrounds carry a small "AI-generated illustration" line on the image itself -- the
 # composite we publish loses the generator's own provenance metadata. "0" turns it off.
 AI_IMAGE_LABEL = os.getenv("AI_IMAGE_LABEL", "1") == "1"
+# Real uploaded photos get a lighting-only correction before they're used (media/enhance.py):
+# brightness, contrast and colour cast, nothing added or removed. "0" uses them untouched.
+PHOTO_ENHANCE = os.getenv("PHOTO_ENHANCE", "1") == "1"
 
 # --- Scheduler ---------------------------------------------------------------
 

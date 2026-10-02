@@ -66,7 +66,11 @@ def list_photos(campaign_id: str) -> list[dict]:
     return sorted(data.values(), key=lambda p: p["uploaded_at"])
 
 
-def save_photo(campaign_id: str, filename: str, content_type: str, blob: bytes) -> dict:
+def save_photo(campaign_id: str, filename: str, content_type: str, blob: bytes,
+               post_id: str = "") -> dict:
+    """Store a real photo for this campaign. With `post_id`, it answers that one post's photo
+    request and only that post uses it; without, it's one of the listing's own photos, which
+    every property post in the campaign draws from."""
     if content_type not in ALLOWED:
         raise UploadError("Photos only -- JPG, PNG or WebP.")
     if len(blob) > MAX_BYTES:
@@ -96,6 +100,7 @@ def save_photo(campaign_id: str, filename: str, content_type: str, blob: bytes) 
             "content_type": content_type,
             "path": str(path),
             "low_res": upscaled,   # a real, non-blocking warning -- see media/rules.py
+            "post_id": post_id,
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
         }
         data[photo_id] = photo

@@ -470,6 +470,91 @@ def _graphic_frame(t, s, labels):
     return img
 
 
+# --- carousel slides ---------------------------------------------------------------------------
+# The cover is the post's own image; these are the slides after it. Each carries its place in
+# the set ("02 / 05") and, until the last, a swipe arrow.
+
+
+def _slide_counter(draw, x: int, baseline: int, index: int, total: int, colour) -> None:
+    _draw_tracked(draw, x, baseline, f"{index:02d} / {total:02d}", _font("sans", "SemiBold", 26),
+                  colour, tracking=0.12)
+
+
+def _swipe_arrow(draw, x_right: int, y: int, colour) -> None:
+    draw.line([x_right - 74, y, x_right - 8, y], fill=colour, width=5)
+    draw.polygon([(x_right, y), (x_right - 24, y - 15), (x_right - 24, y + 15)], fill=colour)
+
+
+def _slide_text(t, s, labels, index, total):
+    img = Image.new("RGB", (W, H), s["paper"])
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, W, 14], fill=s["primary"])
+    font, lines = _fit(t["title"].upper(), "sans", "ExtraBold", W - 2 * M, 3, 88, 56)
+    body_font = _font("sans", "Medium", 44)
+    body = _wrap(t["body"], body_font, W - 2 * M)[:7]
+    # Centre the whole block: a short slide shouldn't leave the lower half empty.
+    lh = int(font.size * 1.06)
+    block = 74 + _cap_height(font) + (len(lines) - 1) * lh + (104 + 62 * (len(body) - 1) if body else 0)
+    counter = max(160, (H - 110 - block) // 2)
+    _slide_counter(draw, M, counter, index, total, s["accent_on_light"])
+    last = _headline_lines(draw, M, counter + 74 + _cap_height(font), lines, font, s["primary"])
+    y = last + 104
+    for line in body:
+        draw.text((M, y), line, font=body_font, fill=s["ink"], anchor="ls")
+        y += 62
+    _brand_mark(img, s, M, H - 84, on_dark=False, scale=0.9)
+    if index < total:
+        _swipe_arrow(draw, W - M, H - 92, s["accent_on_light"])
+    return img
+
+
+SLIDE_BAND = 440
+
+
+def _slide_photo(bg, t, s, labels, index, total):
+    img = Image.new("RGB", (W, H), s["primary"])
+    top = H - SLIDE_BAND
+    img.paste(ImageOps.fit(bg, (W, top), Image.LANCZOS, centering=(0.5, 0.5)), (0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, top, W, top + 7], fill=s["accent"])
+    _slide_counter(draw, M, top + 80, index, total, s["accent"])
+    font, lines = _fit(t["title"].upper(), "sans", "ExtraBold", W - 2 * M, 2, 72, 48)
+    last = _headline_lines(draw, M, top + 80 + 36 + _cap_height(font), lines, font, s["light"])
+    body_font = _font("sans", "Medium", 33)
+    y = last + 64
+    for line in _wrap(t["body"], body_font, W - 2 * M - 90)[:3]:
+        draw.text((M, y), line, font=body_font, fill=s["light"], anchor="ls")
+        y += 46
+    if index < total:
+        _swipe_arrow(draw, W - M, H - 62, s["accent"])
+    _disclosure(img, labels, W - M, top - 22, on_dark=True)
+    return img
+
+
+def compose_slide(*, slide: dict, index: int, total: int, style: dict | None,
+                  background: Image.Image | None = None,
+                  labels: list[str] | tuple[str, ...] = ()) -> Image.Image:
+    """One carousel slide after the cover: `index` is its place counting the cover as 1."""
+    s = resolve_style(style)
+    t = {"title": " ".join((slide.get("title") or "").split()),
+         "body": " ".join((slide.get("body") or "").split())}
+    if background is not None:
+        bg, _ = rules.normalize(background)
+        return _slide_photo(bg, t, s, list(labels), index, total)
+    return _slide_text(t, s, list(labels), index, total)
+
+
+def render_slide(*, slide: dict, index: int, total: int, style: dict | None, name: str,
+                 background: Image.Image | None = None,
+                 labels: list[str] | tuple[str, ...] = ()) -> Path:
+    img = compose_slide(slide=slide, index=index, total=total, style=style,
+                        background=background, labels=labels)
+    config.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    path = config.MEDIA_DIR / f"{name}.jpg"
+    img.save(path, "JPEG", quality=91, optimize=True)
+    return path
+
+
 _PHOTO = {"photo_lower": _photo_lower, "photo_upper": _photo_upper,
           "photo_band": _photo_band, "photo_frame": _photo_frame}
 _GRAPHIC = {"graphic_statement": _graphic_statement, "graphic_paper": _graphic_paper,

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from pathlib import Path
 
 import config
 from campaigns.rules import instagram_text
@@ -45,6 +46,17 @@ def _overall(results: dict) -> tuple[str, str | None]:
     return "failed", errors or "Publishing failed."
 
 
+def _carousel_slides(post: dict) -> tuple[Path, ...]:
+    """A carousel's slides after the cover, in order -- Instagram only; Facebook and Google
+    get the cover alone. A slide file that's gone missing is dropped rather than failing the
+    whole post."""
+    spec = post.get("creative") or {}
+    if spec.get("format") != "carousel":
+        return ()
+    return tuple(Path(x["path"]) for x in spec.get("slide_media") or []
+                 if x.get("path") and Path(x["path"]).exists())
+
+
 def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) -> dict | None:
     """Publish one post now. Returns the updated post, or None if another worker has it."""
     store = worker_store()
@@ -64,7 +76,8 @@ def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) 
                                  "error": f"No {platform} account connected."}
             continue
         r = publisher.publish(platform=platform, text=_text_for(post, platform),
-                              media_path=post["media_path"], idempotency_key=f"{post_id}-{platform}")
+                              media_path=post["media_path"], idempotency_key=f"{post_id}-{platform}",
+                              extra_media=_carousel_slides(post) if platform == "instagram" else ())
         results[platform] = r.as_dict()
         retry = retry or (r.status == "failed" and r.retryable)
 

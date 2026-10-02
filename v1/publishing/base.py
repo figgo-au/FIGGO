@@ -44,8 +44,10 @@ class Publisher(ABC):
         """Is there a connected account we can publish this platform to?"""
 
     @abstractmethod
-    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str) -> PublishResult:
-        """Publish now. Must be safe to retry with the same idempotency_key."""
+    def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
+                extra_media: tuple[Path, ...] = ()) -> PublishResult:
+        """Publish now. Must be safe to retry with the same idempotency_key. `extra_media`
+        are a carousel's slides after the cover -- Instagram only, in order."""
 
     @abstractmethod
     def refresh(self, *, platform: str, external_id: str) -> PublishResult:
