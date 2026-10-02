@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
 
 import auth
@@ -38,6 +38,9 @@ from store import get_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 WEB = Path(__file__).parent / "web"
+# The rebuilt front end (v1/frontend), once `npm run build` has produced it. Until then,
+# or on a checkout without Node, the classic single-file app in web/ is served instead.
+FRONTEND = Path(__file__).parent / "frontend" / "dist"
 MIN_LEAD = timedelta(minutes=1)
 
 
@@ -116,9 +119,61 @@ def _campaign_or_404(campaign_id: str) -> dict:
 
 # --- Pages & status --------------------------------------------------------------------
 
+def _app_built() -> bool:
+    # Checked per request, not at import: building the front end while the server runs
+    # takes effect on the next page load, with no restart.
+    return (FRONTEND / "index.html").is_file()
+
+
+def _app_page():
+    # no-cache: the page is tiny and names the current hashed bundles, so a deploy is
+    # picked up on the next load rather than whenever a browser's cache expires.
+    return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/")
 def index():
+    return _app_page() if _app_built() else FileResponse(WEB / "index.html")
+
+
+@app.get("/classic")
+def classic():
+    """The previous single-file UI, kept reachable while the new one beds in."""
     return FileResponse(WEB / "index.html")
+
+
+# The new front end routes in the browser; these are its pages, all served the same HTML.
+# Listed rather than a catch-all, so a mistyped /api path is still a 404, not a web page.
+@app.get("/about")
+@app.get("/login")
+@app.get("/signup")
+@app.get("/onboarding")
+@app.get("/app")
+@app.get("/app/{rest:path}")
+def app_page(rest: str = ""):
+    if not _app_built():
+        return RedirectResponse("/")      # no new front end built: the classic app is at /
+    return _app_page()
+
+
+@app.get("/assets/{name:path}")
+def app_asset(name: str):
+    base = (FRONTEND / "assets").resolve()
+    target = (base / name).resolve()
+    # Never serve anything outside dist/assets, however the path is spelled.
+    if not target.is_relative_to(base) or not target.is_file():
+        raise HTTPException(404, "not found")
+    # File names carry a content hash, so a given name never changes: cache for a year.
+    return FileResponse(target, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")      # browsers ask for this one on their own, whatever the page says
+def favicon():
+    icon = FRONTEND / "favicon.svg"
+    if not icon.is_file():
+        raise HTTPException(404, "not found")
+    return FileResponse(icon, media_type="image/svg+xml")
 
 
 @app.get("/api/health")

@@ -48,6 +48,19 @@ PUBLIC_PATHS = frozenset({
     "/api/auth/signup", "/api/auth/login", "/api/auth/logout",
 })
 
+# The web app's own pages and its static files. They hold no customer data -- every
+# number and post comes from /api, which stays behind a session -- and the app has to
+# load before anyone can sign in. Listed by exact path or a fixed prefix; /api is never
+# public by prefix, so a new API route is still protected by default.
+PUBLIC_PAGES = frozenset({"/about", "/login", "/signup", "/onboarding", "/app", "/classic",
+                          "/favicon.svg"})
+PUBLIC_PREFIXES = ("/assets/", "/app/")
+
+
+def is_public(path: str) -> bool:
+    return path in PUBLIC_PATHS or path in PUBLIC_PAGES or path.startswith(PUBLIC_PREFIXES)
+
+
 # Reachable with a session but no business yet -- the chicken-and-egg routes, since
 # onboarding is how a business comes to exist. Everything else needs one, so a request
 # from a half-finished account gets a clear 409 instead of a 500 from deeper down.
@@ -247,7 +260,7 @@ async def require_session(request: Request, response: Response) -> None:
     """
     if not is_enabled():
         return
-    optional = request.url.path in PUBLIC_PATHS
+    optional = is_public(request.url.path)
 
     claims = None
     token = request.cookies.get(config.SESSION_COOKIE)

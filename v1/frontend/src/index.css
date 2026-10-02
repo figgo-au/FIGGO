@@ -1,0 +1,342 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Design tokens. Every colour in the app comes from here.
+
+  Palettes: three candidate brand schemes, picked by data-palette on <html> (see
+  src/lib/palette.ts). Each palette sets only the "p-" values below; everything else is
+  derived from them, so a palette is ~12 lines and a rebrand is one more block.
+  Rule of thumb used (60-30-10): neutral surfaces 60%, the structural "night" colour 30%
+  (hero, sidebar), the brand colour 10% (buttons, links, focus). "pop" is a second accent
+  for small things only (badges, notification dots, highlights), never a button fill:
+  white text on it does not reach 4.5:1.
+*/
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-subtle: var(--subtle);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-bright: var(--brand-bright);
+  --color-pop: var(--pop);
+  --color-pop-soft: var(--pop-soft);
+  --color-pop-ink: var(--pop-ink);
+
+  --color-st-awaiting: var(--st-awaiting);
+  --color-st-awaiting-soft: var(--st-awaiting-soft);
+  --color-st-scheduled: var(--st-scheduled);
+  --color-st-scheduled-soft: var(--st-scheduled-soft);
+  --color-st-published: var(--st-published);
+  --color-st-published-soft: var(--st-published-soft);
+  --color-st-failed: var(--st-failed);
+  --color-st-failed-soft: var(--st-failed-soft);
+  --color-st-expired: var(--st-expired);
+  --color-st-expired-soft: var(--st-expired-soft);
+
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+
+  --color-night: var(--night);
+  --color-night-raised: var(--night-raised);
+  --color-night-line: var(--night-line);
+  --color-night-ink: var(--night-ink);
+  --color-night-muted: var(--night-muted);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-slow: float 8s ease-in-out infinite;
+  --animate-shimmer: shimmer 2s linear infinite;
+  --animate-ping-soft: ping-soft 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* --- Palettes ---------------------------------------------------------------------- */
+
+/* Cobalt: modern SaaS. Cobalt actions, deep navy structure, coral for notifications. */
+:root, :root[data-palette="cobalt"] {
+  --p-brand: oklch(0.52 0.21 264);
+  --p-brand-dark: oklch(0.72 0.14 264);
+  --p-brand-bright: oklch(0.68 0.17 255);
+  --p-hue: 264;
+  --p-pop: oklch(0.68 0.18 38);
+  --p-pop-ink: oklch(0.50 0.17 35);
+  --p-night: oklch(0.21 0.055 272);
+  --p-night-raised: oklch(0.26 0.06 272);
+  --p-night-muted: oklch(0.74 0.035 270);
+}
+
+/* Navy & sky: trust and stability. Sky-blue actions on a #1A1A40-style navy. */
+:root[data-palette="navy"] {
+  --p-brand: oklch(0.55 0.14 240);
+  --p-brand-dark: oklch(0.78 0.12 232);
+  --p-brand-bright: oklch(0.78 0.13 230);
+  --p-hue: 240;
+  --p-pop: oklch(0.80 0.12 230);
+  --p-pop-ink: oklch(0.48 0.12 240);
+  --p-night: oklch(0.24 0.07 280);
+  --p-night-raised: oklch(0.29 0.075 280);
+  --p-night-muted: oklch(0.76 0.04 275);
+}
+
+/* Emerald: growth and action. Charcoal structure, emerald actions, amber highlights. */
+:root[data-palette="emerald"] {
+  --p-brand: oklch(0.53 0.13 160);
+  --p-brand-dark: oklch(0.76 0.14 160);
+  --p-brand-bright: oklch(0.74 0.16 158);
+  --p-hue: 160;
+  --p-pop: oklch(0.80 0.15 75);
+  --p-pop-ink: oklch(0.52 0.12 65);
+  --p-night: oklch(0.20 0.01 260);
+  --p-night-raised: oklch(0.25 0.012 260);
+  --p-night-muted: oklch(0.72 0.01 260);
+}
+
+/* Royal & gold: deeper royal blue on midnight, a gold accent. Premium, established. */
+:root[data-palette="royal"] {
+  --p-brand: oklch(0.46 0.19 266);
+  --p-brand-dark: oklch(0.72 0.13 262);
+  --p-brand-bright: oklch(0.66 0.16 262);
+  --p-hue: 266;
+  --p-pop: oklch(0.82 0.13 85);
+  --p-pop-ink: oklch(0.52 0.11 75);
+  --p-night: oklch(0.19 0.06 268);
+  --p-night-raised: oklch(0.24 0.065 268);
+  --p-night-muted: oklch(0.74 0.035 268);
+}
+
+/* Ocean: azure on deep navy, a fresh mint accent. Trust, but lighter on its feet. */
+:root[data-palette="ocean"] {
+  --p-brand: oklch(0.53 0.15 245);
+  --p-brand-dark: oklch(0.76 0.12 240);
+  --p-brand-bright: oklch(0.74 0.13 238);
+  --p-hue: 245;
+  --p-pop: oklch(0.84 0.12 170);
+  --p-pop-ink: oklch(0.50 0.10 170);
+  --p-night: oklch(0.22 0.05 255);
+  --p-night-raised: oklch(0.27 0.055 255);
+  --p-night-muted: oklch(0.76 0.03 250);
+}
+
+/* Harbour: cobalt and navy like Cobalt, with a warm amber accent instead of coral. */
+:root[data-palette="harbour"] {
+  --p-brand: oklch(0.50 0.17 258);
+  --p-brand-dark: oklch(0.74 0.12 255);
+  --p-brand-bright: oklch(0.70 0.15 252);
+  --p-hue: 258;
+  --p-pop: oklch(0.80 0.15 70);
+  --p-pop-ink: oklch(0.52 0.12 60);
+  --p-night: oklch(0.22 0.06 270);
+  --p-night-raised: oklch(0.27 0.065 270);
+  --p-night-muted: oklch(0.75 0.035 268);
+}
+
+/* Slate: a bright blue on blue-grey slate rather than navy, orange accent. Crisp, modern. */
+:root[data-palette="slate"] {
+  --p-brand: oklch(0.55 0.20 262);
+  --p-brand-dark: oklch(0.74 0.14 260);
+  --p-brand-bright: oklch(0.70 0.17 258);
+  --p-hue: 250;
+  --p-pop: oklch(0.72 0.17 50);
+  --p-pop-ink: oklch(0.54 0.15 45);
+  --p-night: oklch(0.28 0.025 250);
+  --p-night-raised: oklch(0.33 0.028 250);
+  --p-night-muted: oklch(0.75 0.02 250);
+}
+
+/* --- Derived tokens, light ---------------------------------------------------------- */
+
+:root {
+  --radius: 0.5rem;
+
+  --brand: var(--p-brand);
+  --brand-foreground: oklch(0.99 0 0);
+  --brand-soft: oklch(0.96 0.03 var(--p-hue));
+  --brand-bright: var(--p-brand-bright);
+  --pop: var(--p-pop);
+  --pop-soft: color-mix(in oklch, var(--p-pop) 16%, white);
+  --pop-ink: var(--p-pop-ink);
+
+  --background: oklch(0.985 0.003 var(--p-hue));
+  --foreground: oklch(0.21 0.02 var(--p-hue));
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: oklch(0.96 0.006 var(--p-hue));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.96 0.006 var(--p-hue));
+  --muted-foreground: oklch(0.50 0.02 var(--p-hue));
+  --accent: oklch(0.955 0.008 var(--p-hue));
+  --accent-foreground: var(--foreground);
+  --subtle: oklch(0.975 0.005 var(--p-hue));
+  --destructive: oklch(0.56 0.20 27);
+  --border: oklch(0.915 0.008 var(--p-hue));
+  --input: oklch(0.89 0.01 var(--p-hue));
+  --ring: var(--brand);
+
+  --st-awaiting: oklch(0.52 0.12 70);
+  --st-awaiting-soft: oklch(0.96 0.045 85);
+  --st-scheduled: oklch(0.50 0.15 255);
+  --st-scheduled-soft: oklch(0.95 0.03 255);
+  --st-published: oklch(0.50 0.11 155);
+  --st-published-soft: oklch(0.95 0.04 155);
+  --st-failed: oklch(0.53 0.19 27);
+  --st-failed-soft: oklch(0.95 0.03 27);
+  --st-expired: oklch(0.50 0.01 260);
+  --st-expired-soft: oklch(0.95 0.003 260);
+
+  /* Chart series (Instagram, Facebook, Google). Fixed, not per palette: validated with the
+     dataviz validator for colour-blind separation on both card colours. Green is under 3:1
+     on white, so every chart using it also offers a table view. */
+  --series-1: #2A78D6;
+  --series-2: #EB6834;
+  --series-3: #1BAF7A;
+  --grid: oklch(0.93 0.006 var(--p-hue));
+  --axis: oklch(0.80 0.01 var(--p-hue));
+
+  --night: var(--p-night);
+  --night-raised: var(--p-night-raised);
+  --night-line: oklch(1 0 0 / 10%);
+  --night-ink: oklch(0.97 0.005 var(--p-hue));
+  --night-muted: var(--p-night-muted);
+}
+
+/* --- Derived tokens, dark ----------------------------------------------------------- */
+
+.dark {
+  --brand: var(--p-brand-dark);
+  --brand-foreground: oklch(0.17 0.05 var(--p-hue));
+  --brand-soft: oklch(0.28 0.06 var(--p-hue));
+  --pop-soft: color-mix(in oklch, var(--p-pop) 22%, oklch(0.2 0.01 260));
+  --pop-ink: var(--p-pop);
+
+  --background: oklch(0.165 0.012 var(--p-hue));
+  --foreground: oklch(0.95 0.006 var(--p-hue));
+  --card: oklch(0.205 0.014 var(--p-hue));
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.225 0.016 var(--p-hue));
+  --popover-foreground: var(--foreground);
+  --secondary: oklch(0.255 0.015 var(--p-hue));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.255 0.015 var(--p-hue));
+  --muted-foreground: oklch(0.70 0.02 var(--p-hue));
+  --accent: oklch(0.27 0.018 var(--p-hue));
+  --accent-foreground: var(--foreground);
+  --subtle: oklch(0.19 0.012 var(--p-hue));
+  --destructive: oklch(0.70 0.17 25);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+
+  --st-awaiting: oklch(0.82 0.12 80);
+  --st-awaiting-soft: oklch(0.30 0.05 75);
+  --st-scheduled: oklch(0.78 0.11 255);
+  --st-scheduled-soft: oklch(0.29 0.06 260);
+  --st-published: oklch(0.79 0.12 155);
+  --st-published-soft: oklch(0.29 0.05 155);
+  --st-failed: oklch(0.76 0.13 25);
+  --st-failed-soft: oklch(0.30 0.06 25);
+  --st-expired: oklch(0.72 0.01 260);
+  --st-expired-soft: oklch(0.27 0.006 260);
+
+  --series-1: #3987E5;
+  --series-2: #D95926;
+  --series-3: #199E70;
+  --grid: oklch(1 0 0 / 7%);
+  --axis: oklch(1 0 0 / 18%);
+
+  --night: oklch(0.14 0.02 var(--p-hue));
+  --night-raised: oklch(0.19 0.025 var(--p-hue));
+}
+
+/* --- Motion -------------------------------------------------------------------------- */
+
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+@keyframes shimmer { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+@keyframes ping-soft { 75%, 100% { transform: scale(2.2); opacity: 0 } }
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1) }
+  33% { transform: translate(6%, -4%) scale(1.08) }
+  66% { transform: translate(-5%, 3%) scale(0.95) }
+}
+
+/* Scroll reveal: elements start slightly low and transparent, and <Reveal> adds .is-in
+   once they are on screen. Pure CSS transitions, so nothing runs while idle. */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-in { opacity: 1; transform: none; }
+
+.glow-blob { animation: drift 18s ease-in-out infinite; }
+
+/* Chart columns grow up from the baseline when they first draw. */
+@keyframes grow-y { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+.grow-y { transform-box: fill-box; transform-origin: bottom; animation: grow-y 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Respect the OS "reduce motion" setting: no drifting, floating, marquees or reveals. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
