@@ -301,7 +301,12 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
     campaign_id = ctx.campaign_id or new_id("cmp")
     total = len(args["posts"])
     campaign_stub = {"id": campaign_id, "campaign_type": args["campaign_type"],
-                     "business_id": ctx.business_id}
+                     "business_id": ctx.business_id,
+                     # Enough of every post for creative.layout_for to vary the layouts
+                     # across the campaign from the very first render.
+                     "posts": [{"day": r["day"], "creative": {
+                         "family": r["creative_family"], "visual": r["visual"],
+                         "key_points": r["key_points"]}} for r in args["posts"]]}
     posts = []
     for raw in sorted(args["posts"], key=lambda p: p["day"]):
         local_dt = datetime.combine(date.fromisoformat(raw["date"]),

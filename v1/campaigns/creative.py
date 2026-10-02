@@ -110,21 +110,38 @@ def labels_for(*, source: str, family: str, campaign_type: str) -> list[str]:
     return []
 
 
-def layout_for(post: dict, *, photo: bool) -> str:
-    """A layout for this post, varied by day -- the playbook's "do not repeat the same text
-    stack on every post". Deterministic, so a re-render lands in the same place.
+def _planned_photo(post: dict, campaign_type: str) -> bool:
+    """Whether a post is expected to carry a picture with no uploads at all -- i.e. it may
+    be illustrated. Everything else is planned as a graphic until real photos arrive."""
+    spec = post.get("creative") or {}
+    return spec.get("visual") != "graphic" and ai_allowed(spec.get("family", ""), campaign_type)
 
-    Photos and graphics often alternate day by day, so a plain day-modulo rotation hands
-    every other day the same layout. The photo sequence (0, 1, 3, 0, 2, 3, 1, 2 for days
-    1-8) differs on consecutive days *and* on days two apart; three graphic layouts in
-    turn do the same for graphics."""
+
+def layout_for(post: dict, *, photo: bool, siblings: list[dict] | None = None,
+               campaign_type: str = "") -> str:
+    """A layout for this post -- the playbook's "do not repeat the same text stack on every
+    post". Deterministic, so a re-render lands in the same place.
+
+    With the campaign's posts (`siblings`), layouts rotate by the post's position among the
+    posts planned the same way -- the 1st, 2nd, 3rd... illustrated post, or graphic -- so
+    neighbouring photos never share a layout and neither do neighbouring graphics, however
+    the two kinds interleave across the days. A list post always gets the points layout.
+    Without siblings (or for a post that turned out differently from its plan, e.g. a
+    people post once team photos exist), a day-based rotation that still differs on
+    consecutive days and on days two apart."""
     creative = post.get("creative") or {}
-    n = int(post.get("day") or 1) - 1
-    if photo:
-        return PHOTO_LAYOUTS[(n + n // 2) % len(PHOTO_LAYOUTS)]
-    if creative.get("key_points"):
+    if not photo and creative.get("key_points"):
         return POINTS_LAYOUT
-    return GRAPHIC_LAYOUTS[n % len(GRAPHIC_LAYOUTS)]
+    layouts = PHOTO_LAYOUTS if photo else GRAPHIC_LAYOUTS
+    day = int(post.get("day") or 1)
+    if siblings:
+        group = sorted(int(s.get("day") or 1) for s in siblings
+                       if _planned_photo(s, campaign_type) == photo
+                       and not (not photo and (s.get("creative") or {}).get("key_points")))
+        if day in group:
+            return layouts[group.index(day) % len(layouts)]
+    n = day - 1
+    return layouts[(n + n // 2) % len(layouts)] if photo else layouts[n % len(layouts)]
 
 
 # Briefs written before the creative spec existed were notes to the owner ("your own team

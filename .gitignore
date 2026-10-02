@@ -42,3 +42,6 @@ v1/data/
 # node deps for the headless UI test
 node_modules/
 package-lock.json
+
+# Example posts generated for review -- regenerate rather than commit
+v1/test_images/

@@ -155,16 +155,21 @@ def resolve(post: dict, campaign: dict, profile: dict, *, brief: str | None = No
         raise NoBackground("image generation isn't turned on for this account yet.",
                            "not_configured")
     if brief and may_ai:
-        layout = policy.layout_for(post, photo=True)
+        layout = _layout(post, campaign, photo=True)
         return _ai_picture(post, spec, profile, layout, brief), layout
     if spec.get("visual") != "graphic" or brief:
         real = _real_photo(post, campaign, profile, family, rotate=rotate)
         if real is not None:
-            return real, policy.layout_for(post, photo=True)
+            return real, _layout(post, campaign, photo=True)
         if may_ai:
-            layout = policy.layout_for(post, photo=True)
+            layout = _layout(post, campaign, photo=True)
             return _ai_picture(post, spec, profile, layout, None), layout
-    return Picture(None, "graphic", {"source": "graphic"}), policy.layout_for(post, photo=False)
+    return Picture(None, "graphic", {"source": "graphic"}), _layout(post, campaign, photo=False)
+
+
+def _layout(post: dict, campaign: dict, *, photo: bool) -> str:
+    return policy.layout_for(post, photo=photo, siblings=campaign.get("posts"),
+                             campaign_type=campaign["campaign_type"])
 
 
 def why_no_picture(post: dict, campaign: dict) -> str:
@@ -230,7 +235,7 @@ def first_render(post: dict, campaign: dict, profile: dict) -> dict:
     """A brand-new post's first image, before it has ever been saved: its brand graphic,
     shown until (and unless) a picture is resolved for it. Returns the fields to store."""
     spec, path = _render(post, campaign, profile, Picture(None, "graphic", {"source": "graphic"}),
-                         policy.layout_for(post, photo=False))
+                         _layout(post, campaign, photo=False))
     return {"media_path": str(path), "creative": spec}
 
 
@@ -256,7 +261,7 @@ def rerender(post: dict, campaign: dict, profile: dict, store) -> dict:
     if bg_path and Path(bg_path).exists():
         image = _open(bg_path)
     source = spec.get("source") if image is not None else "graphic"
-    layout = spec.get("layout") or policy.layout_for(post, photo=image is not None)
+    layout = spec.get("layout") or _layout(post, campaign, photo=image is not None)
     picture = Picture(image, source or "graphic", spec.get("provenance") or {"source": "graphic"})
     return apply(post, campaign, profile, store, picture, layout)
 

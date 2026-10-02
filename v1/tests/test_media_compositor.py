@@ -138,3 +138,19 @@ def test_two_lines_beat_three_while_the_type_stays_large():
     font, lines = compositor._fit("YOUR SATURDAY, SORTED", "sans", "ExtraBold",
                                   W - 2 * compositor.M, 3, 100, 60)
     assert len(lines) == 2 and font.size >= 80
+
+
+def test_with_the_campaign_layouts_rotate_through_each_kind_whatever_the_days():
+    """Graphics on days 2, 8, 11 and 14 all landed on the same layout under a day-based
+    rotation; by position among the campaign's graphics they can't."""
+    plan = {1: "advice", 2: "insight", 3: "advice", 8: "insight", 9: "advice",
+            11: "people", 13: "local", 14: "people"}
+    siblings = [{"day": d, "creative": {"family": f, "visual": "photo", "key_points": []}}
+                for d, f in plan.items()]
+    graphics = [creative.layout_for(s, photo=False, siblings=siblings, campaign_type="general")
+                for s in siblings if s["creative"]["family"] in ("insight", "people")]
+    photos = [creative.layout_for(s, photo=True, siblings=siblings, campaign_type="general")
+              for s in siblings if s["creative"]["family"] in ("advice", "local")]
+    assert all(a != b for a, b in zip(graphics, graphics[1:]))
+    assert len(set(graphics[:3])) == 3
+    assert len(set(photos)) == 4
