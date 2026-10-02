@@ -44,7 +44,8 @@ export function OnboardingPage() {
           brand_voice: text('voice') || null, avoid: list('avoid'), start_posting: start,
         },
       })
-      await qc.invalidateQueries({ queryKey: SESSION_KEY })
+      qc.setQueryData(SESSION_KEY, (old: object | undefined) => ({ ...old, signed_in: true, needs_onboarding: false }))
+      void qc.invalidateQueries({ queryKey: SESSION_KEY })
       // The dashboard starts writing the first two weeks when it sees this flag.
       navigate(start === 'today' ? '/app?firstTwoWeeks=1' : '/app', { replace: true })
     } catch (err) {

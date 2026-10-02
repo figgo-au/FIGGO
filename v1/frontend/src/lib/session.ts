@@ -27,7 +27,11 @@ export function useSignOut() {
   const qc = useQueryClient()
   return async () => {
     try { await api('/api/auth/logout', { method: 'POST' }) } catch { /* clear locally regardless */ }
+    // Leave with a full page load rather than an in-app redirect: nothing from the
+    // signed-in session (cached posts, a half-typed chat) survives into the next one,
+    // and no screen gets the chance to refetch its data and be refused.
     qc.clear()
-    qc.setQueryData(SESSION_KEY, { signed_in: false })
+    try { sessionStorage.clear() } catch { /* nothing to clear */ }
+    window.location.assign('/')
   }
 }

@@ -30,7 +30,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     try {
       const r = await api<AuthResult>(`/api/auth/${mode}`, { method: 'POST', json: { email, password } })
       if (r.confirm_email) { setNotice(r.message ?? 'Check your email to finish signing up.'); return }
-      await qc.invalidateQueries({ queryKey: SESSION_KEY })
+      // The response already says where to go. Record it and move on at once; the email
+      // and other details refresh in the background (waiting for them added ~1-2s).
+      qc.setQueryData(SESSION_KEY, (old: object | undefined) => ({ ...old, signed_in: true, needs_onboarding: r.needs_onboarding }))
+      void qc.invalidateQueries({ queryKey: SESSION_KEY })
       navigate(r.needs_onboarding ? '/onboarding' : '/app', { replace: true })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not reach the server. Check your connection.')
