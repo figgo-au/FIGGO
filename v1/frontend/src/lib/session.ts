@@ -4,16 +4,19 @@ import type { Session } from './types'
 
 export const SESSION_KEY = ['session'] as const
 
-// A server with no accounts configured (local dev, the JSON store) serves one business
-// to everyone, and /api/auth/me always says "signed out". Treat that as signed in, the
-// same way the classic app does, or the app would bounce to a login that cannot work.
+interface Health { auth_required: boolean; signed_in?: boolean; needs_onboarding?: boolean }
+
+// Who is here, from /api/health: it is public and already says whether this browser is
+// signed in and onboarded, so a signed-out visitor costs no failing request. The email
+// (for the sidebar) needs /api/auth/me, asked only once we know there is a session.
+// A server with no accounts configured (local dev, the JSON store) serves one business to
+// everyone: treat that as signed in, as the classic app does.
 async function loadSession(): Promise<Session> {
-  const [me, health] = await Promise.all([
-    api<Session>('/api/auth/me'),
-    api<{ auth_required: boolean }>('/api/health'),
-  ])
-  if (!health.auth_required) return { signed_in: true, needs_onboarding: false, open: true }
-  return me
+  const h = await api<Health>('/api/health')
+  if (!h.auth_required) return { signed_in: true, needs_onboarding: false, open: true }
+  if (!h.signed_in) return { signed_in: false }
+  const me = await api<Session>('/api/auth/me').catch(() => null)
+  return { signed_in: true, needs_onboarding: !!h.needs_onboarding, email: me?.email }
 }
 
 export function useSession() {
