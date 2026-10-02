@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { Check, ImagePlus, Loader2 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { SESSION_KEY } from '@/lib/session'
+import { pickFiles, uploadFiles } from '@/lib/uploads'
 import { cn } from '@/lib/utils'
 
 // Values must match business/onboarding.py's INDUSTRIES and STATE_TIMEZONES.
@@ -26,6 +27,9 @@ export function OnboardingPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [start, setStart] = useState<'today' | 'manual'>('today')
+  // After the form: an optional logo-and-photos step, before anything is written, so the
+  // first two weeks can already use them. `next` is where Continue or Skip goes.
+  const [next, setNext] = useState<string | null>(null)
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -47,11 +51,23 @@ export function OnboardingPage() {
       qc.setQueryData(SESSION_KEY, (old: object | undefined) => ({ ...old, signed_in: true, needs_onboarding: false }))
       void qc.invalidateQueries({ queryKey: SESSION_KEY })
       // The dashboard starts writing the first two weeks when it sees this flag.
-      navigate(start === 'today' ? '/app?firstTwoWeeks=1' : '/app', { replace: true })
+      setNext(start === 'today' ? '/app?firstTwoWeeks=1' : '/app')
+      window.scrollTo({ top: 0 })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not reach the server. Check your connection.')
       setBusy(false)
     }
+  }
+
+  if (next) {
+    return (
+      <div className="min-h-dvh bg-subtle">
+        <header className="border-b bg-background">
+          <div className="mx-auto flex h-16 max-w-3xl items-center px-4 sm:px-6"><Logo /></div>
+        </header>
+        <PhotosStep onDone={() => navigate(next, { replace: true })} />
+      </div>
+    )
   }
 
   return (
@@ -140,6 +156,84 @@ export function OnboardingPage() {
         </form>
       </main>
     </div>
+  )
+}
+
+const RIGHTS = 'I confirm that I own or have permission to upload and use these images for marketing, '
+  + 'and that I have the necessary permission for identifiable people shown in them.'
+
+/** Optional, and recommended: a logo and two or three real photos. Real photos replace the
+ *  brand graphics on the posts that can use them; the AI asks for anything else it needs. */
+function PhotosStep({ onDone }: { onDone: () => void }) {
+  const [rights, setRights] = useState(false)
+  const [kind, setKind] = useState<'team' | 'office' | 'locality'>('team')
+  const [busy, setBusy] = useState<'logo' | 'photos' | null>(null)
+  const [logo, setLogo] = useState(false)
+  const [photos, setPhotos] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+
+  async function upload(what: 'logo' | 'photos') {
+    if (!rights) { setError('Please tick the permission box first.'); return }
+    const files = await pickFiles(what === 'photos')
+    if (!files.length) return
+    setBusy(what); setError(null)
+    try {
+      await api('/api/brand/settings', { method: 'PUT', json: { rights_acknowledged: true } })
+      const ok = await uploadFiles('/api/brand/assets', files, { kind: what === 'logo' ? 'logo' : kind })
+      if (what === 'logo') setLogo(ok > 0)
+      else setPhotos(n => n + ok)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not reach the server.')
+    }
+    setBusy(null)
+  }
+
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14 animate-in fade-in slide-in-from-bottom-2 duration-500">
+      <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">Make your posts look like you</h1>
+      <p className="mt-2 text-muted-foreground">
+        Optional, and recommended: your logo and two or three real photos of your team, your office or the
+        streets you work in. Posts use real photos instead of graphics, and the AI will ask for anything else
+        it needs as it writes. You can add more any time on the Business page.
+      </p>
+
+      <div className="mt-10 space-y-6">
+        {error && <p role="alert" className="rounded-md bg-st-failed-soft px-3 py-2.5 text-sm text-st-failed">{error}</p>}
+        <label className="flex cursor-pointer gap-3 rounded-xl border bg-card p-5 text-sm">
+          <input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} className="mt-0.5 accent-[var(--brand)]" />
+          <span>{RIGHTS}</span>
+        </label>
+
+        <Section title="Your logo">
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button type="button" variant="outline" className="h-10" disabled={!!busy} onClick={() => upload('logo')}>
+              {busy === 'logo' ? <Loader2 className="animate-spin" /> : <ImagePlus />} {logo ? 'Replace logo' : 'Add your logo'}
+            </Button>
+            {logo && <span className="inline-flex items-center gap-1 text-sm text-st-published"><Check className="size-4" /> Logo added</span>}
+            <p className="w-full text-xs text-muted-foreground">It sits small on every post, and your brand colours are suggested from it.</p>
+          </div>
+        </Section>
+
+        <Section title="Two or three photos">
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <select value={kind} onChange={e => setKind(e.target.value as typeof kind)} aria-label="What the photos show" className={cn(selectCls, 'w-auto')}>
+              <option value="team">Your team</option>
+              <option value="office">Your office</option>
+              <option value="locality">Your area</option>
+            </select>
+            <Button type="button" variant="outline" className="h-10" disabled={!!busy} onClick={() => upload('photos')}>
+              {busy === 'photos' ? <Loader2 className="animate-spin" /> : <ImagePlus />} Add photos
+            </Button>
+            {photos > 0 && <span className="inline-flex items-center gap-1 text-sm text-st-published"><Check className="size-4" /> {photos} photo{photos > 1 ? 's' : ''} added</span>}
+          </div>
+        </Section>
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" className="h-10" disabled={!!busy} onClick={onDone}>Skip for now</Button>
+          <Button type="button" className="h-10 px-5" disabled={!!busy} onClick={onDone}>Continue</Button>
+        </div>
+      </div>
+    </main>
   )
 }
 

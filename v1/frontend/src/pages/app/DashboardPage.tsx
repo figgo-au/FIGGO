@@ -4,12 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, CalendarClock, Check, Hourglass, Loader2, MessageSquarePlus, Send, Sparkles, TrendingUp, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOpenDay } from '@/components/DayDrawer'
+import { PhotoRequestActions } from '@/components/creative'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CountUp } from '@/components/motion'
 import { ApiError } from '@/lib/api'
-import { allPosts, captionOf, dayKey, fmt, relativeDay, timeOf } from '@/lib/posts'
+import { allPosts, captionOf, dayKey, fmt, openPhotoRequests, relativeDay, timeOf } from '@/lib/posts'
 import { useBusiness, useCampaigns, usePostAction, useStats } from '@/lib/queries'
 import { stream } from '@/lib/sse'
 import type { Post } from '@/lib/types'
@@ -28,6 +29,8 @@ export function DashboardPage() {
   const awaiting = upcoming.filter(p => p.status === 'awaiting_approval')
   const next = upcoming[0]
   const trouble = posts.filter(p => p.status === 'failed' || p.status === 'expired').slice(-5).reverse()
+  const asks = openPhotoRequests(posts)
+  const titles = Object.fromEntries((campaigns.data ?? []).map(c => [c.id, c.title]))
 
   const loading = campaigns.isPending || business.isPending
 
@@ -73,6 +76,7 @@ export function DashboardPage() {
               {awaiting.length > 0 && <ApprovalList posts={awaiting} tz={tz} />}
             </div>
             <div className="space-y-6">
+              {asks.length > 0 && <PhotoAsks posts={asks} tz={tz} titles={titles} />}
               <Snapshot stats={stats.data} />
               {trouble.length > 0 && <Attention posts={trouble} tz={tz} />}
             </div>
@@ -133,7 +137,7 @@ function NextUp({ post, tz }: { post: Post; tz: string }) {
       <div className="grid gap-5 p-5 sm:grid-cols-[200px_1fr]">
         <button onClick={() => openDay(dayKey(post.scheduled_at, tz))} aria-label="Open this post"
           className="group/img block overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring">
-          <PostImage post={post} className="aspect-square w-full max-w-56 transition-transform duration-500 group-hover/img:scale-105 sm:max-w-none" />
+          <PostImage post={post} className="aspect-[4/5] w-full max-w-56 transition-transform duration-500 group-hover/img:scale-105 sm:max-w-none" />
         </button>
         <div className="flex min-w-0 flex-col">
           <p id="next-up" className="text-sm font-medium">
@@ -252,6 +256,28 @@ function Snapshot({ stats }: { stats?: import('@/lib/types').Stats }) {
           </div>
         ))}
       </dl>
+    </section>
+  )
+}
+
+/** Photos the AI asked for while writing. Each goes straight onto its post when added;
+ *  skipping one hands the decision back to the AI. */
+function PhotoAsks({ posts, tz, titles }: { posts: Post[]; tz: string; titles: Record<string, string> }) {
+  return (
+    <section className={card}>
+      <CardHead title="Photos that would help" />
+      <ul className="divide-y">
+        {posts.map(p => (
+          <li key={p.id} className="flex gap-3 px-5 py-3.5">
+            <PostImage post={p} className="aspect-[4/5] w-12 shrink-0 self-start rounded-md border" />
+            <div className="min-w-0 space-y-2 text-sm">
+              <p className="truncate text-xs text-muted-foreground">{titles[p.campaign_id] ?? 'Campaign'} · {fmt(p.scheduled_at, tz, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+              <p className="leading-snug">{p.creative?.photo_request}</p>
+              <PhotoRequestActions post={p} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

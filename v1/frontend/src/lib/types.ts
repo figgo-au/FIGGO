@@ -46,6 +46,15 @@ export interface Creative {
   labels?: string[]
   why_no_picture?: string
   provenance?: { qa?: { ran?: boolean } }
+  /** Instagram carousel: the cover is the post's own image, then these slides. */
+  format?: 'single' | 'carousel'
+  slides?: { title: string; body: string; picture: 'photo' | 'none' }[]
+  slide_media?: { path: string; source: string; asset_id: string | null }[]
+  /** A real photo the AI asked the owner for while writing, and what it said to do if
+   *  they skip it: keep the post as it is, or hand the day back to the AI to rework. */
+  photo_request?: string
+  if_no_photo?: 'keep' | 'rewrite'
+  photo_request_status?: 'open' | 'fulfilled' | 'skipped' | null
 }
 
 export interface Campaign {

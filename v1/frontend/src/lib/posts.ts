@@ -3,6 +3,17 @@ import type { Campaign, Post, PostStatus } from './types'
 export const mediaUrl = (p: Post) =>
   `/media/${p.id}.jpg?v=${encodeURIComponent(String(p.media_path ?? '').split(/[\\/]/).pop() ?? '')}`
 
+/** Slide `n` (1 = the first after the cover) of a carousel. Each slide file is renamed when
+ *  it's redrawn, so its name doubles as the cache-buster, like mediaUrl's. */
+export const slideUrl = (p: Post, n: number) =>
+  `/media/${p.id}/slides/${n}.jpg?v=${encodeURIComponent(String(p.creative?.slide_media?.[n - 1]?.path ?? '').split(/[\\/]/).pop() ?? '')}`
+
+export const isCarousel = (p: Post) => p.creative?.format === 'carousel' && !!p.creative.slide_media?.length
+
+/** Posts still waiting on a photo the AI asked for, soonest first. */
+export const openPhotoRequests = (posts: Post[]) =>
+  posts.filter(p => p.creative?.photo_request && p.creative.photo_request_status === 'open' && isEditable(p))
+
 export const STATUS: Record<PostStatus, { label: string; cls: string }> = {
   awaiting_approval: { label: 'Needs approval', cls: 'bg-st-awaiting-soft text-st-awaiting' },
   scheduled: { label: 'Scheduled', cls: 'bg-st-scheduled-soft text-st-scheduled' },

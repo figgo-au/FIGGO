@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertCircle, Check, ExternalLink, ImagePlus, Loader2, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react'
+import { CarouselStrip, PhotoRequestActions } from '@/components/creative'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -179,8 +180,8 @@ function Picture({ post, editable }: { post: Post; editable: boolean }) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
-      <div className="relative max-w-48 overflow-hidden rounded-lg border sm:max-w-none">
-        <PostImage post={post} className={cn('aspect-square w-full transition-opacity', (regen.isPending || words.isPending) && 'opacity-40')} />
+      <div className="relative max-w-48 self-start overflow-hidden rounded-lg border sm:max-w-none">
+        <PostImage post={post} className={cn('aspect-[4/5] w-full transition-opacity', (regen.isPending || words.isPending) && 'opacity-40')} />
         {(regen.isPending || words.isPending) && <Loader2 className="absolute inset-0 m-auto size-6 animate-spin text-foreground" aria-label="Updating picture" />}
       </div>
       <div className="min-w-0 space-y-2 text-sm">
@@ -194,7 +195,19 @@ function Picture({ post, editable }: { post: Post; editable: boolean }) {
           </p>
         )}
         {c?.why_no_picture && c.source === 'graphic' && <p className="text-xs text-muted-foreground">{c.why_no_picture}</p>}
-        {post.image_brief && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Photo idea:</span> {post.image_brief}</p>}
+        {editable && c?.photo_request && c.photo_request_status === 'open' && (
+          <div className="space-y-2 rounded-lg bg-st-awaiting-soft px-3 py-2.5 text-st-awaiting">
+            <p className="text-sm"><span className="font-medium">The AI asks:</span> {c.photo_request}</p>
+            <PhotoRequestActions post={post} />
+          </div>
+        )}
+        {c?.photo_request_status === 'skipped' && c.if_no_photo === 'rewrite' && (
+          <p className="text-xs text-muted-foreground">You skipped the photo, so the AI is reworking this post.</p>
+        )}
+        <CarouselStrip post={post} />
+        {post.image_brief && !(c?.photo_request && c.photo_request_status === 'open') && (
+          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Photo idea:</span> {post.image_brief}</p>
+        )}
         {editable && (
           <div className="space-y-2 pt-1">
             <div className="grid gap-2">
