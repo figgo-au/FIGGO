@@ -148,6 +148,8 @@ def classic():
 @app.get("/login")
 @app.get("/signup")
 @app.get("/onboarding")
+@app.get("/forgot-password")
+@app.get("/reset-password")
 @app.get("/app")
 @app.get("/app/{rest:path}")
 def app_page(rest: str = ""):
@@ -257,6 +259,60 @@ def login(body: CredentialsIn, response: Response) -> dict:
         raise HTTPException(401, "that email and password do not match") from exc
     auth.set_session_cookies(response, session)
     claims = auth.verify_token(session["access_token"])
+    return {"signed_in": True,
+            "needs_onboarding": auth.business_for_user(claims["sub"]) is None}
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    access_token: str = Field(min_length=10, max_length=8000)
+    refresh_token: str = Field(default="", max_length=8000)
+    password: str = Field(min_length=8, max_length=200)
+
+
+RESET_SENT = ("If there is an account for that email, we have sent a link to reset its "
+              "password. It works once, for an hour.")
+
+
+@app.post("/api/auth/forgot")
+def forgot_password(body: ForgotIn, request: Request) -> dict:
+    """Email a password-reset link. The same answer whether or not the account exists."""
+    if not auth.is_enabled():
+        raise HTTPException(503, "accounts are not configured on this server")
+    base = config.APP_URL or str(request.base_url).rstrip("/")
+    try:
+        auth.request_password_reset(body.email.strip(), f"{base}/reset-password")
+    except auth.AuthError as exc:
+        # The only failure worth telling the owner about is "too many emails": Supabase's
+        # built-in sender allows a few an hour. Anything else is logged and answered the
+        # same as success, so the reply never depends on whether the account exists.
+        if "rate limit" in str(exc).lower():
+            raise HTTPException(429, "Too many reset emails have been sent recently. "
+                                     "Please try again in an hour.") from exc
+        logging.getLogger(__name__).warning("password reset request failed upstream: %s", exc)
+    return {"sent": True, "message": RESET_SENT}
+
+
+@app.post("/api/auth/reset")
+def reset_password(body: ResetIn, response: Response) -> dict:
+    """Set the new password with the one-time session from the emailed link, then sign
+    the owner straight in with that same session."""
+    if not auth.is_enabled():
+        raise HTTPException(503, "accounts are not configured on this server")
+    try:
+        claims = auth.verify_token(body.access_token)
+    except Exception as exc:          # expired, forged or malformed: all mean "ask again"
+        raise HTTPException(400, "This reset link has expired or was already used. "
+                                 "Ask for a new one.") from exc
+    try:
+        auth.update_password(body.access_token, body.password)
+    except auth.AuthError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    auth.set_session_cookies(response, {"access_token": body.access_token,
+                                        "refresh_token": body.refresh_token or None})
     return {"signed_in": True,
             "needs_onboarding": auth.business_for_user(claims["sub"]) is None}
 

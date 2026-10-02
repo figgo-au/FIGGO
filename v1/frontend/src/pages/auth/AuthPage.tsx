@@ -2,13 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
 import { api, ApiError } from '@/lib/api'
 import { SESSION_KEY, useSession } from '@/lib/session'
+import { AuthFrame, FormError, FormNotice, textLink } from './AuthFrame'
 
 interface AuthResult { signed_in: boolean; needs_onboarding: boolean; confirm_email?: boolean; message?: string }
 
@@ -49,57 +49,42 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   }
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-2">
-      <div className="flex flex-col px-4 py-6 sm:px-10">
-        <Link to="/" className="self-start" aria-label={`${brand.name} home`}><Logo /></Link>
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <h1 className="text-2xl font-semibold tracking-[-0.02em]">
-            {isSignup ? 'Create your account' : 'Welcome back'}
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {isSignup ? 'Your first two weeks of posts are written as soon as you finish setting up.' : `Log in to ${brand.name}.`}
-          </p>
-
-          <form onSubmit={submit} className="mt-8 space-y-5" noValidate={false}>
-            {error && <p role="alert" className="rounded-md bg-st-failed-soft px-3 py-2.5 text-sm text-st-failed">{error}</p>}
-            {notice && <p role="status" className="rounded-md bg-brand-soft px-3 py-2.5 text-sm text-brand">{notice}</p>}
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" autoComplete="email" required value={email}
-                onChange={e => setEmail(e.target.value)} className="h-10" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" required minLength={8}
-                autoComplete={isSignup ? 'new-password' : 'current-password'}
-                value={password} onChange={e => setPassword(e.target.value)} className="h-10"
-                aria-describedby={isSignup ? 'pw-hint' : undefined} />
-              {isSignup && <p id="pw-hint" className="text-xs text-muted-foreground">At least 8 characters.</p>}
-            </div>
-            <Button type="submit" disabled={busy} className="h-10 w-full">
-              {busy && <Loader2 className="animate-spin" />}
-              {isSignup ? 'Create account' : 'Log in'}
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            {isSignup ? 'Already have an account? ' : 'New here? '}
-            <Link to={isSignup ? '/login' : '/signup'} className="font-medium text-foreground underline-offset-4 hover:underline">
-              {isSignup ? 'Log in' : 'Create an account'}
-            </Link>
-          </p>
+    <AuthFrame
+      title={isSignup ? 'Create your account' : 'Welcome back'}
+      subtitle={isSignup ? 'Your first two weeks of posts are written as soon as you finish setting up.' : `Log in to ${brand.name}.`}
+      footer={<>
+        {isSignup ? 'Already have an account? ' : 'New here? '}
+        <Link to={isSignup ? '/login' : '/signup'} className={textLink}>{isSignup ? 'Log in' : 'Create an account'}</Link>
+      </>}>
+      <form onSubmit={submit} className="space-y-5">
+        {error && <FormError>{error}</FormError>}
+        {notice && <FormNotice>{notice}</FormNotice>}
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" type="email" autoComplete="email" required value={email}
+            onChange={e => setEmail(e.target.value)} className="h-10" />
         </div>
-      </div>
-
-      <aside className="relative hidden overflow-hidden bg-night p-12 text-night-ink lg:flex lg:flex-col lg:justify-end">
-        <div aria-hidden className="pointer-events-none absolute -right-40 -top-40 size-[560px] rounded-full bg-[oklch(0.55_0.09_180/0.25)] blur-[120px]" />
-        <blockquote className="relative max-w-md">
-          <p className="text-2xl font-medium leading-snug tracking-[-0.02em]">
-            Plan the week, write every post, publish on time. You just approve.
-          </p>
-          <footer className="mt-6 text-sm text-night-muted">{brand.tagline}</footer>
-        </blockquote>
-      </aside>
-    </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            {!isSignup && (
+              <Link to={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ''}`}
+                className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Forgot password?
+              </Link>
+            )}
+          </div>
+          <Input id="password" type="password" required minLength={8}
+            autoComplete={isSignup ? 'new-password' : 'current-password'}
+            value={password} onChange={e => setPassword(e.target.value)} className="h-10"
+            aria-describedby={isSignup ? 'pw-hint' : undefined} />
+          {isSignup && <p id="pw-hint" className="text-xs text-muted-foreground">At least 8 characters.</p>}
+        </div>
+        <Button type="submit" disabled={busy} className="h-10 w-full">
+          {busy && <Loader2 className="animate-spin" />}
+          {isSignup ? 'Create account' : 'Log in'}
+        </Button>
+      </form>
+    </AuthFrame>
   )
 }
