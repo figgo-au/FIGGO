@@ -62,7 +62,7 @@ def test_without_a_build_new_app_pages_send_you_to_the_classic_app(no_build):
 
 # --- with a build: the new app ---------------------------------------------------------------
 
-@pytest.mark.parametrize("path", ["/", "/about", "/login", "/signup", "/onboarding", "/app",
+@pytest.mark.parametrize("path", ["/", "/about", "/login", "/signup", "/onboarding", "/forgot-password", "/reset-password", "/app",
                                   "/app/calendar", "/app/campaign", "/app/business"])
 def test_every_page_of_the_new_app_gets_its_html(built, path):
     r = TestClient(app_module.app).get(path)

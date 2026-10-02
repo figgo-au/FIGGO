@@ -119,3 +119,8 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
 # Auth switches itself on once it is configured, the same way the database does. Serving
 # real tenant data with no auth has to be asked for out loud -- see auth.check_startup.
 ALLOW_OPEN_API = os.getenv("ALLOW_OPEN_API", "") == "1"
+
+# The address customers reach the app at, e.g. https://app.example.com.au. Used to build
+# links that leave the app and come back (the password-reset email). Unset, it is worked
+# out from each request, which is right locally but can be wrong behind a proxy.
+APP_URL = os.getenv("APP_URL", "").rstrip("/")

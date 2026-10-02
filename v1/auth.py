@@ -46,6 +46,9 @@ log = logging.getLogger(__name__)
 PUBLIC_PATHS = frozenset({
     "/", "/api/health", "/favicon.ico",
     "/api/auth/signup", "/api/auth/login", "/api/auth/logout",
+    # Forgotten password: asked for while signed out, and finished with the one-time
+    # token from the emailed link rather than a session.
+    "/api/auth/forgot", "/api/auth/reset",
 })
 
 # The web app's own pages and its static files. They hold no customer data -- every
@@ -53,7 +56,7 @@ PUBLIC_PATHS = frozenset({
 # load before anyone can sign in. Listed by exact path or a fixed prefix; /api is never
 # public by prefix, so a new API route is still protected by default.
 PUBLIC_PAGES = frozenset({"/about", "/login", "/signup", "/onboarding", "/app", "/classic",
-                          "/favicon.svg"})
+                          "/forgot-password", "/reset-password", "/favicon.svg"})
 PUBLIC_PREFIXES = ("/assets/", "/app/")
 
 
@@ -162,6 +165,34 @@ def login(email: str, password: str) -> dict:
 
 def refresh(refresh_token: str) -> dict:
     return _call("/token?grant_type=refresh_token", {"refresh_token": refresh_token})
+
+
+def request_password_reset(email: str, redirect_to: str) -> None:
+    """Ask Supabase to email a reset link that comes back to `redirect_to`.
+
+    Supabase answers the same way whether or not the email has an account, so this
+    cannot be used to find out who is a customer. The redirect must be on the project's
+    allow-list (Authentication -> URL Configuration -> Redirect URLs), or Supabase sends
+    people to its Site URL instead.
+    """
+    try:
+        r = httpx.post(_auth_url("/recover"), params={"redirect_to": redirect_to},
+                       json={"email": email}, headers=_headers(), timeout=20)
+    except httpx.HTTPError as exc:
+        raise AuthError(f"could not reach the auth service: {exc}") from exc
+    if r.status_code >= 400:
+        raise AuthError(_message(r))
+
+
+def update_password(access_token: str, password: str) -> None:
+    """Set a new password, authorised by the one-time session from the reset link."""
+    try:
+        r = httpx.put(_auth_url("/user"), json={"password": password}, timeout=20,
+                      headers={**_headers(), "Authorization": f"Bearer {access_token}"})
+    except httpx.HTTPError as exc:
+        raise AuthError(f"could not reach the auth service: {exc}") from exc
+    if r.status_code >= 400:
+        raise AuthError(_message(r))
 
 
 def revoke(access_token: str) -> None:

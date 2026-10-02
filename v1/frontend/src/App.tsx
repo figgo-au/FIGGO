@@ -12,6 +12,8 @@ import { MarketingLayout } from '@/pages/marketing/MarketingLayout'
 // The marketing pages load up front; everything behind sign-in is split into its own
 // files and fetched on first visit, so the landing page stays small and fast.
 const AuthPage = lazy(() => import('@/pages/auth/AuthPage').then(m => ({ default: m.AuthPage })))
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/PasswordResetPages').then(m => ({ default: m.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => import('@/pages/auth/PasswordResetPages').then(m => ({ default: m.ResetPasswordPage })))
 const OnboardingPage = lazy(() => import('@/pages/onboarding/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
 const AppShell = lazy(() => import('@/pages/app/AppShell').then(m => ({ default: m.AppShell })))
 const DashboardPage = lazy(() => import('@/pages/app/DashboardPage').then(m => ({ default: m.DashboardPage })))
@@ -52,6 +54,8 @@ export default function App() {
           </Route>
           <Route path="login" element={<AuthPage mode="login" />} />
           <Route path="signup" element={<AuthPage mode="signup" />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="onboarding" element={<OnboardingPage />} />
           <Route path="app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
