@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/PasswordInput'
 import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
 import { api, ApiError } from '@/lib/api'
@@ -74,7 +75,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               </Link>
             )}
           </div>
-          <Input id="password" type="password" required minLength={8}
+          <PasswordInput id="password" required minLength={8}
             autoComplete={isSignup ? 'new-password' : 'current-password'}
             value={password} onChange={e => setPassword(e.target.value)} className="h-10"
             aria-describedby={isSignup ? 'pw-hint' : undefined} />
