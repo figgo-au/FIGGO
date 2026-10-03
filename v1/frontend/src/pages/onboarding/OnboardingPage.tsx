@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ImagePlus, Loader2 } from 'lucide-react'
+import { Check, ImagePlus, Loader2, Wand2 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +19,17 @@ const INDUSTRIES: [string, string][] = [
 ]
 const STATES = ['NSW', 'VIC', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT']
 
+// One click, a believable business filled in, so a demo or a trial doesn't start with typing
+// eleven fields. Fictional: no real agency, phone or address.
+const DEMO: Record<string, string> = {
+  name: 'Harper & Finch Property', industry: 'real_estate', suburb: 'Balmain', state: 'NSW',
+  areas: 'Balmain, Rozelle, Birchgrove, Leichhardt', phone: '(02) 9818 4420',
+  website: 'harperfinchproperty.com.au', instagram: '@harperfinchproperty',
+  voice: 'Warm but direct. Knows Balmain and the surrounding streets well enough to be specific, not generic. '
+    + 'Short sentences, no exclamation marks, confident without hype.',
+  avoid: 'Superlatives, fake urgency, more than one emoji, guaranteed anything',
+}
+
 const selectCls = 'h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 export function OnboardingPage() {
@@ -30,6 +41,17 @@ export function OnboardingPage() {
   // After the form: an optional logo-and-photos step, before anything is written, so the
   // first two weeks can already use them. `next` is where Continue or Skip goes.
   const [next, setNext] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  function fillDemo() {
+    const form = formRef.current
+    if (!form) return
+    for (const [field, value] of Object.entries(DEMO)) {
+      const el = form.elements.namedItem(field) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null
+      if (el) el.value = value
+    }
+    ;(form.elements.namedItem('name') as HTMLInputElement | null)?.focus()
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -78,8 +100,11 @@ export function OnboardingPage() {
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
         <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">Tell us about your business</h1>
         <p className="mt-2 text-muted-foreground">This is what every post is written from. You can change it later.</p>
+        <Button type="button" variant="outline" className="mt-5 h-9" onClick={fillDemo}>
+          <Wand2 /> Fill with demo data
+        </Button>
 
-        <form onSubmit={submit} className="mt-10 space-y-6">
+        <form ref={formRef} onSubmit={submit} className="mt-8 space-y-6">
           {error && <p role="alert" className="rounded-md bg-st-failed-soft px-3 py-2.5 text-sm text-st-failed">{error}</p>}
 
           <Section title="The basics">

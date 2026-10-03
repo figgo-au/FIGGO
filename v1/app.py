@@ -58,10 +58,14 @@ async def lifespan(_app):
         # before anything can be written against it. Real businesses arrive through
         # onboarding; this is only the sample agency the demo account shows.
         ensure_business(DEMO_BUSINESS)
-    worker = scheduler.Scheduler()
-    worker.start()
+    worker = scheduler.Scheduler() if config.SCHEDULER_ENABLED else None
+    if worker:
+        worker.start()
+    else:
+        logging.getLogger(__name__).info("scheduler disabled (SCHEDULER_ENABLED=0): this copy never publishes")
     yield
-    worker.stop()
+    if worker:
+        worker.stop()
 
 
 # require_session is installed on the whole app rather than per route, so a route added
@@ -228,12 +232,13 @@ def _account_state() -> dict:
 
 
 @app.post("/api/auth/signup")
-def signup(body: CredentialsIn, response: Response) -> dict:
+def signup(body: CredentialsIn, request: Request, response: Response) -> dict:
     """Create the account. The business itself is created later, by onboarding."""
     if not auth.is_enabled():
         raise HTTPException(503, "accounts are not configured on this server")
+    base = config.APP_URL or str(request.base_url).rstrip("/")
     try:
-        session = auth.signup(body.email, body.password)
+        session = auth.signup(body.email, body.password, redirect_to=f"{base}/login")
     except auth.AuthError as exc:
         raise HTTPException(400, str(exc)) from exc
 

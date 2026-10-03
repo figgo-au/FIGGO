@@ -45,3 +45,6 @@ package-lock.json
 
 # Example posts generated for review -- regenerate rather than commit
 v1/test_images/
+
+# ...but the front end's lockfile is committed: deploys build exactly what was tested
+!v1/frontend/package-lock.json

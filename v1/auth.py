@@ -30,6 +30,7 @@ import contextvars
 import logging
 import uuid
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -154,9 +155,12 @@ def _message(response: httpx.Response) -> str:
     return f"auth failed ({response.status_code})"
 
 
-def signup(email: str, password: str) -> dict:
-    """Create the account. Returns a session, or none if email confirmation is on."""
-    return _call("/signup", {"email": email, "password": password})
+def signup(email: str, password: str, redirect_to: str = "") -> dict:
+    """Create the account. Returns a session, or none if email confirmation is on -- in
+    which case the confirmation link comes back to `redirect_to`, provided it's on the
+    project's Redirect URLs allow-list (otherwise Supabase uses its Site URL)."""
+    path = "/signup" + (f"?redirect_to={quote(redirect_to, safe='')}" if redirect_to else "")
+    return _call(path, {"email": email, "password": password})
 
 
 def login(email: str, password: str) -> dict:

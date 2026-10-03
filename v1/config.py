@@ -76,6 +76,10 @@ PHOTO_ENHANCE = os.getenv("PHOTO_ENHANCE", "1") == "1"
 # --- Scheduler ---------------------------------------------------------------
 
 SCHEDULER_INTERVAL_S = int(os.getenv("SCHEDULER_INTERVAL_S", "20"))
+# Exactly one running copy of the app may publish. The hosted server does; a laptop pointed
+# at the same database sets SCHEDULER_ENABLED=0, or two schedulers race for the same posts
+# -- and the one that wins may not have the post's image on its own disk.
+SCHEDULER_ENABLED = os.getenv("SCHEDULER_ENABLED", "1") == "1"
 MAX_PUBLISH_ATTEMPTS = 3
 
 # --- Usage guard ---------------------------------------------------------------
