@@ -166,7 +166,7 @@ function Composer({ disabled, onSend }: { disabled: boolean; onSend: (t: string)
         <textarea id="ask" ref={ref} rows={1} value={text} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
           placeholder="e.g. Promote our open home this Saturday at 14 Darling St"
-          className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground" />
+          className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none sm:text-sm placeholder:text-muted-foreground" />
         <Button type="submit" size="icon-lg" disabled={disabled || !text.trim()} aria-label="Send" className="rounded-xl">
           {disabled ? <Loader2 className="animate-spin" /> : <ArrowUp />}
         </Button>

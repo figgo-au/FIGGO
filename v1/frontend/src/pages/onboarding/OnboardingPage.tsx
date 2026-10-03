@@ -30,7 +30,7 @@ const DEMO: Record<string, string> = {
   avoid: 'Superlatives, fake urgency, more than one emoji, guaranteed anything',
 }
 
-const selectCls = 'h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+const selectCls = 'h-10 w-full rounded-lg border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring sm:text-sm focus-visible:ring-3 focus-visible:ring-ring/50'
 
 export function OnboardingPage() {
   const navigate = useNavigate()

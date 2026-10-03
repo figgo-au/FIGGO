@@ -73,10 +73,11 @@ export function DashboardPage() {
             <div className="min-w-0 space-y-6">
               {next ? <NextUp post={next} tz={tz} /> : <NothingUpcoming />}
               <WeekStrip posts={posts} tz={tz} />
+              {asks.length > 0 && <div className="lg:hidden"><PhotoAsks posts={asks} tz={tz} titles={titles} /></div>}
               {awaiting.length > 0 && <ApprovalList posts={awaiting} tz={tz} />}
             </div>
             <div className="space-y-6">
-              {asks.length > 0 && <PhotoAsks posts={asks} tz={tz} titles={titles} />}
+              {asks.length > 0 && <div className="hidden lg:block"><PhotoAsks posts={asks} tz={tz} titles={titles} /></div>}
               <Snapshot stats={stats.data} />
               {trouble.length > 0 && <Attention posts={trouble} tz={tz} />}
             </div>
@@ -136,8 +137,8 @@ function NextUp({ post, tz }: { post: Post; tz: string }) {
       <CardHead title="Next up" action={<StatusBadge status={post.status} />} />
       <div className="grid gap-5 p-5 sm:grid-cols-[200px_1fr]">
         <button onClick={() => openDay(dayKey(post.scheduled_at, tz))} aria-label="Open this post"
-          className="group/img block overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring">
-          <PostImage post={post} className="aspect-[4/5] w-full max-w-56 transition-transform duration-500 group-hover/img:scale-105 sm:max-w-none" />
+          className="group/img block w-full max-w-56 overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring sm:max-w-none">
+          <PostImage post={post} className="aspect-[4/5] w-full transition-transform duration-500 group-hover/img:scale-105" />
         </button>
         <div className="flex min-w-0 flex-col">
           <p id="next-up" className="text-sm font-medium">
