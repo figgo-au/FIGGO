@@ -44,7 +44,14 @@ when a post is approved. Only Instagram is connected in Zernio.
 
 ## Supabase
 
-Email confirmation is off on the project, so a sign-up is signed in straight away. For
-password-reset emails to come back to the app, add
-`https://caretide-app-production.up.railway.app/reset-password` (and `/login`) under
-Authentication → URL Configuration → Redirect URLs, and set the Site URL to the app.
+Email confirmation is on. Supabase sends the confirmation link back to the Redirect URL
+the app asks for (`<APP_URL>/login`) only if it is on the allow-list, and otherwise to the
+project's Site URL — which defaults to `http://localhost:3000`, a blank page for anyone else.
+So, under Authentication → URL Configuration:
+
+- **Site URL:** `https://caretide-app-production.up.railway.app`
+- **Redirect URLs:** `https://caretide-app-production.up.railway.app/**`
+
+The app does the rest: a confirmation link signs the person in and opens onboarding
+(`/api/auth/confirm`, `EmailLinkHandler`), a reset link opens `/reset-password`, and an
+expired link says so on the login page.
