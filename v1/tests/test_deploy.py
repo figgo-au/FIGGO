@@ -52,3 +52,29 @@ def test_only_a_copy_with_the_scheduler_enabled_ever_publishes(monkeypatch, enab
     with TestClient(app_module.app):
         pass
     assert len(starts) == started
+
+
+# --- Email confirmation link -> signed in ----------------------------------------------------
+
+def _token(minutes=60, secret="test-secret-long-enough-for-hs256-in-tests"):
+    import uuid
+    from datetime import datetime, timedelta, timezone
+    import jwt
+    return jwt.encode({"sub": str(uuid.uuid4()), "aud": "authenticated", "email": "owner@example.com",
+                       "iss": "https://project.supabase.co/auth/v1",
+                       "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes)}, secret, algorithm="HS256")
+
+
+def test_a_confirmation_link_signs_the_person_straight_in(accounts_on, monkeypatch):
+    monkeypatch.setattr(auth, "business_for_user", lambda user_id: None)
+    r = TestClient(app_module.app).post("/api/auth/confirm", json={"access_token": _token(), "refresh_token": "rt"})
+    assert r.status_code == 200 and r.json() == {"signed_in": True, "needs_onboarding": True}
+    assert config.SESSION_COOKIE in r.cookies
+
+
+def test_an_expired_or_forged_confirmation_link_is_refused_politely(accounts_on):
+    api = TestClient(app_module.app)
+    for token in (_token(minutes=-5), _token(secret="someone-elses-secret-long-enough-for-it")):
+        r = api.post("/api/auth/confirm", json={"access_token": token})
+        assert r.status_code == 400 and "expired or was already used" in r.json()["detail"]
+        assert config.SESSION_COOKIE not in r.cookies

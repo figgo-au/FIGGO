@@ -164,6 +164,19 @@ _FINISHED = {
 _REJECTED = "Some posts broke the rules — fixing them"
 
 
+def _readable(exc: Exception) -> str:
+    """What the owner sees when a turn fails upstream: a plain sentence and a reference,
+    not the API's raw error body (which is in the log, with the same request id)."""
+    request_id = getattr(exc, "request_id", None)
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        return str(exc)
+    ref = f" (reference {request_id})" if request_id else ""
+    if status == 429 or status >= 500:
+        return f"The AI service is busy right now. Please try again in a minute{ref}."
+    return f"Something went wrong on our side while writing that. Please try again, or tell us{ref}."
+
+
 def stream_message(text: str, session_id: str | None = None, business_id: str | None = None,
                    origin: str = "customer"):
     """Run a turn, yielding (event, data) as it happens, for server-sent events.
@@ -189,7 +202,7 @@ def stream_message(text: str, session_id: str | None = None, business_id: str | 
                                                  on_event=on_event, origin=origin)))
         except Exception as exc:                      # never leave the stream hanging
             log.exception("streamed turn failed")
-            events.put(("error", {"message": str(exc)}))
+            events.put(("error", {"message": _readable(exc)}))
         finally:
             events.put((None, None))
 

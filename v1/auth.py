@@ -50,6 +50,8 @@ PUBLIC_PATHS = frozenset({
     # Forgotten password: asked for while signed out, and finished with the one-time
     # token from the emailed link rather than a session.
     "/api/auth/forgot", "/api/auth/reset",
+    # Email confirmation: the link's one-time session, exchanged for this app's cookies.
+    "/api/auth/confirm",
 })
 
 # The web app's own pages and its static files. They hold no customer data -- every

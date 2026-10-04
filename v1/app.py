@@ -301,6 +301,29 @@ def forgot_password(body: ForgotIn, request: Request) -> dict:
     return {"sent": True, "message": RESET_SENT}
 
 
+class ConfirmIn(BaseModel):
+    access_token: str = Field(min_length=10, max_length=8000)
+    refresh_token: str = Field(default="", max_length=8000)
+
+
+@app.post("/api/auth/confirm")
+def confirm_email(body: ConfirmIn, response: Response) -> dict:
+    """Finish sign-up from the emailed confirmation link. Supabase sends the person back
+    with a session in the link (#access_token=...); exchanging it for this app's cookies
+    signs them straight in, so the link lands on onboarding rather than a login form."""
+    if not auth.is_enabled():
+        raise HTTPException(503, "accounts are not configured on this server")
+    try:
+        claims = auth.verify_token(body.access_token)
+    except Exception as exc:          # expired, forged or malformed: all mean "sign in instead"
+        raise HTTPException(400, "This confirmation link has expired or was already used. "
+                                 "Log in with your email and password.") from exc
+    auth.set_session_cookies(response, {"access_token": body.access_token,
+                                        "refresh_token": body.refresh_token or None})
+    return {"signed_in": True,
+            "needs_onboarding": auth.business_for_user(claims["sub"]) is None}
+
+
 @app.post("/api/auth/reset")
 def reset_password(body: ResetIn, response: Response) -> dict:
     """Set the new password with the one-time session from the emailed link, then sign

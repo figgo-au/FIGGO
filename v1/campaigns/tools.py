@@ -177,6 +177,11 @@ SAVE_CAMPAIGN = {
     },
 }
 
+# Not strict, unlike save_campaign. The API compiles every strict tool's schema into one
+# grammar, and with save_campaign's posts (creative spec, slides) plus this tool's optional
+# fields it went over the API's limit ("the compiled grammar is too large") -- every turn
+# failed. save_campaign keeps the guarantee, since a malformed campaign is the costly failure;
+# this tool's input is checked in code instead (_edit_post_problems).
 EDIT_POST = {
     "name": "edit_post",
     "description": (
@@ -184,35 +189,31 @@ EDIT_POST = {
         "touching any other day or its schedule. Use this -- never save_campaign -- when "
         "the customer points at a specific day ('change day 2', 'shorten Tuesday's caption', "
         "'I don't like the Saturday post, redo it'), or when a day has to work without a "
-        "photo the customer chose not to give. Send only the fields that actually change; "
-        "leave the rest null and they stay exactly as they were. Refused if that day has "
-        "already been approved or published."
+        "photo the customer chose not to give. Send `day` and only the fields that change; "
+        "anything you leave out stays exactly as it was. Refused if that day has already "
+        "been approved or published."
     ),
-    "strict": True,
     "input_schema": {
         "type": "object",
         "properties": {
             "day": {"type": "integer", "description": "Which day to change -- the day number from save_campaign."},
-            "instagram_caption": {"type": ["string", "null"], "description": "New caption, or null to leave unchanged."},
-            "facebook_post": {"type": ["string", "null"], "description": "New Facebook post, or null to leave unchanged."},
-            "google_business_post": {"type": ["string", "null"], "description": "New Google Business post, or null to leave unchanged."},
-            "hashtags": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New 3-5 hashtags, or null to leave unchanged."},
-            "image_headline": {"type": ["string", "null"], "description": "New 2-6 word headline on the image, or null to leave unchanged."},
-            "micro_label": {"type": ["string", "null"], "description": "New 1-3 word label above the headline, or null to leave unchanged."},
-            "creative_family": {"type": ["string", "null"], "description": "New creative family (offer, local, insight, advice, people, proof), or null."},
-            "visual": {"type": ["string", "null"], "description": "'photo' or 'graphic', or null."},
-            "key_points": {"type": ["array", "null"], "items": {"type": "string"}, "description": "New list points, or null."},
-            "image_brief": {"type": ["string", "null"], "description": "New photo idea for the owner, or null."},
-            "image_prompt": {"type": ["string", "null"], "description": "New scene for the image model, or null."},
-            "format": {"type": ["string", "null"], "description": "'single' or 'carousel', or null."},
-            "slides": {"type": ["array", "null"], "items": _SLIDE_SCHEMA, "description": "New carousel slides (empty for single), or null."},
-            "photo_request": {"type": ["string", "null"], "description": "New photo request (empty string to withdraw it), or null."},
-            "if_no_photo": {"type": ["string", "null"], "description": "'keep' or 'rewrite', or null."},
+            "instagram_caption": {"type": "string", "description": "New Instagram caption, without hashtags."},
+            "facebook_post": {"type": "string", "description": "New Facebook post."},
+            "google_business_post": {"type": "string", "description": "New Google Business post."},
+            "hashtags": {"type": "array", "items": {"type": "string"}, "description": "New 3-5 hashtags."},
+            "image_headline": {"type": "string", "description": "New 2-6 word headline on the image."},
+            "micro_label": {"type": "string", "description": "New 1-3 word label above the headline."},
+            "creative_family": {"type": "string", "enum": creative.FAMILY_NAMES, "description": "New creative family."},
+            "visual": {"type": "string", "enum": creative.VISUALS},
+            "key_points": {"type": "array", "items": {"type": "string"}, "description": "New list points."},
+            "image_brief": {"type": "string", "description": "New photo idea for the owner."},
+            "image_prompt": {"type": "string", "description": "New scene for the image model."},
+            "format": {"type": "string", "enum": creative.FORMATS},
+            "slides": {"type": "array", "items": _SLIDE_SCHEMA, "description": "New carousel slides; [] for a single post."},
+            "photo_request": {"type": "string", "description": "New photo request; empty string withdraws it."},
+            "if_no_photo": {"type": "string", "enum": creative.IF_NO_PHOTO},
         },
-        "required": ["day", "instagram_caption", "facebook_post", "google_business_post", "hashtags",
-                     "image_headline", "micro_label", "creative_family", "visual", "key_points",
-                     "image_brief", "image_prompt", "format", "slides", "photo_request",
-                     "if_no_photo"],
+        "required": ["day"],
         "additionalProperties": False,
     },
 }
@@ -490,12 +491,47 @@ def _slides(raw: list[dict]) -> list[dict]:
              "picture": x["picture"]} for x in raw]
 
 
+_STRING_EDITS = ("instagram_caption", "facebook_post", "google_business_post", "image_headline",
+                 "micro_label", "image_brief", "image_prompt", "photo_request")
+_CHOICE_EDITS = {"creative_family": creative.FAMILY_NAMES, "visual": creative.VISUALS,
+                 "format": creative.FORMATS, "if_no_photo": creative.IF_NO_PHOTO}
+
+
+def _edit_post_problems(args: dict) -> list[str]:
+    """edit_post isn't strict (see EDIT_POST), so its input is checked here: the right type
+    for every field sent, and a known value for every choice."""
+    problems = []
+    if not isinstance(args.get("day"), int) or isinstance(args.get("day"), bool):
+        problems.append("day must be the day number, e.g. 2")
+    for key in _STRING_EDITS:
+        if args.get(key) is not None and not isinstance(args[key], str):
+            problems.append(f"{key} must be text")
+    for key in ("hashtags", "key_points"):
+        value = args.get(key)
+        if value is not None and not (isinstance(value, list) and all(isinstance(x, str) for x in value)):
+            problems.append(f"{key} must be a list of text")
+    for key, allowed in _CHOICE_EDITS.items():
+        if args.get(key) is not None and args[key] not in allowed:
+            problems.append(f"{key} must be one of {', '.join(allowed)}")
+    slides = args.get("slides")
+    if slides is not None:
+        ok = isinstance(slides, list) and all(
+            isinstance(x, dict) and isinstance(x.get("title"), str) and isinstance(x.get("body"), str)
+            and x.get("picture") in creative.SLIDE_PICTURES for x in slides)
+        if not ok:
+            problems.append("slides must each have a title, a body and picture 'photo' or 'none'")
+    return problems
+
+
 def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
     """Change one post's own copy in place: same id, same day, same schedule. The scalpel
     next to save_campaign's full rewrite -- see the module docstring on why a full resave is
     the wrong tool for a one-day change."""
     if not ctx.campaign_id:
         return ToolReply("NOT SAVED. There's no campaign in this conversation yet to edit.", is_error=True)
+    malformed = _edit_post_problems(args)
+    if malformed:
+        return ToolReply("NOT SAVED. " + "; ".join(malformed) + ".", is_error=True)
     campaign = get_store().get_campaign(ctx.campaign_id)
     if not campaign:
         return ToolReply("NOT SAVED. That campaign no longer exists.", is_error=True)
@@ -518,7 +554,7 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
     new_label = args.get("micro_label")
     changed = {key for arg, key in _CREATIVE_EDITS.items() if args.get(arg) is not None}
     if not fields and new_label is None and not changed:
-        return ToolReply("Nothing to change -- every field was left null.", is_error=True)
+        return ToolReply("Nothing to change -- send at least one field besides day.", is_error=True)
     spec = dict(creative.creative_of(post, campaign["campaign_type"]))
     if new_label is not None:
         spec["micro_label"] = html.unescape(new_label)
@@ -531,11 +567,6 @@ def _edit_post(ctx: ToolContext, args: dict) -> ToolReply:
         spec["photo_request"] = spec["photo_request"].strip()
         spec["photo_request_status"] = "open" if spec["photo_request"] else None
     candidate = {**post, **fields, "creative": spec}
-    bad = [f"{arg} must be one of {', '.join(allowed)}" for arg, allowed in (
-        ("visual", creative.VISUALS), ("format", creative.FORMATS),
-        ("if_no_photo", creative.IF_NO_PHOTO)) if args.get(arg) is not None and args[arg] not in allowed]
-    if bad:
-        return ToolReply(f"NOT SAVED. Day {args['day']}: " + "; ".join(bad) + ".", is_error=True)
 
     profile = get_profile(ctx.business_id)
     # Named rule_source, not source: ctx.source (customer/baseline) is a different concept

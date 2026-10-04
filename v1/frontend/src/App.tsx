@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { EmailLinkHandler } from '@/components/EmailLinkHandler'
 import { PalettePicker } from '@/components/PalettePicker'
 import { Toaster } from '@/components/ui/sonner'
 import { ApiError } from '@/lib/api'
@@ -46,6 +47,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <EmailLinkHandler />
         <Suspense fallback={<div className="min-h-dvh" />}>
         <Routes>
           <Route element={<MarketingLayout />}>

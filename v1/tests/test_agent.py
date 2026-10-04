@@ -737,3 +737,37 @@ def test_generate_image_with_no_campaign_yet_is_refused(isolated):
     run(fake, "New photo please")
     result = fake.requests[1]["messages"][-1]["content"][0]
     assert result["is_error"] and "no campaign" in result["content"]
+
+
+def test_only_save_campaign_and_generate_post_image_are_strict():
+    """The API compiles every strict tool into one grammar and refuses the whole request when
+    it's too large -- with edit_post strict too, every campaign failed on the live API
+    ("the compiled grammar is too large"). Making another tool strict needs a live check."""
+    assert sorted(t["name"] for t in tools.TOOLS if t.get("strict")) == ["generate_post_image", "save_campaign"]
+
+
+def test_malformed_edit_post_input_is_refused_not_crashed(isolated):
+    saved = run(FakeClaude(
+        response(tool_use("save_campaign", make_campaign(n=1), "t1"), stop="tool_use"),
+        response(text("Saved.")),
+    ))
+    fake = FakeClaude(
+        response(tool_use("edit_post", {"day": 1, "format": "carousel",
+                                        "slides": [{"title": "A"}], "visual": "video"}, "t1"), stop="tool_use"),
+        response(text("Let me fix that.")),
+    )
+    run(fake, "Make day 1 a carousel", session_id=saved["session_id"])
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and result["content"].startswith("NOT SAVED.")
+    assert "slides must each have" in result["content"] and "visual must be one of" in result["content"]
+
+
+def test_an_upstream_api_error_reaches_the_owner_as_a_plain_sentence(isolated):
+    import anthropic
+    import httpx
+    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    resp = httpx.Response(400, request=req, headers={"request-id": "req_123"},
+                          json={"type": "error", "error": {"type": "invalid_request_error", "message": "grammar"}})
+    exc = anthropic.BadRequestError("Error code: 400 - {...}", response=resp, body=None)
+    msg = agent._readable(exc)
+    assert "went wrong on our side" in msg and "req_123" in msg and "Error code" not in msg
