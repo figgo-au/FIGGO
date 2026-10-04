@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -25,7 +26,8 @@ class FakeChecker:
         self.requests.append(params)
         if self.error:
             raise self.error
-        return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=self.found)])
+        return SimpleNamespace(stop_reason="end_turn",
+                               content=[SimpleNamespace(type="text", text=json.dumps(self.found))])
 
 
 @pytest.fixture
@@ -50,8 +52,9 @@ def test_a_clean_image_passes(checker):
     assert v.passed and v.ran and v.model == config.IMAGE_QA_MODEL
     req = fake.requests[0]
     assert req["model"] == config.IMAGE_QA_MODEL
-    assert req["thinking"] == {"type": "disabled"}
-    assert req["tool_choice"] == {"type": "tool", "name": "report_image_check"}
+    # Structured output, not a forced tool or disabled thinking: current models refuse both.
+    assert req["output_config"]["format"] == {"type": "json_schema", "schema": qa.VERDICT_SCHEMA}
+    assert "tool_choice" not in req and "thinking" not in req
     image, ask = req["messages"][0]["content"]
     assert image["type"] == "image" and image["source"]["media_type"] == "image/jpeg"
     assert "lower third" in ask["text"]
@@ -63,10 +66,10 @@ def test_text_people_and_artefacts_always_fail(checker, problem):
     assert not qa.check(IMG, layout="photo_band").passed
 
 
-def test_the_calm_zone_only_matters_when_text_sits_on_the_photo(checker):
+def test_a_busy_headline_zone_is_noted_but_never_fails_an_image(checker):
     checker(found={**CLEAN, "calm_zone_ok": False})
-    assert not qa.check(IMG, layout="photo_lower").passed
-    assert qa.check(IMG, layout="photo_band").passed      # its type is set off the photo
+    v = qa.check(IMG, layout="photo_lower")
+    assert v.passed and v.calm_zone_ok is False           # the layout's shading handles it
 
 
 def test_a_lone_house_facade_only_fails_for_an_agency(checker):
@@ -86,3 +89,10 @@ def test_switched_off_it_never_calls_anything(checker, monkeypatch):
     monkeypatch.setattr(config, "IMAGE_QA", False)
     v = qa.check(IMG)
     assert v.passed and not v.ran and fake.requests == []
+
+
+def test_a_refusal_from_the_checker_counts_as_not_checked(checker):
+    fake = checker()
+    fake.create = lambda **params: SimpleNamespace(stop_reason="refusal", content=[])
+    v = qa.check(IMG, layout="photo_lower")
+    assert v.passed and not v.ran and "declined" in v.reason

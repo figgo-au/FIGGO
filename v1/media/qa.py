@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import logging
 import os
 from dataclasses import asdict, dataclass
@@ -26,11 +27,13 @@ import config
 
 log = logging.getLogger(__name__)
 
-_CHECK_TOOL = {
-    "name": "report_image_check",
-    "description": "Report what this image contains. Call it exactly once.",
-    "strict": True,
-    "input_schema": {
+# The verdict's shape. Sent as structured output (output_config.format), so the reply is
+# always JSON in exactly this shape. Not a forced tool call: the current models (Claude Sonnet
+# 5.5, Claude Opus 5.5) refuse tool_choice "tool"/"any", and Sonnet 5.5 refuses
+# thinking "disabled" -- the first version of this check failed on every image because of
+# both, and fell back to "not checked".
+_VERDICT = {
+    "schema": {
         "type": "object",
         "properties": {
             "text_detected": {
@@ -66,6 +69,7 @@ _CHECK_TOOL = {
         "additionalProperties": False,
     },
 }
+VERDICT_SCHEMA = _VERDICT["schema"]
 
 _SYSTEM = ("You check AI-generated images before they are published on a small Australian "
            "business's Instagram. Be strict about text and about people: those are the "
@@ -114,21 +118,26 @@ def check(img: Image.Image, *, layout: str = "", industry: str = "real_estate") 
     zone = ZONES.get(layout)
     ask = (f"The headline will be set over {zone}: report whether that region is calm enough."
            if zone else "No text region needs checking; report calm_zone_ok as true.")
+    # Low effort: a look-and-report, not a hard problem. Thinking is left at the model's
+    # default rather than switched off, which isn't allowed the same way on every model.
+    output_config = {"format": {"type": "json_schema", "schema": VERDICT_SCHEMA}}
+    if claude.supports_effort(config.IMAGE_QA_MODEL):
+        output_config["effort"] = "low"
     try:
         resp = claude.client().messages.create(
             model=config.IMAGE_QA_MODEL,
-            max_tokens=400,
+            max_tokens=2000,
             system=_SYSTEM,
-            thinking={"type": "disabled"},
-            tools=[_CHECK_TOOL],
-            tool_choice={"type": "tool", "name": "report_image_check"},
+            output_config=output_config,
             messages=[{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                              "data": _jpeg_b64(img)}},
                 {"type": "text", "text": ask},
             ]}],
         )
-        found = next(b.input for b in resp.content if getattr(b, "type", None) == "tool_use")
+        if resp.stop_reason == "refusal":
+            raise RuntimeError("the checker declined to look at this image")
+        found = json.loads(next(b.text for b in resp.content if getattr(b, "type", None) == "text"))
     except Exception as exc:   # an outage of the checker must not take posting down with it
         log.warning("image check unavailable: %s", exc)
         return Verdict(passed=True, ran=False, reason=f"check not run: {exc}"[:200])
@@ -140,7 +149,9 @@ def check(img: Image.Image, *, layout: str = "", industry: str = "real_estate") 
                     ("calm_zone_ok", True), ("reason", "ok"))})
     # A lone facade "framed like a listing" only matters for an agency: anywhere else it is
     # just a building, but on a real-estate feed a viewer reads it as one for sale.
+    # calm_zone_ok is recorded but doesn't fail an image: every photo layout darkens the band
+    # its headline sits on, so a busy region still reads, and rejecting cost two generations
+    # and left a plain graphic (seen live: 1 in 8 images failed on this alone).
     v.passed = not (v.text_detected or v.identifiable_person or v.visible_artefacts
-                    or (zone and not v.calm_zone_ok)
                     or (industry == "real_estate" and v.single_house_hero))
     return v

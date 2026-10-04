@@ -177,6 +177,9 @@ def _readable(exc: Exception) -> str:
     return f"Something went wrong on our side while writing that. Please try again, or tell us{ref}."
 
 
+KEEPALIVE_S = 15.0
+
+
 def stream_message(text: str, session_id: str | None = None, business_id: str | None = None,
                    origin: str = "customer"):
     """Run a turn, yielding (event, data) as it happens, for server-sent events.
@@ -212,7 +215,15 @@ def stream_message(text: str, session_id: str | None = None, business_id: str | 
     context = contextvars.copy_context()
     threading.Thread(target=lambda: context.run(work), name="agent-turn", daemon=True).start()
     while True:
-        kind, data = events.get()
+        try:
+            kind, data = events.get(timeout=KEEPALIVE_S)
+        except queue.Empty:
+            # Claude can write for minutes without a progress event (a 14-day campaign is one
+            # long tool call). A proxy in front of the server may drop a stream that has gone
+            # quiet that long, and the browser would report a failure for a campaign that then
+            # saves anyway. A ping keeps the line warm; every client ignores it.
+            yield "ping", {}
+            continue
         if kind is None:
             return
         yield kind, data

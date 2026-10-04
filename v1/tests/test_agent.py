@@ -771,3 +771,17 @@ def test_an_upstream_api_error_reaches_the_owner_as_a_plain_sentence(isolated):
     exc = anthropic.BadRequestError("Error code: 400 - {...}", response=resp, body=None)
     msg = agent._readable(exc)
     assert "went wrong on our side" in msg and "req_123" in msg and "Error code" not in msg
+
+
+def test_a_long_silent_turn_keeps_the_stream_alive_with_pings(isolated, monkeypatch):
+    import time as _time
+    monkeypatch.setattr(agent, "KEEPALIVE_S", 0.05)
+    real = agent.handle_message
+
+    def slow(*a, **kw):
+        _time.sleep(0.3)                    # the model writing a long campaign, silently
+        return real(*a, **kw)
+    monkeypatch.setattr(agent, "handle_message", slow)
+    claude.set_client(FakeClaude(response(text("Hello."))))
+    kinds = [k for k, _ in agent.stream_message("Hi")]
+    assert kinds.count("ping") >= 2 and kinds[-1] == "result"
