@@ -128,3 +128,41 @@ ALLOW_OPEN_API = os.getenv("ALLOW_OPEN_API", "") == "1"
 # links that leave the app and come back (the password-reset email). Unset, it is worked
 # out from each request, which is right locally but can be wrong behind a proxy.
 APP_URL = os.getenv("APP_URL", "").rstrip("/")
+
+# --- CRM, inbox, voice (the 7 Oct scope) -------------------------------------------------
+# Everything below defaults to safe: no message leaves, no number rings, nothing is created
+# in another service, until it is switched on here.
+
+# The AI front desk (web chat, DMs, calls). A faster model than campaign writing: a customer
+# is waiting on every reply.
+ASSISTANT_MODEL = os.getenv("ASSISTANT_MODEL", "claude-sonnet-5-5")
+ASSISTANT_EFFORT = os.getenv("ASSISTANT_EFFORT", "low")
+ASSISTANT_MAX_TOKENS = int(os.getenv("ASSISTANT_MAX_TOKENS", "4000"))
+# Spend caps for the front desk, separate from campaign writing's DAILY_SPEND_CAP_USD.
+ASSISTANT_DAILY_CAP_USD = float(os.getenv("ASSISTANT_DAILY_CAP_USD", "3.0"))      # per business
+ASSISTANT_GLOBAL_DAILY_CAP_USD = float(os.getenv("ASSISTANT_GLOBAL_DAILY_CAP_USD", "40.0"))
+
+# How replies reach Instagram/Facebook/WhatsApp: "dryrun" records them, "zernio" sends them.
+# Deliberately NOT switched on by the presence of ZERNIO_API_KEY (unlike PUBLISHER).
+MESSENGER = os.getenv("MESSENGER", "dryrun")
+# Poll Zernio's inbox for new DMs from the background worker (no public URL needed).
+INBOX_SYNC = os.getenv("INBOX_SYNC", "0") == "1"
+# Shared secret in the Zernio webhook URL (/hooks/zernio/<secret>). Unset = webhook off.
+ZERNIO_WEBHOOK_SECRET = os.getenv("ZERNIO_WEBHOOK_SECRET", "")
+# Creating a Zernio profile per business is a write to the Zernio account: off until wanted.
+ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "0") == "1"
+
+# The CRM's background worker (follow-ups, inbox sync, metrics, reminders).
+CRM_WORKER_ENABLED = os.getenv("CRM_WORKER_ENABLED", "1") == "1"
+CRM_WORKER_INTERVAL_S = int(os.getenv("CRM_WORKER_INTERVAL_S", "30"))
+# Only work on businesses whose id starts with this (a laptop on the shared database).
+CRM_WORKER_BUSINESS_PREFIX = os.getenv("CRM_WORKER_BUSINESS_PREFIX", "")
+
+# Phone calls through Twilio. Without the auth token, calls are test-only (in the browser).
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+TWILIO_VOICE = os.getenv("TWILIO_VOICE", "Polly.Olivia-Neural")   # an Australian English voice
+
+# Google Ads: needs a developer token and an OAuth client before it can link an account.
+GOOGLE_ADS_DEVELOPER_TOKEN = os.getenv("GOOGLE_ADS_DEVELOPER_TOKEN", "")
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")

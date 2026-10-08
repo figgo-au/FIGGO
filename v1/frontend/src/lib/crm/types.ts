@@ -1,0 +1,124 @@
+// Shapes returned by the CRM API (routers/*.py). Kept apart from lib/types.ts, which is the
+// campaign side's, so the two can change independently.
+
+export type Stage = 'new' | 'contacted' | 'qualified' | 'booked' | 'won' | 'lost'
+export type Classification = 'highly_probable' | 'needs_follow_up' | 'rejected' | 'unclassified'
+
+export interface Contact {
+  id: string
+  name: string | null
+  phone_e164: string | null
+  phone_display: string
+  email: string | null
+  source: string
+  source_ref: Record<string, unknown>
+  vertical: string | null
+  stage: Stage
+  classification: Classification
+  interest: Record<string, unknown>
+  language: string | null
+  owner_member_id: string | null
+  marketing_consent: boolean
+  consent_source: string | null
+  consent_at: string | null
+  opted_out_at: string | null
+  tags: string[]
+  value_estimate: number | null
+  won_value: number | null
+  notes: string | null
+  last_activity_at: string
+  is_sample: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ContactDetail extends Contact {
+  owner: Member | null
+  handles: { id: string; channel: string; external_id: string; display_name: string | null }[]
+}
+
+export interface ContactList {
+  contacts: Contact[]
+  total: number
+  by_stage: Record<Stage, number>
+}
+
+export interface Activity {
+  id: string
+  contact_id: string | null
+  kind: string
+  actor: 'system' | 'ai' | 'staff' | 'customer'
+  ref_type: string | null
+  ref_id: string | null
+  summary: string
+  payload: Record<string, unknown>
+  at: string
+}
+
+export interface Member {
+  id: string
+  name: string
+  role: string
+  email: string | null
+  phone_e164: string | null
+  active: boolean
+}
+
+export interface Notification {
+  id: string
+  kind: string
+  title: string
+  body: string | null
+  ref_type: string | null
+  ref_id: string | null
+  contact_id: string | null
+  read_at: string | null
+  created_at: string
+}
+
+export interface Option { id: string; label: string }
+
+export interface CrmMeta {
+  stages: Option[]
+  classifications: Option[]
+  sources: Option[]
+  roles: Option[]
+  languages: Option[]
+}
+
+export interface BookingKind { id: string; label: string; minutes: number; self_book: boolean }
+
+export interface CrmSettings {
+  public_slug: string
+  hours: Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string][]>
+  booking: { kinds: BookingKind[]; slot_step_minutes: number; buffer_minutes: number; lead_minutes: number; horizon_days: number }
+  assistant: { enabled: boolean; name: string; handover_note: string; extra_instructions: string }
+  languages: { content: string[]; publish: string }
+  recovery: { avg_job_value: number | null; close_rate: number | null; receptionist_monthly_cost: number | null }
+  followups: { enabled: boolean; first_after_hours: number; second_after_hours: number }
+  capture: { popup_delay_seconds: number; popup_question: string }
+}
+
+export type BookingStatus = 'confirmed' | 'cancelled' | 'completed' | 'no_show'
+
+export interface Booking {
+  id: string
+  contact_id: string
+  member_id: string | null
+  listing_id: string | null
+  kind: string
+  kind_label: string
+  title: string | null
+  starts_at: string
+  ends_at: string
+  status: BookingStatus
+  location: string | null
+  notes: string | null
+  created_via: 'staff' | 'ai_chat' | 'ai_voice' | 'customer'
+  label: string
+  contact: { id: string; name: string | null; phone_display: string; email: string | null }
+  member: Member | null
+  is_sample: boolean
+}
+
+export interface Slot { token: string; kind: string; start: string; end: string; member_id: string | null; label: string }

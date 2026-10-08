@@ -63,7 +63,10 @@ async def lifespan(_app):
         worker.start()
     else:
         logging.getLogger(__name__).info("scheduler disabled (SCHEDULER_ENABLED=0): this copy never publishes")
+    from crm import lifecycle
+    crm_worker = lifecycle.start()
     yield
+    lifecycle.stop(crm_worker)
     if worker:
         worker.stop()
 
@@ -962,3 +965,13 @@ def media(post_id: str):
     # so without this, a browser that already fetched the old picture would keep it.
     return FileResponse(post["media_path"], media_type="image/jpeg",
                         headers={"Cache-Control": "no-store"})
+
+
+# --- The CRM (7 Oct 2026 scope): contacts, inbox, bookings, calls, listings, insights ------
+# Each domain is its own router in routers/, so this file only learns they exist.
+from routers import crm as _crm_routes  # noqa: E402
+
+app.include_router(_crm_routes.router)
+from routers import bookings as _booking_routes  # noqa: E402
+
+app.include_router(_booking_routes.router)

@@ -1,0 +1,30 @@
+import { lazy } from 'react'
+import { Navigate, Route } from 'react-router-dom'
+
+// Routes for the CRM side of the app (the 7 Oct scope), kept here so App.tsx only needs one
+// line for all of them. Each screen is its own lazily-loaded file.
+
+const ContactsPage = lazy(() => import('@/pages/app/contacts/ContactsPage').then(m => ({ default: m.ContactsPage })))
+const ContactDetailPage = lazy(() => import('@/pages/app/contacts/ContactDetailPage').then(m => ({ default: m.ContactDetailPage })))
+const SettingsLayout = lazy(() => import('@/pages/app/settings/SettingsLayout').then(m => ({ default: m.SettingsLayout })))
+const TeamTab = lazy(() => import('@/pages/app/settings/TeamTab').then(m => ({ default: m.TeamTab })))
+const BookingsPage = lazy(() => import('@/pages/app/bookings/BookingsPage').then(m => ({ default: m.BookingsPage })))
+const HoursTab = lazy(() => import('@/pages/app/settings/HoursTab').then(m => ({ default: m.HoursTab })))
+const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
+
+/** Children of the /app route. */
+export function crmAppRoutes() {
+  return (
+    <>
+      <Route path="contacts" element={<ContactsPage />} />
+      <Route path="contacts/:id" element={<ContactDetailPage />} />
+      <Route path="bookings" element={<BookingsPage />} />
+      <Route path="settings" element={<SettingsLayout />}>
+        <Route index element={<Navigate to="business" replace />} />
+        <Route path="business" element={<BusinessPage />} />
+        <Route path="team" element={<TeamTab />} />
+        <Route path="hours" element={<HoursTab />} />
+      </Route>
+    </>
+  )
+}

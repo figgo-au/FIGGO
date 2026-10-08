@@ -72,6 +72,16 @@ def isolated(tmp_path, monkeypatch):
     # tests/test_session_store.py switches this back on for itself.
     session_store.set_enabled_for_tests(False)
     usage_guard.set_enabled_for_tests(False)   # same reasoning; tests/test_usage_guard.py re-enables
+    # The CRM: one frozen "now", and nothing that could leave the machine -- no replies sent
+    # to a real inbox, no worker thread, no inbox polling, no phone provider -- whatever the
+    # .env of the machine running the suite says.
+    from core import clock
+    monkeypatch.setattr(clock, "_frozen", NOW)
+    for name, value in (("MESSENGER", "dryrun"), ("INBOX_SYNC", False), ("CRM_WORKER_ENABLED", False),
+                        ("TWILIO_AUTH_TOKEN", ""), ("TWILIO_ACCOUNT_SID", ""),
+                        ("ZERNIO_WEBHOOK_SECRET", ""), ("ZERNIO_ALLOW_PROFILE_CREATE", False),
+                        ("CRM_WORKER_BUSINESS_PREFIX", "")):
+        monkeypatch.setattr(config, name, value)
     yield SimpleNamespace(store=s, publisher=pub, tmp=tmp_path)
     publishing.set_publisher(None)
     store_module.set_store(None)

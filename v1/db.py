@@ -139,6 +139,9 @@ def apply_migrations() -> list[str]:
     # a migration that fails half way must leave the schema exactly as it found it.
     with connect() as conn, conn.transaction():
         with conn.cursor() as cur:
+            # One migrator at a time: a test run and a server starting together against the
+            # same database would otherwise both see a new file as unapplied and both run it.
+            cur.execute("SELECT pg_advisory_xact_lock(7240901)")
             done = _applied(cur)
             for path in files:
                 if path.name in done:

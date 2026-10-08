@@ -1,22 +1,35 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import {
-  BarChart3, Building2, CalendarDays, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Sun, X,
+  BarChart3, CalendarCheck, CalendarDays, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Settings, Sun, Users, X,
+  type LucideIcon,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
+import { NotificationBell } from '@/components/crm/NotificationBell'
 import { DayDrawer } from '@/components/DayDrawer'
 import { useBusiness } from '@/lib/queries'
 import { useSession, useSignOut } from '@/lib/session'
 import { applyTheme, useTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
-const NAV = [
-  { to: '/app', label: 'Home', icon: Home, end: true },
-  { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/app/posts', label: 'Posts', icon: ListChecks },
-  { to: '/app/campaign', label: 'New campaign', icon: MessageSquarePlus },
-  { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/app/business', label: 'Business', icon: Building2 },
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; realEstateOnly?: boolean }
+// Grouped the way an owner thinks about the week: the people asking, the marketing going
+// out, how it's working. Real-estate-only screens are hidden for every other business.
+const NAV: { title?: string; items: NavItem[] }[] = [
+  { items: [{ to: '/app', label: 'Home', icon: Home, end: true }] },
+  { title: 'Customers', items: [
+    { to: '/app/contacts', label: 'Contacts', icon: Users },
+    { to: '/app/bookings', label: 'Bookings', icon: CalendarCheck },
+  ] },
+  { title: 'Marketing', items: [
+    { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
+    { to: '/app/posts', label: 'Posts', icon: ListChecks },
+    { to: '/app/campaign', label: 'New campaign', icon: MessageSquarePlus },
+  ] },
+  { title: 'Insights', items: [
+    { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+  ] },
+  { items: [{ to: '/app/settings', label: 'Settings', icon: Settings }] },
 ]
 
 /** Gate + frame for everything under /app: signed in, onboarded, then the shell. */
@@ -45,6 +58,7 @@ export function AppShell() {
       {/* Phones and tablets: a top bar with a slide-in panel holding the same sidebar. */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/90 px-4 backdrop-blur lg:hidden">
         <Link to="/" aria-label="Home page"><Logo /></Link>
+        <span className="ml-auto mr-1"><NotificationBell /></span>
         <button className="inline-flex size-10 items-center justify-center rounded-md hover:bg-accent"
           aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <Menu className="size-5" />
@@ -78,9 +92,15 @@ function Sidebar() {
 
   return (
     <>
-      <div className="flex h-16 items-center px-5"><Link to="/" aria-label="Home page" className="text-night-ink"><Logo onDark /></Link></div>
-      <nav className="flex flex-1 flex-col gap-0.5 px-3 py-2" aria-label="App">
-        {NAV.map(n => (
+      <div className="flex h-16 items-center justify-between pl-5 pr-3">
+        <Link to="/" aria-label="Home page" className="text-night-ink"><Logo onDark /></Link>
+        <span className="hidden lg:block"><NotificationBell onDark /></span>
+      </div>
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2" aria-label="App">
+        {NAV.map((group, gi) => (
+          <div key={gi} className={cn(gi > 0 && 'mt-3')}>
+            {group.title && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-night-muted/70">{group.title}</p>}
+            {group.items.filter(n => !n.realEstateOnly || business.data?.profile.industry === 'real_estate').map(n => (
           <NavLink key={n.to} to={n.to} end={n.end}
             className={({ isActive }) => cn(
               'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200',
@@ -91,6 +111,8 @@ function Sidebar() {
               <n.icon className={cn('size-4 transition-colors', isActive && 'text-brand-bright')} aria-hidden />{n.label}
             </>)}
           </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="space-y-3 border-t border-night-line p-3">

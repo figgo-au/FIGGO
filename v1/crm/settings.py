@@ -1,0 +1,191 @@
+"""Per-business CRM settings: opening hours, booking rules, the AI front desk, languages,
+the numbers the revenue report needs, and the public slug for hosted pages.
+
+Stored as one jsonb document per business (business_settings), read merged over defaults,
+so adding a setting never needs a migration and an old row always reads complete.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+import uuid
+
+from business.profile import get_profile
+from crm.repo import Conflict, Repo
+from crm.tables import SETTINGS
+
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+# What a business can be booked for, by industry. Each kind: label, minutes, and whether a
+# customer can book it themselves through the AI (a valuation visit needs a human to agree).
+BOOKING_KINDS: dict[str, list[dict]] = {
+    "real_estate": [
+        {"id": "inspection", "label": "Private inspection", "minutes": 30, "self_book": True},
+        {"id": "appraisal", "label": "Property appraisal", "minutes": 60, "self_book": True},
+        {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+    ],
+    "trades": [
+        {"id": "quote", "label": "On-site quote", "minutes": 60, "self_book": True},
+        {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+    ],
+    "beauty": [
+        {"id": "appointment", "label": "Appointment", "minutes": 60, "self_book": True},
+        {"id": "consult", "label": "Consultation", "minutes": 20, "self_book": True},
+    ],
+    "fitness": [
+        {"id": "trial", "label": "Trial session", "minutes": 45, "self_book": True},
+        {"id": "consult", "label": "Intro chat", "minutes": 20, "self_book": True},
+    ],
+    "professional": [
+        {"id": "consult", "label": "Consultation", "minutes": 30, "self_book": True},
+        {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+    ],
+    "restaurant": [
+        {"id": "table", "label": "Table booking", "minutes": 90, "self_book": True},
+        {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+    ],
+    "cafe": [
+        {"id": "table", "label": "Table booking", "minutes": 60, "self_book": True},
+        {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+    ],
+}
+_GENERIC_KINDS = [
+    {"id": "appointment", "label": "Appointment", "minutes": 30, "self_book": True},
+    {"id": "callback", "label": "Call back", "minutes": 15, "self_book": True},
+]
+
+LANGUAGES: dict[str, str] = {
+    "en": "English", "hi": "Hindi", "pa": "Punjabi", "ur": "Urdu", "te": "Telugu",
+    "ta": "Tamil", "si": "Sinhala", "bn": "Bengali",
+}
+
+
+def defaults_for(industry: str | None) -> dict:
+    weekday = [["09:00", "17:00"]]
+    hospitality = industry in ("cafe", "restaurant")
+    return {
+        "hours": {
+            **{d: (copy.deepcopy(weekday) if not hospitality else [["07:00", "15:00"]]) for d in DAYS[:5]},
+            "sat": [["09:00", "13:00"]] if not hospitality else [["08:00", "14:00"]],
+            "sun": [] if not hospitality else [["08:00", "14:00"]],
+        },
+        "booking": {
+            "kinds": copy.deepcopy(BOOKING_KINDS.get(industry or "", _GENERIC_KINDS)),
+            "slot_step_minutes": 15,
+            "buffer_minutes": 15,       # gap kept free after each booking
+            "lead_minutes": 120,        # nothing bookable sooner than this from now
+            "horizon_days": 21,         # nor further out than this
+        },
+        "assistant": {
+            "enabled": True,            # the AI answers web chat, DMs and calls
+            "name": "",                 # what it calls itself; blank = "the team at <business>"
+            "handover_note": "",        # who picks up when it escalates
+            "extra_instructions": "",   # owner's own rules, e.g. "never quote prices for colour"
+        },
+        "languages": {"content": ["en"], "publish": "en"},
+        "recovery": {"avg_job_value": None, "close_rate": None, "receptionist_monthly_cost": None},
+        "followups": {"enabled": True, "first_after_hours": 4, "second_after_hours": 20},
+        "capture": {"popup_delay_seconds": 6, "popup_question": "Interested? Leave your details and we'll be in touch."},
+    }
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in (over or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40]
+    return slug or "business"
+
+
+def _row(repo: Repo) -> dict:
+    row = repo.get(SETTINGS, repo.business_id)
+    if row is not None:
+        return row
+    profile = get_profile(repo.business_id)
+    base = _slugify(profile.get("name") or repo.business_id)
+    for attempt in range(5):
+        slug = base if attempt == 0 else f"{base}-{uuid.uuid4().hex[:4]}"
+        if _slug_taken(slug, repo.business_id):
+            continue
+        try:
+            return repo.insert(SETTINGS, {"id": repo.business_id, "public_slug": slug, "settings": {}})
+        except Conflict:
+            existing = repo.get(SETTINGS, repo.business_id)
+            if existing is not None:
+                return existing
+    raise RuntimeError("could not reserve a public link for this business")
+
+
+def _slug_taken(slug: str, business_id: str) -> bool:
+    from crm import routing
+    owner = routing.business_for_slug(slug)
+    return owner is not None and owner != business_id
+
+
+def get(repo: Repo) -> dict:
+    """Settings merged over the industry defaults, plus the public slug."""
+    row = _row(repo)
+    profile = get_profile(repo.business_id)
+    merged = _merge(defaults_for(profile.get("industry")), row.get("settings") or {})
+    merged["public_slug"] = row.get("public_slug")
+    return merged
+
+
+def update(repo: Repo, patch: dict) -> dict:
+    """Deep-merge a partial update. Only known top-level sections are accepted."""
+    row = _row(repo)
+    allowed = set(defaults_for(None))
+    unknown = set(patch) - allowed
+    if unknown:
+        raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
+    _validate(patch)
+    stored = _merge(row.get("settings") or {}, patch)
+    # Lists replace rather than merge (a new set of opening hours, the booking kinds).
+    for section, value in patch.items():
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                if isinstance(inner, list):
+                    stored[section][key] = copy.deepcopy(inner)
+    repo.update(SETTINGS, repo.business_id, settings=stored)
+    return get(repo)
+
+
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _validate(patch: dict) -> None:
+    hours = patch.get("hours")
+    if hours is not None:
+        for day, spans in hours.items():
+            if day not in DAYS:
+                raise ValueError(f"unknown day {day!r}")
+            for span in spans:
+                if len(span) != 2 or not all(_HHMM.match(t) for t in span) or span[0] >= span[1]:
+                    raise ValueError(f"{day}: opening hours must be HH:MM-HH:MM with the end after the start")
+    booking = patch.get("booking") or {}
+    for kind in booking.get("kinds", []):
+        if not kind.get("id") or not kind.get("label") or not 5 <= int(kind.get("minutes", 0)) <= 480:
+            raise ValueError("each booking type needs an id, a label and 5-480 minutes")
+    for key, lo, hi in (("buffer_minutes", 0, 240), ("lead_minutes", 0, 10080),
+                        ("horizon_days", 1, 120), ("slot_step_minutes", 5, 120)):
+        if key in booking and not lo <= int(booking[key]) <= hi:
+            raise ValueError(f"{key} must be between {lo} and {hi}")
+    langs = (patch.get("languages") or {}).get("content")
+    if langs is not None:
+        bad = [code for code in langs if code not in LANGUAGES]
+        if bad or "en" not in langs:
+            raise ValueError("languages must be from the supported list and include English")
+    rec = patch.get("recovery") or {}
+    if rec.get("close_rate") is not None and not 0 < float(rec["close_rate"]) <= 1:
+        raise ValueError("close rate is a fraction between 0 and 1 (e.g. 0.3 for 30%)")
+    for key in ("avg_job_value", "receptionist_monthly_cost"):
+        if rec.get(key) is not None and float(rec[key]) < 0:
+            raise ValueError(f"{key} can't be negative")
