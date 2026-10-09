@@ -1,0 +1,117 @@
+"""Content beyond the campaign agent: a post's video (a reel made from photos, or the owner's
+own finished video). Signed-in only; posts are reached through the business's own store."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from business.profile import current_business_id, get_profile
+from media import reels
+from store import get_store
+
+router = APIRouter()
+
+
+def _post(post_id: str) -> dict:
+    post = get_store().get_post(post_id)
+    if post is None:
+        raise HTTPException(404, "unknown post")
+    return post
+
+
+def _editable(post: dict) -> None:
+    if post["status"] in ("publishing", "published"):
+        raise HTTPException(409, "This post has already gone out.")
+
+
+class ReelIn(BaseModel):
+    captions: list[str] | None = Field(default=None, max_length=6)
+    publish_as: str = "reel"
+
+
+@router.get("/api/posts/{post_id}/video")
+def video_info(post_id: str) -> dict:
+    post = _post(post_id)
+    return {"video": reels.info(post), "photos_available": len(reels.photos_for(post, current_business_id())),
+            "suggested_captions": reels.default_captions(post)}
+
+
+@router.post("/api/posts/{post_id}/reel")
+def make_reel(post_id: str, body: ReelIn) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    bid = current_business_id()
+    try:
+        updated = reels.start_reel(get_store(), post, bid, get_profile(bid), captions=body.captions,
+                                   publish_as=body.publish_as)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"video": reels.info(get_store().get_post(post_id) or updated)}
+
+
+@router.post("/api/posts/{post_id}/video")
+async def upload_video(post_id: str, file: UploadFile = File(...), publish_as: str = Form("reel")) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    if (file.content_type or "") not in reels.UPLOAD_TYPES:
+        raise HTTPException(400, "Upload an MP4 or MOV video.")
+    tmp = Path(tempfile.mkstemp(suffix=Path(file.filename or "upload.mp4").suffix or ".mp4")[1])
+    size = 0
+    with tmp.open("wb") as out:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > reels.MAX_UPLOAD_BYTES:
+                out.close()
+                tmp.unlink(missing_ok=True)
+                raise HTTPException(413, "That video is over 250 MB. Export a shorter or smaller version.")
+            out.write(chunk)
+    if size == 0:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, "That file is empty.")
+    reels.save_upload(get_store(), post, tmp, publish_as=publish_as)
+    return {"video": reels.info(get_store().get_post(post_id))}
+
+
+class PublishAsIn(BaseModel):
+    publish_as: str
+
+
+@router.put("/api/posts/{post_id}/video")
+def set_publish_as(post_id: str, body: PublishAsIn) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    if not reels.info(post):
+        raise HTTPException(404, "This post has no video.")
+    try:
+        return {"video": reels.info(reels.set_publish_as(get_store(), post_id, body.publish_as))}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.delete("/api/posts/{post_id}/video")
+def delete_video(post_id: str) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    reels.remove(get_store(), post)
+    return {"video": None}
+
+
+@router.get("/media/{post_id}/video.mp4")
+def video_file(post_id: str):
+    v = reels.ready_video(_post(post_id))
+    if not v:
+        raise HTTPException(404, "no video")
+    return FileResponse(v["path"], media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/media/{post_id}/video.jpg")
+def video_poster(post_id: str):
+    v = reels.info(_post(post_id)) or {}
+    if not v.get("poster") or not Path(v["poster"]).exists():
+        raise HTTPException(404, "no cover")
+    return FileResponse(v["poster"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import config
 from campaigns.rules import instagram_text
+from media import reels
 from publishing import get_publisher, get_publisher_for
 from store import worker_store
 
@@ -75,9 +76,13 @@ def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) 
             results[platform] = {"status": "skipped", "external_id": None, "url": None,
                                  "error": f"No {platform} account connected."}
             continue
+        # A ready video (a reel made from photos, or the owner's own) goes to Instagram and
+        # Facebook instead of the picture; Google Business keeps the picture.
+        clip = reels.ready_video(post) if platform in ("instagram", "facebook") else None
         r = publisher.publish(platform=platform, text=_text_for(post, platform),
                               media_path=post["media_path"], idempotency_key=f"{post_id}-{platform}",
-                              extra_media=_carousel_slides(post) if platform == "instagram" else ())
+                              extra_media=_carousel_slides(post) if platform == "instagram" and not clip else (),
+                              **({"video": clip} if clip else {}))
         results[platform] = r.as_dict()
         retry = retry or (r.status == "failed" and r.retryable)
 

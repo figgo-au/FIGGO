@@ -10,3 +10,4 @@ psycopg[binary,pool]
 PyJWT[crypto]
 email-validator
 python-multipart
+imageio-ffmpeg>=0.5

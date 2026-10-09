@@ -985,3 +985,6 @@ from routers import hooks as _hook_routes  # noqa: E402
 
 app.include_router(_connection_routes.router)
 app.include_router(_hook_routes.router)
+from routers import content as _content_routes  # noqa: E402
+
+app.include_router(_content_routes.router)

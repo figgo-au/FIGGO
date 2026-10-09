@@ -182,21 +182,46 @@ class ZernioPublisher(Publisher):
             raise ZernioError(f"Image upload failed (HTTP {put.status_code}).", retryable=True)
         return presign["publicUrl"]
 
+    def _upload_as(self, path: Path, content_type: str) -> str:
+        """Presign and upload one file of any type (video/mp4 for reels); its public URL."""
+        data = Path(path).read_bytes()
+        presign = self._call("POST", "/v1/media/presign", json={
+            "filename": Path(path).name, "contentType": content_type, "size": len(data)})
+        put = self.http.put(presign["uploadUrl"], content=data, headers={"Content-Type": content_type})
+        if put.status_code >= 400:
+            raise ZernioError(f"Upload failed (HTTP {put.status_code}).", retryable=True)
+        return presign["publicUrl"]
+
     def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
-                extra_media: tuple[Path, ...] = ()) -> PublishResult:
+                extra_media: tuple[Path, ...] = (), video: dict | None = None) -> PublishResult:
         zplatform = PLATFORM_NAMES[platform]
         account = self.accounts().get(zplatform)
         if not account:
             return PublishResult(status="skipped", error=f"No {platform} account connected in Zernio.")
         try:
-            # A carousel is the same call with more mediaItems: Instagram takes up to 10, all
-            # shown at the first one's shape -- every slide here is the same 4:5 as the cover.
-            urls = [self._upload(media_path)] + [self._upload(x) for x in extra_media[:9]]
+            target: dict = {"platform": zplatform, "accountId": str(account["_id"])}
+            if video:
+                # One 9:16 H.264 video: a Reel on Instagram (or a Story), a video post on
+                # Facebook (docs.zernio.com/platforms/instagram).
+                url = self._upload_as(Path(video["path"]), "video/mp4")
+                item: dict = {"url": url, "type": "video"}
+                if video.get("poster") and Path(video["poster"]).exists():
+                    item["thumbnail"] = self._upload_as(Path(video["poster"]), "image/jpeg")
+                if zplatform == "instagram":
+                    target["platformSpecificData"] = (
+                        {"contentType": "story"} if video.get("publish_as") == "story"
+                        else {"shareToFeed": True, **({"instagramThumbnail": item["thumbnail"]} if item.get("thumbnail") else {})})
+                media_items = [item]
+            else:
+                # A carousel is the same call with more mediaItems: Instagram takes up to 10, all
+                # shown at the first one's shape -- every slide here is the same 4:5 as the cover.
+                urls = [self._upload(media_path)] + [self._upload(x) for x in extra_media[:9]]
+                media_items = [{"url": u, "type": "image"} for u in urls]
             body = {
                 "content": text,
                 "publishNow": True,
-                "platforms": [{"platform": zplatform, "accountId": str(account["_id"])}],
-                "mediaItems": [{"url": u, "type": "image"} for u in urls],
+                "platforms": [target],
+                "mediaItems": media_items,
             }
             try:
                 resp = self._call("POST", "/v1/posts", json=body, headers={"x-request-id": idempotency_key})
