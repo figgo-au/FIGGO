@@ -115,3 +115,47 @@ def video_poster(post_id: str):
     if not v.get("poster") or not Path(v["poster"]).exists():
         raise HTTPException(404, "no cover")
     return FileResponse(v["poster"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# --- Flash offers ---------------------------------------------------------------------------
+
+class FlashIn(BaseModel):
+    offer: str = Field(max_length=120)
+    terms: str = Field(max_length=300)
+    ends_on: str
+    platforms: list[str] = Field(min_length=1, max_length=3)
+    how_to_claim: str = Field(default="", max_length=200)
+
+
+@router.post("/api/campaigns/flash")
+def flash_offer(body: FlashIn):
+    """Write a same-week flash offer with the campaign agent, streamed like the chat."""
+    import json
+    from datetime import date
+    from zoneinfo import ZoneInfo
+
+    from fastapi.responses import StreamingResponse
+
+    from campaigns import agent
+    from content import flash
+    from core import clock
+    bid = current_business_id()
+    profile = get_profile(bid)
+    today = clock.now_utc().astimezone(ZoneInfo(profile.get("timezone") or "Australia/Sydney")).date()
+    try:
+        ends = date.fromisoformat(body.ends_on)
+    except ValueError as exc:
+        raise HTTPException(400, "The end date must be YYYY-MM-DD.") from exc
+    form = flash.FlashForm(offer=body.offer, terms=body.terms, ends_on=ends, platforms=body.platforms,
+                           how_to_claim=body.how_to_claim)
+    problems = flash.validate(form, today)
+    if problems:
+        raise HTTPException(400, " ".join(problems))
+    brief = flash.brief(form, today)
+
+    def events():
+        for kind, data in agent.stream_message(brief, business_id=bid, origin="flash"):
+            yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

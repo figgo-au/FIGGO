@@ -4,7 +4,7 @@
 export type PostStatus =
   | 'awaiting_approval' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'expired'
 export type Platform = 'instagram' | 'facebook' | 'google_business'
-export type Source = 'customer' | 'baseline'
+export type Source = 'customer' | 'baseline' | 'flash'
 
 export interface PlatformResult {
   status: 'processing' | 'published' | 'failed' | 'skipped'

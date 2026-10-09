@@ -26,6 +26,7 @@ from typing import Iterable, Optional
 # --- Adjust these to match your codebase ------------------------------------
 
 BASELINE = "baseline"                 # campaign.source of the written-for-you fortnight
+FLASH = "flash"                       # campaign.source of a same-week flash offer
 FLEXIBLE_STATUS = "awaiting_approval"  # the only baseline status that may be moved
 # Statuses that hold a platform-day. Any other status (expired, failed,
 # skipped, deleted...) frees the slot.
@@ -125,6 +126,11 @@ def slot_map(views: Iterable[PostView]) -> dict:
 
 
 def _blocks(occupant: PostView, new_source: str) -> bool:
+    # A flash offer is a same-week push on top of the regular calendar: it may share a
+    # platform-day with the planned posts (in either direction), but two flash posts never
+    # share one.
+    if new_source == FLASH or occupant.source == FLASH:
+        return new_source == FLASH and occupant.source == FLASH
     return new_source == BASELINE or not occupant.flexible
 
 

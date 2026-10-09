@@ -420,7 +420,7 @@ def _save_campaign(ctx: ToolContext, args: dict) -> ToolReply:
         return ToolReply(f"NOT SAVED. {err}", is_error=True)
 
     note = ""
-    if ctx.origin != "baseline":
+    if ctx.origin not in ("baseline", "flash"):     # a flash offer sits alongside, moving nothing
         # A baseline post still awaiting approval is flexible: it moves or loses the
         # clashing platform rather than blocking the customer's own campaign.
         plan = slots.plan_baseline_bumps(new_views, existing_views, ignore_campaign_id=campaign_id)

@@ -54,7 +54,7 @@ PostStatus = Literal[
     "expired",             # still awaiting approval when its scheduled time passed
 ]
 
-CampaignSource = Literal["customer", "baseline"]   # a real conversation vs auto-written at signup
+CampaignSource = Literal["customer", "baseline", "flash"]   # a real conversation, auto-written at signup, or a same-week flash offer
 
 Platform = Literal["instagram", "facebook", "google_business"]
 PLATFORMS: tuple[str, ...] = ("instagram", "facebook", "google_business")
