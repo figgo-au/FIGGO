@@ -13,6 +13,7 @@ const HoursTab = lazy(() => import('@/pages/app/settings/HoursTab').then(m => ({
 const InboxPage = lazy(() => import('@/pages/app/inbox/InboxPage').then(m => ({ default: m.InboxPage })))
 const AssistantTab = lazy(() => import('@/pages/app/settings/AssistantTab').then(m => ({ default: m.AssistantTab })))
 const HostedChatPage = lazy(() => import('@/pages/public/HostedChatPage').then(m => ({ default: m.HostedChatPage })))
+const ConnectionsTab = lazy(() => import('@/pages/app/settings/ConnectionsTab').then(m => ({ default: m.ConnectionsTab })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -30,6 +31,7 @@ export function crmAppRoutes() {
         <Route path="team" element={<TeamTab />} />
         <Route path="hours" element={<HoursTab />} />
         <Route path="assistant" element={<AssistantTab />} />
+        <Route path="connections" element={<ConnectionsTab />} />
       </Route>
     </>
   )

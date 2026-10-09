@@ -20,7 +20,7 @@ from pathlib import Path
 
 import config
 from campaigns.rules import instagram_text
-from publishing import get_publisher
+from publishing import get_publisher, get_publisher_for
 from store import worker_store
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) 
     post = store.claim_for_publishing(post_id, from_statuses)
     if post is None:
         return None
-    publisher = get_publisher()
+    publisher = get_publisher_for(post.get("business_id"))
     log.info("publishing %s (day %s, attempt %s) via %s", post_id, post["day"], post["attempts"], publisher.name)
 
     results = dict(post.get("results") or {})

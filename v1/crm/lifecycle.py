@@ -24,7 +24,10 @@ def start():
                 log.info("seeded the demo agency with sample CRM data")
         except Exception:
             log.exception("could not seed demo CRM data")
-    if not config.CRM_WORKER_ENABLED:
+    # Background work runs in exactly one copy of the app: the one that publishes
+    # (SCHEDULER_ENABLED, see docs/DEPLOY.md). A laptop pointed at the shared database has it
+    # off, so it never sends follow-ups or rewrites other businesses' conversations.
+    if not (config.CRM_WORKER_ENABLED and config.SCHEDULER_ENABLED):
         return None
     try:
         from crm.worker import Worker

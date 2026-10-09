@@ -980,3 +980,8 @@ from routers import public as _public_routes  # noqa: E402
 
 app.include_router(_inbox_routes.router)
 app.include_router(_public_routes.router)
+from routers import connections as _connection_routes  # noqa: E402
+from routers import hooks as _hook_routes  # noqa: E402
+
+app.include_router(_connection_routes.router)
+app.include_router(_hook_routes.router)

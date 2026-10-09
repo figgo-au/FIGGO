@@ -166,3 +166,6 @@ TWILIO_VOICE = os.getenv("TWILIO_VOICE", "Polly.Olivia-Neural")   # an Australia
 # Google Ads: needs a developer token and an OAuth client before it can link an account.
 GOOGLE_ADS_DEVELOPER_TOKEN = os.getenv("GOOGLE_ADS_DEVELOPER_TOKEN", "")
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
+# Businesses that haven't linked their own accounts post to the server's shared Zernio account
+# (the behaviour before account linking existed). Turn off once every customer links their own.
+ZERNIO_SHARED_ACCOUNT_FALLBACK = os.getenv("ZERNIO_SHARED_ACCOUNT_FALLBACK", "1") == "1"

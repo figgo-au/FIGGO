@@ -132,6 +132,13 @@ class ZernioPublisher(Publisher):
             raise ZernioError(message, retryable, r.status_code, body)
         return body if isinstance(body, dict) else {"raw": body}
 
+    def scoped(self, accounts: dict[str, dict]) -> "ZernioPublisher":
+        """The same publisher, posting only to one business's own linked accounts
+        (crm/connections.live_accounts), instead of the process-wide account lookup."""
+        other = ZernioPublisher(self.api_key, self.base, self.http)
+        other._accounts = dict(accounts)
+        return other
+
     def accounts(self) -> dict[str, dict]:
         """Connected accounts, keyed by Zernio platform name. Cached for the process."""
         if self._accounts is None:

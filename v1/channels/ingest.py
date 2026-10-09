@@ -113,6 +113,9 @@ def handle_inbound(repo: Repo, *, channel: str, text: str, conversation: dict | 
         sent = deliver(repo, conversation, reply.text, author="ai", connection=connection)
 
     contacts.advance(repo, conversation["contact_id"], "contacted", actor="ai")
+    if sent is not None and not reply.fallback:
+        from crm import followups
+        followups.schedule_after_ai_reply(repo, repo.get(CONVERSATIONS, conversation["id"]), reply.text)
     booked = any(e["type"] == "booked" for e in reply.events)
     escalated = any(e["type"] == "escalated" for e in reply.events)
     if booked and not escalated:
