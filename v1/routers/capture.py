@@ -1,0 +1,70 @@
+"""The owner's side of lead capture: get a post's enquiry page, see how each page performs,
+switch one off, and the business's own public links (chat and link-in-bio)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+import config
+from crm import capture, settings
+from crm.repo import current
+from crm.tables import CAPTURE_PAGES
+from routers.crm import errors
+from store import get_store
+
+router = APIRouter()
+
+
+def _base(request: Request) -> str:
+    return config.APP_URL or str(request.base_url).rstrip("/")
+
+
+@router.get("/api/links")
+def links(request: Request) -> dict:
+    repo = current()
+    base = _base(request)
+    h = capture.hub(repo)
+    return {"chat": f"{base}/c/{settings.get(repo)['public_slug']}", "hub": f"{base}/l/{h['slug']}",
+            "hub_stats": capture.stats(repo, h["id"])}
+
+
+@router.post("/api/posts/{post_id}/capture-page")
+def post_page(post_id: str, request: Request) -> dict:
+    post = get_store().get_post(post_id)
+    if post is None:
+        raise HTTPException(404, "unknown post")
+    repo = current()
+    page = capture.page_for_post(repo, post)
+    return {**page, "url": f"{_base(request)}/r/{page['slug']}", "stats": capture.stats(repo, page["id"])}
+
+
+@router.get("/api/posts/{post_id}/capture-page")
+def get_post_page(post_id: str, request: Request) -> dict:
+    repo = current()
+    rows = repo.list(CAPTURE_PAGES, {"kind": "reel", "post_id": post_id}, limit=1)
+    if not rows:
+        return {"page": None}
+    page = rows[0]
+    return {"page": {**page, "url": f"{_base(request)}/r/{page['slug']}", "stats": capture.stats(repo, page["id"])}}
+
+
+@router.get("/api/capture-pages")
+def list_pages(request: Request) -> dict:
+    base = _base(request)
+    out = []
+    for p in capture.pages(current()):
+        out.append({**p, "url": f"{base}/{'r' if p['kind'] == 'reel' else 'l'}/{p['slug']}"})
+    return {"pages": out}
+
+
+class PagePatch(BaseModel):
+    active: bool | None = None
+    question: str | None = Field(default=None, max_length=200)
+    title: str | None = Field(default=None, max_length=120)
+
+
+@router.patch("/api/capture-pages/{page_id}")
+def patch_page(page_id: str, body: PagePatch) -> dict:
+    with errors():
+        return current().update(CAPTURE_PAGES, page_id, **body.model_dump(exclude_unset=True))

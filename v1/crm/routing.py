@@ -28,6 +28,15 @@ def business_for_slug(slug: str) -> str | None:
     return rows[0]["business_id"] if rows else None
 
 
+def page_for_slug(slug: str) -> dict | None:
+    """A capture page (reel page or link hub) by its public slug, with its business id."""
+    from crm.tables import CAPTURE_PAGES
+    if not slug:
+        return None
+    rows = Unscoped.find(CAPTURE_PAGES, {"slug": slug.lower()}, limit=1)
+    return rows[0] if rows else None
+
+
 def find(table, where: dict, *, limit: int = 200, order: str | None = None,
          worker: bool = False) -> list[dict]:
     """Rows matching `where` across businesses. `worker=True` applies the business prefix

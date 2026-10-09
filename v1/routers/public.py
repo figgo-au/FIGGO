@@ -12,15 +12,17 @@ and a test checks the app has no other public routes under /pub/, /hooks/, /c/, 
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from assistant import prompts
 from business.profile import get_profile
 from channels import ingest
 from core import ratelimit
-from crm import contacts, conversations, routing, settings
+from crm import contacts, conversations, routing, settings, tables
 from crm.repo import for_business
 
 router = APIRouter()
@@ -120,3 +122,133 @@ def chat_poll(slug: str, token: str) -> dict:
         raise HTTPException(404, "This chat has expired.")
     return {"token": token, "messages": _visible(conversations.messages(repo, conv["id"])),
             "status": conv["status"]}
+
+
+# --- lead capture pages: /r/<slug> (a reel's page) and /l/<slug> (link in bio) ---------------
+
+@router.get(public("/r/{slug}"))
+def reel_page(slug: str):
+    return chat_page(slug)
+
+
+@router.get(public("/l/{slug}"))
+def hub_page(slug: str):
+    return chat_page(slug)
+
+
+def _page(slug: str) -> dict:
+    page = routing.page_for_slug(slug)
+    if page is None or not page.get("active", True):
+        raise HTTPException(404, "This page isn't available any more.")
+    return page
+
+
+def _page_post(page: dict) -> dict | None:
+    if not page.get("post_id"):
+        return None
+    from store import get_store
+    return get_store(page["business_id"]).get_post(page["post_id"])
+
+
+def _caption(post: dict) -> str:
+    text = post.get("instagram_caption") or post.get("facebook_post") or ""
+    return text.strip()
+
+
+@router.get(public("/pub/pages/{slug}"))
+def page_info(slug: str) -> dict:
+    from media import reels
+    page = _page(slug)
+    bid = page["business_id"]
+    repo = for_business(bid)
+    profile, conf = get_profile(bid), settings.get(repo)
+    out = {"kind": page["kind"], "business": profile["name"], "suburb": profile.get("suburb"),
+           "phone": profile.get("phone"), "chat_slug": conf["public_slug"],
+           "question": page.get("question") or conf["capture"]["popup_question"],
+           "delay_seconds": int((page.get("settings") or {}).get("delay_seconds") or conf["capture"]["popup_delay_seconds"]),
+           "title": page.get("title")}
+    if page["kind"] == "reel":
+        post = _page_post(page)
+        if post is None:
+            raise HTTPException(404, "This page isn't available any more.")
+        out.update(caption=_caption(post), has_video=bool(reels.ready_video(post)),
+                   has_image=bool(post.get("media_path") and Path(post["media_path"]).exists()))
+    else:
+        reels_list = []
+        for p in repo.list(tables.CAPTURE_PAGES, {"kind": "reel", "active": True}, order="-created_at", limit=12):
+            post = _page_post(p)
+            if post is None or post.get("status") not in ("published", "scheduled", "publishing"):
+                continue
+            reels_list.append({"slug": p["slug"], "title": p.get("title") or post.get("angle"),
+                               "has_video": bool(reels.ready_video(post))})
+        out["reels"] = reels_list
+    return out
+
+
+@router.get(public("/pub/pages/{slug}/media/{name}"))
+def page_media(slug: str, name: str):
+    from media import reels
+    page = _page(slug)
+    post = _page_post(page)
+    if post is None:
+        raise HTTPException(404, "no media")
+    if name == "video.mp4":
+        v = reels.ready_video(post)
+        if v:
+            return FileResponse(v["path"], media_type="video/mp4", headers={"Cache-Control": "public, max-age=300"})
+    elif name == "poster.jpg":
+        v = reels.info(post) or {}
+        path = v.get("poster") if v.get("poster") and Path(v["poster"]).exists() else post.get("media_path")
+        if path and Path(path).exists():
+            return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=300"})
+    elif name == "image.jpg" and post.get("media_path") and Path(post["media_path"]).exists():
+        return FileResponse(post["media_path"], media_type="image/jpeg", headers={"Cache-Control": "public, max-age=300"})
+    raise HTTPException(404, "no media")
+
+
+class EventIn(BaseModel):
+    kind: str = Field(max_length=20)
+    visitor: str | None = Field(default=None, max_length=64)
+    utm: dict | None = None
+
+
+@router.post(public("/pub/pages/{slug}/events"))
+def page_event(slug: str, body: EventIn, request: Request) -> dict:
+    from crm import capture
+    page = _page(slug)
+    if body.kind not in ("view", "popup", "chat_click", "call_click"):
+        raise HTTPException(400, "unknown event")
+    if not ratelimit.allow(f"evt:{_client_ip(request)}", 120, 600):
+        return {"ok": False}
+    capture.record(for_business(page["business_id"]), page, body.kind, visitor=body.visitor, attribution=body.utm)
+    return {"ok": True}
+
+
+class LeadIn(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+    message: str | None = Field(default=None, max_length=1000)
+    consent: bool = False
+    visitor: str | None = Field(default=None, max_length=64)
+    utm: dict | None = None
+    website: str | None = None            # honeypot
+
+
+@router.post(public("/pub/pages/{slug}/leads"))
+def page_lead(slug: str, body: LeadIn, request: Request) -> dict:
+    from crm import capture
+    page = _page(slug)
+    if body.website:
+        raise HTTPException(400, "Please try again.")
+    if not ratelimit.allow(f"lead:{_client_ip(request)}", 8, 3600):
+        raise HTTPException(429, "Thanks, we've got your details already. We'll be in touch soon.")
+    repo = for_business(page["business_id"])
+    post = _page_post(page)
+    try:
+        capture.capture_lead(repo, page, name=body.name, phone=body.phone, email=body.email, message=body.message,
+                             consent=body.consent, visitor=body.visitor, attribution=body.utm,
+                             post_title=(post or {}).get("angle"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "message": f"Thanks! {get_profile(page['business_id'])['name']} will be in touch soon."}

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Copy, ExternalLink, Loader2, Pencil, Plus } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { PageHeader, Section } from '@/components/crm/common'
 import { Button } from '@/components/ui/button'
@@ -128,18 +129,29 @@ function EditItem({ it, onSave, onCancel }: { it: KnowledgeItem; onSave: (b: { t
 }
 
 function ChatLink({ slug }: { slug: string }) {
-  const url = `${window.location.origin}/c/${slug}`
+  const links = useQuery({ queryKey: ['crm-links'], queryFn: () => api<{ chat: string; hub: string; hub_stats: { view: number; submit: number } }>('/api/links') })
+  const chat = links.data?.chat ?? `${window.location.origin}/c/${slug}`
+  return (
+    <Section title="Your links" description="Put these in your Instagram bio, Google profile and email signature. No app or account needed for customers.">
+      <LinkRow label="Chat with your front desk" url={chat} />
+      {links.data && <LinkRow label={`Link in bio (${links.data.hub_stats.view} views, ${links.data.hub_stats.submit} enquiries)`} url={links.data.hub} />}
+    </Section>
+  )
+}
+
+function LinkRow({ label, url }: { label: string; url: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { toast.error('Couldn’t copy. Select the link instead.') }
   }
   return (
-    <Section title="Your chat link" description="Put it in your Instagram bio, Google profile and email signature. Anyone can chat with your front desk, no app needed.">
-      <p className="break-all rounded-md bg-subtle px-3 py-2 font-mono text-xs">{url}</p>
-      <div className="mt-3 flex gap-2">
+    <div className="mb-4 last:mb-0">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 break-all rounded-md bg-subtle px-3 py-2 font-mono text-xs">{url}</p>
+      <div className="mt-2 flex gap-2">
         <Button size="sm" variant="outline" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy'}</Button>
-        <Button size="sm" variant="outline" render={<a href={`/c/${slug}`} target="_blank" rel="noreferrer" />} nativeButton={false}><ExternalLink />Open</Button>
+        <Button size="sm" variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />} nativeButton={false}><ExternalLink />Open</Button>
       </div>
-    </Section>
+    </div>
   )
 }

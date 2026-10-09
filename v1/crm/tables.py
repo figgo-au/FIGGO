@@ -130,5 +130,32 @@ ASSISTANT_USAGE = Table(
     order="-day",
 )
 
+CAPTURE_PAGES = Table(
+    "capture_pages", "pg",
+    ("slug", "kind", "post_id", "title", "question", "settings", "active", "is_sample", "created_at", "updated_at"),
+    json_cols=T({"settings"}), time_cols=T({"created_at", "updated_at"}),
+    defaults={"settings": {}, "active": True, "is_sample": False},
+    unique=(("slug",),),
+)
+
+CAPTURE_EVENTS = Table(
+    "capture_events", "evt",
+    ("page_id", "kind", "visitor_key", "contact_id", "attribution", "at", "is_sample", "created_at"),
+    json_cols=T({"attribution"}), time_cols=T({"at", "created_at"}),
+    defaults={"attribution": {}, "at": _now, "is_sample": False},
+    order="-at",
+)
+
+POST_METRICS = Table(
+    "post_metrics", "met",
+    ("post_id", "platform", "external_id", "impressions", "reach", "views", "likes", "comments", "shares", "saves",
+     "clicks", "engagement_rate", "raw", "fetched_at", "is_sample", "created_at"),
+    json_cols=T({"raw"}), time_cols=T({"fetched_at", "created_at"}), numeric_cols=T({"engagement_rate"}),
+    defaults={"fetched_at": _now, "is_sample": False},
+    unique=(("post_id", "platform"),),
+    order="-fetched_at",
+)
+
 # Sample data is cleared child-first (crm/seed.py): the JSON backend has no cascades.
-SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "BOOKINGS", "KNOWLEDGE")
+SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "BOOKINGS", "KNOWLEDGE", "CAPTURE_EVENTS", "CAPTURE_PAGES",
+                      "POST_METRICS")

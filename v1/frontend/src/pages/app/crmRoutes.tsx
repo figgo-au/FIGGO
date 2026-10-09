@@ -14,6 +14,8 @@ const InboxPage = lazy(() => import('@/pages/app/inbox/InboxPage').then(m => ({ 
 const AssistantTab = lazy(() => import('@/pages/app/settings/AssistantTab').then(m => ({ default: m.AssistantTab })))
 const HostedChatPage = lazy(() => import('@/pages/public/HostedChatPage').then(m => ({ default: m.HostedChatPage })))
 const ConnectionsTab = lazy(() => import('@/pages/app/settings/ConnectionsTab').then(m => ({ default: m.ConnectionsTab })))
+const ReelLeadPage = lazy(() => import('@/pages/public/ReelLeadPage').then(m => ({ default: m.ReelLeadPage })))
+const LinkHubPage = lazy(() => import('@/pages/public/LinkHubPage').then(m => ({ default: m.LinkHubPage })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -42,6 +44,8 @@ export function crmPublicRoutes() {
   return (
     <>
       <Route path="c/:slug" element={<HostedChatPage />} />
+      <Route path="r/:slug" element={<ReelLeadPage />} />
+      <Route path="l/:slug" element={<LinkHubPage />} />
     </>
   )
 }

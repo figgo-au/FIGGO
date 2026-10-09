@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertCircle, Check, ExternalLink, ImagePlus, Loader2, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react'
 import { CarouselStrip, PhotoRequestActions } from '@/components/creative'
+import { PostLeadLink } from '@/components/crm/PostLeadLink'
 import { PostVideoPanel } from '@/components/crm/PostVideoPanel'
 import { PlatformTags, PostImage, StatusBadge } from '@/components/posts'
 import { Button } from '@/components/ui/button'
@@ -60,6 +61,7 @@ export function PostEditor({ post, tz, campaignTitle }: { post: Post; tz: string
 
         <Picture post={post} editable={editable} />
         <PostVideoPanel post={post} editable={editable} />
+        <PostLeadLink post={post} />
 
         {post.rationale && (
           <div className="rounded-lg bg-subtle px-3 py-2.5 text-sm">
