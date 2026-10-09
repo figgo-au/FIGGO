@@ -1,3 +1,4 @@
+import { CrmSnapshot } from '@/components/crm/Insights'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -51,6 +52,7 @@ export function DashboardPage() {
       </header>
 
       {writer.state !== 'idle' && <WriterBanner state={writer.state} label={writer.label} />}
+      <CrmSnapshot />
 
       {loading ? <DashboardSkeleton /> : campaigns.isError ? (
         <ErrorCard onRetry={() => campaigns.refetch()} />

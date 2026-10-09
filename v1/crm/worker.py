@@ -77,7 +77,32 @@ def sweep_reports() -> int:
     return n
 
 
-SWEEPS = [("inbox", sweep_inbox, 60), ("followups", sweep_followups, 120), ("reports", sweep_reports, 300)]
+def sweep_metrics() -> int:
+    """Views, reach and clicks for posts published in the last 30 days (live publishing only)."""
+    from publishing import get_publisher
+    if not config.ZERNIO_API_KEY or not get_publisher().live:
+        return 0
+    from insights import metrics
+    from integrations.zernio_api import ZernioClient
+    from store import worker_store
+    client, n = ZernioClient(), 0
+    for post in metrics.due_posts(worker_store())[:200]:
+        if not routing._allowed(post["business_id"]):
+            continue
+        try:
+            result = metrics.sync_post(for_business(post["business_id"]), post, client)
+        except Exception:
+            log.exception("metrics sync failed")
+            continue
+        if "unavailable" in result:
+            log.info("post analytics unavailable on this Zernio plan; skipping the rest")
+            break
+        n += 1
+    return n
+
+
+SWEEPS = [("inbox", sweep_inbox, 60), ("followups", sweep_followups, 120), ("reports", sweep_reports, 300),
+          ("metrics", sweep_metrics, 3600)]
 
 
 class Worker:

@@ -991,3 +991,6 @@ app.include_router(_content_routes.router)
 from routers import capture as _capture_routes  # noqa: E402
 
 app.include_router(_capture_routes.router)
+from routers import insights as _insight_routes  # noqa: E402
+
+app.include_router(_insight_routes.router)

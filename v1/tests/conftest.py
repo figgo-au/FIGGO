@@ -80,7 +80,10 @@ def isolated(tmp_path, monkeypatch):
     for name, value in (("MESSENGER", "dryrun"), ("INBOX_SYNC", False), ("CRM_WORKER_ENABLED", False),
                         ("TWILIO_AUTH_TOKEN", ""), ("TWILIO_ACCOUNT_SID", ""),
                         ("ZERNIO_WEBHOOK_SECRET", ""), ("ZERNIO_ALLOW_PROFILE_CREATE", False),
-                        ("CRM_WORKER_BUSINESS_PREFIX", "")):
+                        ("CRM_WORKER_BUSINESS_PREFIX", ""),
+                        # A live Zernio key in .env must never reach a test: tests that need
+                        # one set a fake key and a fake transport themselves.
+                        ("ZERNIO_API_KEY", ""), ("PUBLISHER", "dryrun")):
         monkeypatch.setattr(config, name, value)
     import channels
     from assistant import report as ai_report

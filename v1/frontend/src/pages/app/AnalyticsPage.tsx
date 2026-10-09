@@ -1,3 +1,4 @@
+import { LeadsInsights } from '@/components/crm/Insights'
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, Megaphone, Send, Table2, BarChart3 } from 'lucide-react'
 import { CountUp } from '@/components/motion'
@@ -38,10 +39,13 @@ export function AnalyticsPage() {
         <p className="text-sm text-muted-foreground">Analytics</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">How your marketing is going</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Only what we can measure ourselves: what was written, approved and published. Likes and reach come from
-          the platforms, and we do not read those back yet.
+          Enquiries, conversations and bookings from the CRM; views, reach and clicks read back from the platforms;
+          and what was written, approved and published.
         </p>
       </header>
+
+      <LeadsInsights />
+      <h2 className="mt-10 text-lg font-semibold tracking-tight">Content</h2>
 
       {!s ? <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-28 rounded-xl" />)}</div> : (
         <>
