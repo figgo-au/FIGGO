@@ -17,6 +17,7 @@ const ConnectionsTab = lazy(() => import('@/pages/app/settings/ConnectionsTab').
 const ReelLeadPage = lazy(() => import('@/pages/public/ReelLeadPage').then(m => ({ default: m.ReelLeadPage })))
 const LinkHubPage = lazy(() => import('@/pages/public/LinkHubPage').then(m => ({ default: m.LinkHubPage })))
 const FlashOfferPage = lazy(() => import('@/pages/app/FlashOfferPage').then(m => ({ default: m.FlashOfferPage })))
+const LanguagesTab = lazy(() => import('@/pages/app/settings/LanguagesTab').then(m => ({ default: m.LanguagesTab })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -36,6 +37,7 @@ export function crmAppRoutes() {
         <Route path="hours" element={<HoursTab />} />
         <Route path="assistant" element={<AssistantTab />} />
         <Route path="connections" element={<ConnectionsTab />} />
+        <Route path="languages" element={<LanguagesTab />} />
       </Route>
     </>
   )

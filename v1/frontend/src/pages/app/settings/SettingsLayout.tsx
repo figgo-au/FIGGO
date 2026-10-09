@@ -10,6 +10,7 @@ const SETTINGS_TABS: { to: string; label: string }[] = [
   { to: 'hours', label: 'Hours & bookings' },
   { to: 'assistant', label: 'AI front desk' },
   { to: 'connections', label: 'Connections' },
+  { to: 'languages', label: 'Languages' },
 ]
 
 export function SettingsLayout() {

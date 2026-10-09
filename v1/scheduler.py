@@ -20,6 +20,7 @@ from pathlib import Path
 
 import config
 from campaigns.rules import instagram_text
+from content import translate
 from media import reels
 from publishing import get_publisher, get_publisher_for
 from store import worker_store
@@ -27,12 +28,17 @@ from store import worker_store
 log = logging.getLogger(__name__)
 
 
-def _text_for(post: dict, platform: str) -> str:
+def _english_for(post: dict, platform: str) -> str:
     if platform == "instagram":
         return instagram_text(post)
     if platform == "facebook":
         return post["facebook_post"]
     return post["google_business_post"]
+
+
+def _text_for(post: dict, platform: str) -> str:
+    """What to publish: the English, or the translation the owner chose (content/translate.py)."""
+    return translate.text_for(post, platform, _english_for(post, platform))
 
 
 def _overall(results: dict) -> tuple[str, str | None]:

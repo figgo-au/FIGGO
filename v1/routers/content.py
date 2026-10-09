@@ -159,3 +159,49 @@ def flash_offer(body: FlashIn):
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# --- Languages ------------------------------------------------------------------------------
+
+class TranslateIn(BaseModel):
+    language: str = Field(max_length=8)
+
+
+@router.post("/api/posts/{post_id}/translate")
+def translate_post(post_id: str, body: TranslateIn) -> dict:
+    """Translate a post's captions (after the English passed the rules), checked for numbers."""
+    from content import translate
+    post = _post(post_id)
+    _editable(post)
+    bid = current_business_id()
+    try:
+        result = translate.translate(post, body.language, get_profile(bid)["name"])
+    except translate.TranslationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    creative = dict(post.get("creative") or {})
+    creative["translations"] = {**(creative.get("translations") or {}), body.language: result}
+    updated = get_store().update_post(post_id, creative=creative)
+    return {"translations": updated["creative"]["translations"], "publish_language": creative.get("publish_language") or "en"}
+
+
+class LanguageIn(BaseModel):
+    publish_language: str = Field(max_length=24)
+
+
+@router.put("/api/posts/{post_id}/language")
+def set_language(post_id: str, body: LanguageIn) -> dict:
+    from content import translate
+    post = _post(post_id)
+    _editable(post)
+    creative = dict(post.get("creative") or {})
+    translations = creative.get("translations") or {}
+    choice = body.publish_language
+    lang = choice.split(":", 1)[1] if choice.startswith("bilingual:") else choice
+    if choice != "en" and lang not in translations:
+        raise HTTPException(400, "Translate the post into that language first.")
+    problems = translate.fits(post, choice, translations)
+    if problems:
+        raise HTTPException(400, "Too long to post in both languages: " + "; ".join(problems) + ". Post in one language instead.")
+    creative["publish_language"] = choice
+    get_store().update_post(post_id, creative=creative)
+    return {"publish_language": choice}
