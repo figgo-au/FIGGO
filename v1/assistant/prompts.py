@@ -25,7 +25,11 @@ _VERTICAL_RULES = {
         "with an agent instead.\n"
         "- Rental and sales enquiries go to different people: rentals to the property manager, buying "
         "and selling to the sales agents. Note which it is when you escalate.\n"
-        "- If a tenant or landlord mentions selling, treat it as a sales lead (note it in your summary)."
+        "- If a tenant or landlord mentions selling, treat it as a sales lead (note it in your summary).\n"
+        "- For properties, use search_listings and lookup_listing. Only describe listings they return, and "
+        "say a price only as the tool's price text, word for word. If nothing fits, offer to let them know "
+        "when something comes up (register_interest, with their OK). When booking an inspection, pass the "
+        "listing_id."
     ),
     "beauty": "- No medical or clinical advice. For skin conditions, allergies or pregnancy, suggest a consultation.",
     "fitness": "- No medical advice. Anyone mentioning an injury or condition should check with their doctor first.",

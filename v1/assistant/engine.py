@@ -19,12 +19,12 @@ from types import SimpleNamespace
 import config
 from assistant import prompts, spend
 from assistant.tools import AssistantContext, dispatch, escalate, tools_for
-from business.profile import get_profile
+from business.profile import DEMO_BUSINESS, get_profile
 from core import claude, clock
 from crm import knowledge, scheduling, settings
 from crm.phone import display
 from crm.repo import Repo
-from crm.tables import BOOKINGS, CONTACTS, TEAM
+from crm.tables import BOOKINGS, CALLS, CONTACTS, CONVERSATIONS, MESSAGES, TEAM
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +78,46 @@ def serialize(messages: list) -> list:
 
 # --- per-turn context ------------------------------------------------------------------------
 
-def turn_context(repo: Repo, contact: dict, channel: str, conf: dict) -> str:
+def _sent_since_last_reply(repo: Repo, conversation_id: str | None) -> list[str]:
+    """Messages the customer got since the AI last spoke that the AI didn't write (a staff
+    reply, a new-listing alert), so a reply like "yes please" makes sense to it."""
+    if not conversation_id:
+        return []
+    out: list[str] = []
+    seen_outbound = False
+    for m in repo.list(MESSAGES, {"conversation_id": conversation_id}, order="-at", limit=15):
+        if m["direction"] == "in":
+            if seen_outbound:
+                break
+            continue                                  # the message being answered now
+        if m["author"] == "ai" and not (m.get("meta") or {}).get("kind"):
+            break                                     # the AI's own last reply: it knows the rest
+        seen_outbound = True
+        if m["author"] == "system":
+            continue
+        who = "the team" if m["author"] == "staff" else "an automatic alert"
+        out.append(f"({who}) {m['body'][:600]}")
+        if len(out) >= 3:
+            break
+    return list(reversed(out))
+
+
+def samples_allowed(repo: Repo, conversation_id: str | None = None, call_id: str | None = None) -> bool:
+    """Sample listings and answers are for trying things out: the open-mode demo, the inbox
+    simulator and the browser test call. A real customer is never told about a sample
+    property or a sample office address."""
+    if repo.business_id == DEMO_BUSINESS["id"]:
+        return True
+    if conversation_id:
+        conv = repo.get(CONVERSATIONS, conversation_id)
+        return bool(conv and conv.get("is_test"))
+    if call_id:
+        call = repo.get(CALLS, call_id)
+        return bool(call and call.get("is_test"))
+    return False
+
+
+def turn_context(repo: Repo, contact: dict, channel: str, conf: dict, conversation_id: str | None = None) -> str:
     """What changes message to message, kept out of the cached system prompt."""
     tz = scheduling.tz_of(repo)
     now = clock.now_utc().astimezone(tz)
@@ -93,9 +132,11 @@ def turn_context(repo: Repo, contact: dict, channel: str, conf: dict) -> str:
                                     "ends_at__gt": clock.iso(clock.now_utc())}, order="starts_at", limit=3)
     kinds = {k["id"]: k["label"] for k in conf["booking"]["kinds"]}
     booked = "; ".join(f"{kinds.get(b['kind'], b['kind'])} {scheduling.label(clock.parse(b['starts_at']), tz)}" for b in upcoming)
+    sent = _sent_since_last_reply(repo, conversation_id)
+    sent_text = ("\nSent to them since your last reply (they may be answering this):\n" + "\n".join(sent)) if sent else ""
     return (f"<turn_context>\nNow: {when} ({tz}).\nChannel: {prompts.defaults_for_channel(channel)}.\n"
             f"On file for this customer: {'; '.join(known)}." + (f"\nAlready booked: {booked}." if booked else "")
-            + "\n</turn_context>")
+            + sent_text + "\n</turn_context>")
 
 
 _MD = re.compile(r"(\*\*|__|`|^#+\s*|^\s*[-*]\s+)", re.MULTILINE)
@@ -132,11 +173,13 @@ def respond(repo: Repo, *, contact_id: str, channel: str, transcript: list, inbo
         return Reply(holding, [{"type": "escalated", "reason": reason}], 0.0, True)
 
     team = repo.list(TEAM, {"active": True}, order="name", limit=50)
-    system = prompts.system_prompt(profile, conf, knowledge.as_text(repo), team, style)
+    samples = samples_allowed(repo, conversation_id, call_id)
+    system = prompts.system_prompt(profile, conf, knowledge.as_text(repo, include_samples=samples), team, style)
     ctx = AssistantContext(repo=repo, contact_id=contact_id, channel=channel, style=style,
-                           conversation_id=conversation_id, call_id=call_id, conf=conf, profile=profile)
+                           conversation_id=conversation_id, call_id=call_id, conf=conf, profile=profile,
+                           include_samples=samples)
     transcript.append({"role": "user", "content": [
-        {"type": "text", "text": turn_context(repo, contact, channel, conf)},
+        {"type": "text", "text": turn_context(repo, contact, channel, conf, conversation_id)},
         {"type": "text", "text": f"<customer_message>\n{inbound.strip()[:2000]}\n</customer_message>"},
     ]})
     try:

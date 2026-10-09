@@ -997,3 +997,6 @@ app.include_router(_insight_routes.router)
 from routers import voice as _voice_routes  # noqa: E402
 
 app.include_router(_voice_routes.router)
+from routers import listings as _listing_routes  # noqa: E402
+
+app.include_router(_listing_routes.router)

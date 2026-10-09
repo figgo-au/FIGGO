@@ -64,6 +64,7 @@ export function linkFor(n: Pick<Notification, 'ref_type' | 'ref_id' | 'contact_i
   if (n.ref_type === 'call') return '/app/calls'
   if (n.ref_type === 'booking') return '/app/bookings'
   if (n.ref_type === 'listing' && n.ref_id) return `/app/listings/${n.ref_id}`
+  if (n.ref_type === 'referral') return '/app/referrals'
   if (n.contact_id) return `/app/contacts/${n.contact_id}`
   return null
 }

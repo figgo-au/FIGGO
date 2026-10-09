@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, Mail, Pencil, Phone, Send, UserRound } from 'lucide
 import { ClassificationBadge, ContactAvatar, EmptyState, SourceTag } from '@/components/crm/common'
 import { activityIcon, ago, CLASS_LABEL, fullTime, interestLines, STAGE_LABEL, STAGES } from '@/lib/crm/format'
 import { ContactLinks } from '@/components/crm/ContactLinks'
+import { ReferButton } from '@/components/crm/ReferButton'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -60,6 +61,7 @@ function Detail({ c }: { c: ContactDetail }) {
         <div className="flex gap-2">
           {c.phone_e164 && <Button variant="outline" render={<a href={`tel:${c.phone_e164}`} />} nativeButton={false}><Phone />Call</Button>}
           {c.email && <Button variant="outline" render={<a href={`mailto:${c.email}`} />} nativeButton={false}><Mail />Email</Button>}
+          <ReferButton contact={c} />
           <Button variant="outline" onClick={() => setEditing(true)}><Pencil />Edit</Button>
         </div>
       </div>

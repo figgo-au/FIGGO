@@ -124,6 +124,8 @@ def load(repo: Repo, industry: str | None) -> dict:
     _sample_knowledge(repo, industry)
     if industry == "real_estate":
         _sample_calls(repo, made)
+        from crm import seed_listings
+        seed_listings.load(repo, members, made)
     hot = [c for c in made if c["source"] in ("voice_call", "instagram_dm")][:2]
     for c in hot:
         activity.notify(repo, kind="escalated", title=f"{c['name']} is ready to talk to someone",

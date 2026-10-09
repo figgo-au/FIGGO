@@ -81,11 +81,14 @@ def update(repo: Repo, item_id: str, fields: dict) -> dict:
     return repo.update(KNOWLEDGE, item_id, **changes)
 
 
-def as_text(repo: Repo) -> str:
+def as_text(repo: Repo, *, include_samples: bool = True) -> str:
     """Every active answer, as the assistant reads it. Capped so one runaway paste can't
-    make every reply expensive."""
+    make every reply expensive. Sample answers only where samples are allowed (the demo and
+    test threads, see assistant/engine.samples_allowed)."""
     out, total = [], 0
     for it in items(repo):
+        if it.get("is_sample") and not include_samples:
+            continue
         chunk = f"### {it['title']}\n{it['body']}"
         if total + len(chunk) > MAX_TOTAL_CHARS:
             break

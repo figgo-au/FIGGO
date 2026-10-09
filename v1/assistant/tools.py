@@ -31,6 +31,7 @@ class AssistantContext:
     conf: dict = field(default_factory=dict)
     profile: dict = field(default_factory=dict)
     events: list[dict] = field(default_factory=list)   # what this turn did, for the caller
+    include_samples: bool = True       # sample listings/answers: demo and test threads only
 
     @property
     def created_via(self) -> str:
@@ -145,10 +146,19 @@ ESCALATION_LABELS = {
 }
 
 
+# Real estate books inspections of a particular property, so its booking tool takes the listing.
+BOOK_APPOINTMENT_REAL_ESTATE = {**BOOK_APPOINTMENT, "input_schema": {
+    **BOOK_APPOINTMENT["input_schema"],
+    "properties": {**BOOK_APPOINTMENT["input_schema"]["properties"],
+                   "listing_id": {"type": "string", "description": "For an inspection: the listing id from search_listings."}},
+}}
+
+
 def tools_for(profile: dict) -> list[dict]:
     from assistant import listing_tools
-    extra = listing_tools.TOOLS if profile.get("industry") == "real_estate" else []
-    return BASE_TOOLS + extra
+    if profile.get("industry") == "real_estate":
+        return [BOOK_APPOINTMENT_REAL_ESTATE if t is BOOK_APPOINTMENT else t for t in BASE_TOOLS] + listing_tools.TOOLS
+    return BASE_TOOLS
 
 
 def dispatch(ctx: AssistantContext, name: str, args: dict) -> ToolReply:
@@ -217,6 +227,12 @@ def _book(ctx: AssistantContext, a: dict) -> ToolReply:
         kind_id, start = scheduling.parse_token(a.get("slot", ""))
     except ValueError:
         return ToolReply("Use the exact slot reference from check_availability.", True)
+    listing = None
+    if a.get("listing_id"):
+        from assistant import listing_tools
+        listing, problem = listing_tools.booking_listing(ctx, a["listing_id"])
+        if problem:
+            return ToolReply(problem, True)
     if a.get("name") or a.get("phone"):
         _save_details(ctx, {"name": a.get("name"), "phone": a.get("phone")})
     contact = ctx.repo.get(CONTACTS, ctx.contact_id)
@@ -229,13 +245,16 @@ def _book(ctx: AssistantContext, a: dict) -> ToolReply:
     try:
         b = scheduling.book(ctx.repo, contact_id=ctx.contact_id, kind_id=kind_id, start=start,
                             created_via=ctx.created_via, notes=a.get("notes"),
-                            conversation_id=ctx.conversation_id, call_id=ctx.call_id)
+                            conversation_id=ctx.conversation_id, call_id=ctx.call_id,
+                            listing_id=listing["id"] if listing else None,
+                            location=listing["address"] if listing else None)
     except scheduling.SlotTaken:
         fresh = scheduling.free_slots(ctx.repo, kind_id, days=7, conf=ctx.conf, limit=4)
         return ToolReply("That time was just taken. Apologise and offer these instead:\n" + _slots_text(ctx, fresh), True)
     ctx.events.append({"type": "booked", "booking_id": b["id"]})
     tz = scheduling.tz_of(ctx.repo)
-    return ToolReply(f"Booked: {b['title']} on {scheduling.label(clock.parse(b['starts_at']), tz)}. "
+    at = f" at {listing['address']}" if listing else ""
+    return ToolReply(f"Booked: {b['title']}{at} on {scheduling.label(clock.parse(b['starts_at']), tz)}. "
                      "Confirm it to the customer in one sentence. The team has been notified.")
 
 

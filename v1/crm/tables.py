@@ -177,6 +177,38 @@ CALLS = Table(
     order="-started_at",
 )
 
+LISTINGS = Table(
+    "listings", "lst",
+    ("ref", "type", "status", "address", "suburb", "postcode", "property_kind", "beds", "baths", "parking",
+     "headline", "description", "features", "price_text", "price_min", "price_max", "rent_pw", "available_from",
+     "open_home", "agent_member_id", "photos", "listed_at", "status_changed_at", "is_sample", "created_at",
+     "updated_at"),
+    json_cols=T({"photos"}), array_cols=T({"features"}),
+    time_cols=T({"listed_at", "status_changed_at", "created_at", "updated_at"}),
+    defaults={"status": "available", "beds": 0, "baths": 0, "parking": 0, "features": [], "photos": [],
+              "is_sample": False},
+    unique=(("ref",),),
+)
+
+REFERRALS = Table(
+    "referrals", "ref",
+    ("contact_id", "kind", "status", "from_member_id", "to_member_id", "listing_id", "property_address", "notes",
+     "share_pct", "sale_price", "commission_rate_pct", "commission_amount", "closed_at", "is_sample",
+     "created_at", "updated_at"),
+    time_cols=T({"closed_at", "created_at", "updated_at"}),
+    numeric_cols=T({"share_pct", "sale_price", "commission_rate_pct", "commission_amount"}),
+    defaults={"kind": "rental_to_sales", "status": "new", "is_sample": False},
+)
+
+LISTING_ALERTS = Table(
+    "listing_alerts", "alr",
+    ("listing_id", "contact_id", "trigger", "status", "channel", "conversation_id", "reason", "message", "sent_at",
+     "is_sample", "created_at", "updated_at"),
+    time_cols=T({"sent_at", "created_at", "updated_at"}),
+    defaults={"status": "task", "is_sample": False},
+    unique=(("listing_id", "contact_id"),),
+)
+
 # Sample data is cleared child-first (crm/seed.py): the JSON backend has no cascades.
-SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "CALLS", "BOOKINGS", "KNOWLEDGE", "CAPTURE_EVENTS", "CAPTURE_PAGES",
-                      "POST_METRICS")
+SAMPLE_CLEAR_ORDER = ("LISTING_ALERTS", "REFERRALS", "MESSAGES", "CONVERSATIONS", "CALLS", "BOOKINGS", "KNOWLEDGE",
+                      "CAPTURE_EVENTS", "CAPTURE_PAGES", "POST_METRICS", "LISTINGS")

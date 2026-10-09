@@ -141,7 +141,8 @@ def _ai_should_reply(repo: Repo, conv: dict, connection: dict | None) -> bool:
     return bool(connection and connection.get("auto_reply"))
 
 
-def deliver(repo: Repo, conv: dict, text: str, *, author: str, connection: dict | None = None) -> dict:
+def deliver(repo: Repo, conv: dict, text: str, *, author: str, connection: dict | None = None,
+            meta: dict | None = None) -> dict:
     """Store a reply and send it the conversation's way. Web chat and test threads are
     stored only (the visitor's page fetches them). Outside a platform's 24-hour window the
     send isn't attempted: it's recorded as not_permitted so a person can follow up."""
@@ -156,7 +157,7 @@ def deliver(repo: Repo, conv: dict, text: str, *, author: str, connection: dict 
             log.warning("send failed: %s", type(exc).__name__)
             result = SendResult("failed", error=str(exc)[:300])
     return conversations.add_outbound(repo, conv, text, author=author, delivery=result.delivery,
-                                      external_id=result.external_id, error=result.error)
+                                      external_id=result.external_id, error=result.error, meta=meta)
 
 
 def _opt_out(repo: Repo, conv: dict, inbound: dict, connection: dict | None) -> Result:

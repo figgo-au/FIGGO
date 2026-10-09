@@ -20,6 +20,9 @@ const FlashOfferPage = lazy(() => import('@/pages/app/FlashOfferPage').then(m =>
 const LanguagesTab = lazy(() => import('@/pages/app/settings/LanguagesTab').then(m => ({ default: m.LanguagesTab })))
 const CallsPage = lazy(() => import('@/pages/app/calls/CallsPage').then(m => ({ default: m.CallsPage })))
 const VoiceTestPage = lazy(() => import('@/pages/app/calls/VoiceTestPage').then(m => ({ default: m.VoiceTestPage })))
+const ListingsPage = lazy(() => import('@/pages/app/listings/ListingsPage').then(m => ({ default: m.ListingsPage })))
+const ListingDetailPage = lazy(() => import('@/pages/app/listings/ListingDetailPage').then(m => ({ default: m.ListingDetailPage })))
+const ReferralsPage = lazy(() => import('@/pages/app/listings/ReferralsPage').then(m => ({ default: m.ReferralsPage })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -34,6 +37,9 @@ export function crmAppRoutes() {
       <Route path="calls" element={<CallsPage />} />
       <Route path="calls/try" element={<VoiceTestPage />} />
       <Route path="inbox/:id" element={<InboxPage />} />
+      <Route path="listings" element={<ListingsPage />} />
+      <Route path="listings/:id" element={<ListingDetailPage />} />
+      <Route path="referrals" element={<ReferralsPage />} />
       <Route path="settings" element={<SettingsLayout />}>
         <Route index element={<Navigate to="business" replace />} />
         <Route path="business" element={<BusinessPage />} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import {
-  BarChart3, CalendarCheck, CalendarDays, Inbox, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, PhoneCall, Settings, Sun, Users, X, Zap,
+  BarChart3, Building2, CalendarCheck, CalendarDays, Handshake, Inbox, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, PhoneCall, Settings, Sun, Users, X, Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
@@ -29,6 +29,10 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     { to: '/app/posts', label: 'Posts', icon: ListChecks },
     { to: '/app/campaign', label: 'New campaign', icon: MessageSquarePlus },
     { to: '/app/flash', label: 'Flash offer', icon: Zap },
+  ] },
+  { title: 'Listings', items: [
+    { to: '/app/listings', label: 'Listings', icon: Building2, realEstateOnly: true },
+    { to: '/app/referrals', label: 'Referrals', icon: Handshake, realEstateOnly: true },
   ] },
   { title: 'Insights', items: [
     { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
@@ -102,10 +106,11 @@ function Sidebar() {
         <span className="hidden lg:block"><NotificationBell onDark /></span>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2" aria-label="App">
-        {NAV.map((group, gi) => (
-          <div key={gi} className={cn(gi > 0 && 'mt-3')}>
+        {NAV.map(g => ({ ...g, items: g.items.filter(n => !n.realEstateOnly || business.data?.profile.industry === 'real_estate') }))
+          .filter(g => g.items.length > 0).map((group, gi) => (
+          <div key={group.title ?? gi} className={cn(gi > 0 && 'mt-3')}>
             {group.title && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-night-muted/70">{group.title}</p>}
-            {group.items.filter(n => !n.realEstateOnly || business.data?.profile.industry === 'real_estate').map(n => (
+            {group.items.map(n => (
           <NavLink key={n.to} to={n.to} end={n.end}
             className={({ isActive }) => cn(
               'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200',

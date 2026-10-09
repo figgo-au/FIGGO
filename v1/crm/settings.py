@@ -87,6 +87,8 @@ def defaults_for(industry: str | None) -> dict:
         "recovery": {"avg_job_value": None, "close_rate": None, "receptionist_monthly_cost": None},
         "followups": {"enabled": True, "first_after_hours": 4, "second_after_hours": 20},
         "capture": {"popup_delay_seconds": 6, "popup_question": "Interested? Leave your details and we'll be in touch."},
+        # Real estate: message (or make a call task for) people whose interest fits a new listing.
+        "alerts": {"listing_matches": True},
     }
 
 
