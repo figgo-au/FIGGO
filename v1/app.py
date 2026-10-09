@@ -152,6 +152,7 @@ def classic():
 # The new front end routes in the browser; these are its pages, all served the same HTML.
 # Listed rather than a catch-all, so a mistyped /api path is still a 404, not a web page.
 @app.get("/about")
+@app.get("/loss-calculator")
 @app.get("/login")
 @app.get("/signup")
 @app.get("/onboarding")

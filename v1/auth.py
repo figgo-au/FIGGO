@@ -58,7 +58,7 @@ PUBLIC_PATHS = frozenset({
 # number and post comes from /api, which stays behind a session -- and the app has to
 # load before anyone can sign in. Listed by exact path or a fixed prefix; /api is never
 # public by prefix, so a new API route is still protected by default.
-PUBLIC_PAGES = frozenset({"/about", "/login", "/signup", "/onboarding", "/app", "/classic",
+PUBLIC_PAGES = frozenset({"/about", "/loss-calculator", "/login", "/signup", "/onboarding", "/app", "/classic",
                           "/forgot-password", "/reset-password", "/favicon.svg"})
 PUBLIC_PREFIXES = ("/assets/", "/app/",
                    # Customer-facing pages and their JSON (routers/public.py, routers/hooks.py):

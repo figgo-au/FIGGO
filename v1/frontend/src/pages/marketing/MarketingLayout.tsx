@@ -11,6 +11,7 @@ const NAV = [
   { to: '/#how-it-works', label: 'How it works' },
   { to: '/#features', label: 'Features' },
   { to: '/#faq', label: 'FAQ' },
+  { to: '/loss-calculator', label: 'Loss calculator' },
   { to: '/about', label: 'About' },
 ]
 

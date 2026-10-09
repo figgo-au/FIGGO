@@ -24,6 +24,7 @@ const AnalyticsPage = lazy(() => import('@/pages/app/AnalyticsPage').then(m => (
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const PostsPage = lazy(() => import('@/pages/app/PostsPage').then(m => ({ default: m.PostsPage })))
 const CalendarPage = lazy(() => import('@/pages/app/CalendarPage').then(m => ({ default: m.CalendarPage })))
+const LossCalculatorPage = lazy(() => import('@/pages/marketing/LossCalculatorPage').then(m => ({ default: m.LossCalculatorPage })))
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
@@ -54,6 +55,7 @@ export default function App() {
           <Route element={<MarketingLayout />}>
             <Route index element={<LandingPage />} />
             <Route path="about" element={<AboutPage />} />
+            <Route path="loss-calculator" element={<LossCalculatorPage />} />
           </Route>
           <Route path="login" element={<AuthPage mode="login" />} />
           <Route path="signup" element={<AuthPage mode="signup" />} />

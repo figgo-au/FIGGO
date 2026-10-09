@@ -28,10 +28,11 @@ from voice import languages
 log = logging.getLogger(__name__)
 
 
-def is_after_hours(repo: Repo, conf: dict | None = None) -> bool:
+def is_after_hours(repo: Repo, conf: dict | None = None, at: datetime | None = None) -> bool:
+    """Outside the business's opening hours, now or at `at`."""
     conf = conf or settings.get(repo)
     tz = scheduling.tz_of(repo)
-    local = clock.now_utc().astimezone(tz)
+    local = (at or clock.now_utc()).astimezone(tz)
     for o, c in conf["hours"].get(scheduling.DAY_KEYS[local.weekday()], []):
         if datetime.combine(local.date(), time.fromisoformat(o), tz) <= local < datetime.combine(local.date(), time.fromisoformat(c), tz):
             return False

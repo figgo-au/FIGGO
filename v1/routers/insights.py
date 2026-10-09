@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 import config
 from crm.repo import current
-from insights import metrics, overview
+from insights import metrics, overview, recovery
 from integrations.zernio_api import ZernioClient
 from store import get_store
 
@@ -16,6 +16,12 @@ router = APIRouter()
 @router.get("/api/insights/overview")
 def get_overview(days: int = Query(30, ge=1, le=365)) -> dict:
     return overview.overview(current(), get_store(), days)
+
+
+@router.get("/api/insights/recovery")
+def get_recovery(days: int = Query(30, ge=1, le=365)) -> dict:
+    """Enquiries the AI caught when no one else answered, and what they turned into."""
+    return recovery.recovery(current(), days)
 
 
 @router.post("/api/insights/sync-metrics")
