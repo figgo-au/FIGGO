@@ -122,6 +122,8 @@ def load(repo: Repo, industry: str | None) -> dict:
     _sample_bookings(repo, made, industry)
     _sample_conversations(repo, made, industry)
     _sample_knowledge(repo, industry)
+    if industry == "real_estate":
+        _sample_calls(repo, made)
     hot = [c for c in made if c["source"] in ("voice_call", "instagram_dm")][:2]
     for c in hot:
         activity.notify(repo, kind="escalated", title=f"{c['name']} is ready to talk to someone",
@@ -237,3 +239,29 @@ def _business_hours_at(repo: Repo, now, *, days_ago: int, index: int):
     if at > local_now:
         at = local_now - timedelta(minutes=20 + index * 7)
     return at.astimezone(now.tzinfo)
+
+
+def _sample_calls(repo: Repo, made: list[dict]) -> None:
+    from crm import seed_content
+    from crm.tables import CALLS
+    by_name = {c["name"]: c for c in made}
+    for name, after_hours, minutes, lines, summary, cls in seed_content.CALLS:
+        c = by_name.get(name)
+        if c is None:
+            continue
+        start = clock.parse(c["created_at"])
+        if after_hours:
+            start = start.replace(hour=9, minute=40)            # 7:40pm in Sydney, in UTC terms
+        at, transcript = start, []
+        for who, text in lines:
+            transcript.append({"who": who, "text": text, "at": clock.iso(at)})
+            at += timedelta(seconds=20)
+        repo.insert(CALLS, {
+            "contact_id": c["id"], "provider": "twilio", "from_e164": c.get("phone_e164"), "status": "completed",
+            "started_at": clock.iso(start), "ended_at": clock.iso(start + timedelta(minutes=minutes)),
+            "duration_s": minutes * 60 + 12, "after_hours": after_hours, "language": "en-AU", "transcript": transcript,
+            "summary": summary, "classification": cls, "is_sample": True,
+            "report": {"summary": summary, "key_details": [], "classification": cls,
+                       "recommended_next_action": "Confirm the inspection by text." if cls == "highly_probable" else "No follow-up needed.",
+                       "intent": "buying", "reason_for_contact": "enquiry", "classification_reason": "", "language": "en"},
+        })

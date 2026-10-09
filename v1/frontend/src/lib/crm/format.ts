@@ -61,7 +61,7 @@ export function fullTime(iso: string | null | undefined, tz?: string) {
 
 export function linkFor(n: Pick<Notification, 'ref_type' | 'ref_id' | 'contact_id'>): string | null {
   if (n.ref_type === 'conversation' && n.ref_id) return `/app/inbox/${n.ref_id}`
-  if (n.ref_type === 'call' && n.ref_id) return `/app/calls/${n.ref_id}`
+  if (n.ref_type === 'call') return '/app/calls'
   if (n.ref_type === 'booking') return '/app/bookings'
   if (n.ref_type === 'listing' && n.ref_id) return `/app/listings/${n.ref_id}`
   if (n.contact_id) return `/app/contacts/${n.contact_id}`

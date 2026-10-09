@@ -18,6 +18,8 @@ const ReelLeadPage = lazy(() => import('@/pages/public/ReelLeadPage').then(m => 
 const LinkHubPage = lazy(() => import('@/pages/public/LinkHubPage').then(m => ({ default: m.LinkHubPage })))
 const FlashOfferPage = lazy(() => import('@/pages/app/FlashOfferPage').then(m => ({ default: m.FlashOfferPage })))
 const LanguagesTab = lazy(() => import('@/pages/app/settings/LanguagesTab').then(m => ({ default: m.LanguagesTab })))
+const CallsPage = lazy(() => import('@/pages/app/calls/CallsPage').then(m => ({ default: m.CallsPage })))
+const VoiceTestPage = lazy(() => import('@/pages/app/calls/VoiceTestPage').then(m => ({ default: m.VoiceTestPage })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -29,6 +31,8 @@ export function crmAppRoutes() {
       <Route path="bookings" element={<BookingsPage />} />
       <Route path="inbox" element={<InboxPage />} />
       <Route path="flash" element={<FlashOfferPage />} />
+      <Route path="calls" element={<CallsPage />} />
+      <Route path="calls/try" element={<VoiceTestPage />} />
       <Route path="inbox/:id" element={<InboxPage />} />
       <Route path="settings" element={<SettingsLayout />}>
         <Route index element={<Navigate to="business" replace />} />

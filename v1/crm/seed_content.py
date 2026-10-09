@@ -73,3 +73,22 @@ KNOWLEDGE_GENERIC = [
     ("Where we are", "We're on the main street, with street parking nearby."),
     ("Bookings", "Bookings can be made online, by message or by phone. Please give 24 hours' notice to reschedule."),
 ]
+
+# (contact name, after_hours, minutes, [(who, text)], summary, classification)
+CALLS = [
+    ("Tom Fitzgerald", True, 3, [
+        ("ai", "Hi, thanks for calling Wren and Co Property. I'm their AI assistant. How can I help you today?"),
+        ("caller", "Hi, I saw 14 Cameron Street online. Is it still available? I'd love to have a look."),
+        ("ai", "It is. I can book you a private inspection. Would Thursday at 2:30pm or Friday at 3:30pm suit?"),
+        ("caller", "Thursday works. It's Tom Fitzgerald."),
+        ("ai", "Thanks Tom. And the best number to reach you on, is it the one you're calling from?"),
+        ("caller", "Yep, that's the one."),
+        ("ai", "Lovely. You're booked for Thursday at 2:30. Sophie will meet you there. Anything else?"),
+    ], "Called after hours about 14 Cameron St; booked a private inspection Thursday 2:30pm. Pre-approved buyer.", "highly_probable"),
+    ("Grace Whitfield", False, 1, [
+        ("ai", "Hi, thanks for calling Wren and Co Property. I'm their AI assistant. How can I help you today?"),
+        ("caller", "Do you have anything in Bondi or Coogee?"),
+        ("ai", "We look after the Inner West, mostly Balmain, Rozelle and around. For Bondi you'd want an eastern suburbs agency. Is there anything near us I can help with?"),
+        ("caller", "No, that's fine, thanks."),
+    ], "Looking in Bondi and Coogee, outside the agency's area.", "rejected"),
+]

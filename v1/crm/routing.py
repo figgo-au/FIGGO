@@ -37,6 +37,17 @@ def page_for_slug(slug: str) -> dict | None:
     return rows[0] if rows else None
 
 
+def business_for_number(number: str) -> tuple[str, dict] | None:
+    """Which business a dialled number rings through to: (business_id, the number's row)."""
+    from crm.phone import to_e164
+    from crm.tables import PHONE_NUMBERS
+    e164 = to_e164(number)
+    if not e164:
+        return None
+    rows = Unscoped.find(PHONE_NUMBERS, {"e164": e164}, limit=1)
+    return (rows[0]["business_id"], rows[0]) if rows else None
+
+
 def find(table, where: dict, *, limit: int = 200, order: str | None = None,
          worker: bool = False) -> list[dict]:
     """Rows matching `where` across businesses. `worker=True` applies the business prefix

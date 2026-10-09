@@ -156,6 +156,27 @@ POST_METRICS = Table(
     order="-fetched_at",
 )
 
+PHONE_NUMBERS = Table(
+    "phone_numbers", "num",
+    ("e164", "provider", "external_id", "language", "voice_enabled", "created_at", "updated_at"),
+    time_cols=T({"created_at", "updated_at"}),
+    defaults={"provider": "twilio", "language": "en-AU", "voice_enabled": True},
+    unique=(("e164",),),
+)
+
+CALLS = Table(
+    "calls", "call",
+    ("contact_id", "provider", "external_id", "direction", "from_e164", "to_e164", "status", "started_at", "ended_at",
+     "duration_s", "after_hours", "language", "transcript", "ai_state", "summary", "report", "classification",
+     "recording_url", "booking_id", "cost_usd", "is_test", "is_sample", "created_at", "updated_at"),
+    json_cols=T({"transcript", "ai_state", "report"}),
+    time_cols=T({"started_at", "ended_at", "created_at", "updated_at"}), numeric_cols=T({"cost_usd"}),
+    defaults={"direction": "inbound", "status": "in_progress", "started_at": _now, "after_hours": False,
+              "transcript": [], "ai_state": [], "classification": "unclassified", "cost_usd": 0.0,
+              "is_test": False, "is_sample": False},
+    order="-started_at",
+)
+
 # Sample data is cleared child-first (crm/seed.py): the JSON backend has no cascades.
-SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "BOOKINGS", "KNOWLEDGE", "CAPTURE_EVENTS", "CAPTURE_PAGES",
+SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "CALLS", "BOOKINGS", "KNOWLEDGE", "CAPTURE_EVENTS", "CAPTURE_PAGES",
                       "POST_METRICS")

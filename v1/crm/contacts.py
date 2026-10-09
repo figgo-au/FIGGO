@@ -157,7 +157,7 @@ def fill_gaps(repo: Repo, contact: dict, *, name: str | None = None, phone: str 
     handle_names = {h["display_name"] for h in repo.list(HANDLES, {"contact_id": contact["id"]}, limit=20)
                     if h.get("display_name")}
     current_name = contact.get("name") or ""
-    placeholder = current_name in ("", "Unknown visitor", "Website visitor") or current_name in handle_names
+    placeholder = current_name in ("", "Unknown visitor", "Website visitor", "Test call", "Test caller") or current_name in handle_names
     if name and _clean_name(name) and placeholder:
         changes["name"] = _clean_name(name)
     e164 = to_e164(phone)
