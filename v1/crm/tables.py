@@ -77,5 +77,58 @@ BOOKINGS = Table(
     order="starts_at",
 )
 
+CONNECTIONS = Table(
+    "channel_connections", "cnx",
+    ("provider", "platform", "status", "mode", "external_profile_id", "external_account_id", "handle",
+     "inbox_enabled", "auto_reply", "sync_cursor", "last_synced_at", "last_error", "meta", "created_at",
+     "updated_at"),
+    json_cols=T({"meta"}), time_cols=T({"last_synced_at", "created_at", "updated_at"}),
+    defaults={"status": "pending", "mode": "test", "inbox_enabled": False, "auto_reply": False, "meta": {}},
+    unique=(("provider", "platform"),),
+    order="platform",
+)
+
+CONVERSATIONS = Table(
+    "conversations", "cnv",
+    ("contact_id", "channel", "connection_id", "external_id", "status", "ai_enabled", "language", "intent",
+     "classification", "summary", "report", "ai_transcript", "cost_usd", "last_inbound_at", "last_outbound_at",
+     "window_expires_at", "followups_sent", "next_followup_at", "escalated_at", "escalation_reason",
+     "closed_at", "public_token", "is_test", "is_sample", "created_at", "updated_at"),
+    json_cols=T({"report", "ai_transcript"}),
+    time_cols=T({"last_inbound_at", "last_outbound_at", "window_expires_at", "next_followup_at",
+                 "escalated_at", "closed_at", "created_at", "updated_at"}),
+    numeric_cols=T({"cost_usd"}),
+    defaults={"status": "ai_active", "ai_enabled": True, "ai_transcript": [], "cost_usd": 0.0,
+              "followups_sent": 0, "is_test": False, "is_sample": False},
+    unique=(("channel", "external_id"),),
+    order="-updated_at",
+)
+
+MESSAGES = Table(
+    "messages", "msg",
+    ("conversation_id", "direction", "author", "body", "external_id", "delivery", "error", "meta", "at",
+     "is_sample", "created_at"),
+    json_cols=T({"meta"}), time_cols=T({"at", "created_at"}),
+    defaults={"meta": {}, "at": _now, "is_sample": False},
+    unique=(("external_id",),),
+    order="at",
+)
+
+KNOWLEDGE = Table(
+    "knowledge_items", "kno",
+    ("title", "body", "category", "source", "active", "is_sample", "created_at", "updated_at"),
+    time_cols=T({"created_at", "updated_at"}),
+    defaults={"source": "manual", "active": True, "is_sample": False},
+    order="created_at",
+)
+
+ASSISTANT_USAGE = Table(
+    "assistant_usage", "use",
+    ("day", "cost_usd", "turns", "created_at", "updated_at"),
+    time_cols=T({"created_at", "updated_at"}), numeric_cols=T({"cost_usd"}),
+    defaults={"cost_usd": 0.0, "turns": 0},
+    order="-day",
+)
+
 # Sample data is cleared child-first (crm/seed.py): the JSON backend has no cascades.
-SAMPLE_CLEAR_ORDER = ("BOOKINGS",)
+SAMPLE_CLEAR_ORDER = ("MESSAGES", "CONVERSATIONS", "BOOKINGS", "KNOWLEDGE")

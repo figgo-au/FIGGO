@@ -92,7 +92,7 @@ def load(repo: Repo, industry: str | None) -> dict:
                    (("Alex Morgan", "owner"), ("Jordan Lee", "staff"))]
     made = []
     for i, (name, phone, email, source, stage, cls, days, interest, notes) in enumerate(people):
-        at = now - timedelta(days=days, hours=(i * 5) % 9, minutes=(i * 17) % 60)
+        at = _business_hours_at(repo, now, days_ago=days, index=i)
         consent = stage in ("booked", "won", "qualified")
         c = repo.insert(CONTACTS, {
             "name": name, "phone_e164": to_e164(phone), "email": email, "source": source,
@@ -120,6 +120,8 @@ def load(repo: Repo, industry: str | None) -> dict:
         c = repo.update(CONTACTS, c["id"], last_activity_at=clock.iso(at))
         made.append(c)
     _sample_bookings(repo, made, industry)
+    _sample_conversations(repo, made, industry)
+    _sample_knowledge(repo, industry)
     hot = [c for c in made if c["source"] in ("voice_call", "instagram_dm")][:2]
     for c in hot:
         activity.notify(repo, kind="escalated", title=f"{c['name']} is ready to talk to someone",
@@ -177,3 +179,61 @@ def _sample_bookings(repo: Repo, made: list[dict], industry: str | None) -> None
                      summary=f"{kind['label']} booked for {scheduling.label(start, tz)} {scheduling.VIA_LABEL[via]}",
                      ref_type="booking", ref_id=b["id"], is_sample=True,
                      at=c["last_activity_at"])
+
+
+def _sample_conversations(repo: Repo, made: list[dict], industry: str | None) -> None:
+    from crm import seed_content
+    from crm.conversations import CHANNELS_WITH_WINDOW
+    from crm.tables import CONVERSATIONS, MESSAGES
+    by_name = {c["name"]: c for c in made}
+    threads = seed_content.THREADS_REAL_ESTATE if industry == "real_estate" else seed_content.THREADS_GENERIC
+    for name, channel, status, lines, summary, cls in threads:
+        c = by_name.get(name)
+        if c is None:
+            continue
+        start = clock.parse(c["created_at"])
+        report = None
+        if summary:
+            report = {"summary": summary, "reason_for_contact": "enquiry", "intent": "enquiry", "key_details": [],
+                      "classification": cls, "classification_reason": "",
+                      "recommended_next_action": "Call them back today." if status == "needs_human" else "Wait for their reply.",
+                      "language": "en"}
+        conv = repo.insert(CONVERSATIONS, {
+            "contact_id": c["id"], "channel": channel, "status": status, "summary": summary, "classification": cls,
+            "external_id": f"sample-{c['id']}" if channel != "web_chat" else None, "is_sample": True,
+            "escalated_at": clock.iso(start + timedelta(minutes=8)) if status == "needs_human" else None,
+            "escalation_reason": "ready_to_proceed" if status == "needs_human" else None,
+            "report": report, "created_at": clock.iso(start),
+        })
+        at = start
+        for author, body in lines:
+            at += timedelta(minutes=2)
+            repo.insert(MESSAGES, {"conversation_id": conv["id"], "direction": "in" if author == "customer" else "out",
+                                   "author": author, "body": body, "delivery": None if author == "customer" else "sent",
+                                   "at": clock.iso(at), "is_sample": True})
+        fields = {"last_inbound_at": clock.iso(at), "last_outbound_at": clock.iso(at)}
+        if channel in CHANNELS_WITH_WINDOW:
+            fields["window_expires_at"] = clock.iso(at + timedelta(hours=24))
+        repo.update(CONVERSATIONS, conv["id"], **fields)
+
+
+def _sample_knowledge(repo: Repo, industry: str | None) -> None:
+    from crm import knowledge, seed_content
+    rows = seed_content.KNOWLEDGE_REAL_ESTATE if industry == "real_estate" else seed_content.KNOWLEDGE_GENERIC
+    for title, body in rows:
+        knowledge.add(repo, title=title, body=body, source="sample", is_sample=True)
+
+
+def _business_hours_at(repo: Repo, now, *, days_ago: int, index: int):
+    """A plausible moment for sample activity: that day, during the working day, local time,
+    and never in the future."""
+    from datetime import datetime, time
+    from crm.scheduling import tz_of
+    tz = tz_of(repo)
+    local_now = now.astimezone(tz)
+    day = local_now.date() - timedelta(days=days_ago)
+    minutes = 8 * 60 + 40 + (index * 47) % (8 * 60)          # between 8:40am and about 4:40pm
+    at = datetime.combine(day, time(0), tz) + timedelta(minutes=minutes)
+    if at > local_now:
+        at = local_now - timedelta(minutes=20 + index * 7)
+    return at.astimezone(now.tzinfo)

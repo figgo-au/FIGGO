@@ -122,3 +122,63 @@ export interface Booking {
 }
 
 export interface Slot { token: string; kind: string; start: string; end: string; member_id: string | null; label: string }
+
+export type ConversationStatus = 'ai_active' | 'needs_human' | 'human_active' | 'closed'
+export type Channel = 'web_chat' | 'instagram_dm' | 'facebook_dm' | 'whatsapp'
+
+export interface Message {
+  id: string
+  conversation_id: string
+  direction: 'in' | 'out'
+  author: 'customer' | 'ai' | 'staff' | 'system'
+  body: string
+  delivery: 'sent' | 'failed' | 'dryrun' | 'not_permitted' | 'stored' | null
+  error: string | null
+  meta: Record<string, unknown>
+  at: string
+}
+
+export interface AiReport {
+  summary: string
+  reason_for_contact: string
+  intent: string
+  key_details: string[]
+  classification: string
+  classification_reason: string
+  recommended_next_action: string
+  language: string
+}
+
+export interface Conversation {
+  id: string
+  contact_id: string
+  channel: Channel
+  status: ConversationStatus
+  ai_enabled: boolean
+  language: string | null
+  intent: string | null
+  classification: Classification | null
+  summary: string | null
+  report: AiReport | null
+  cost_usd: number
+  last_inbound_at: string | null
+  last_outbound_at: string | null
+  window_expires_at: string | null
+  escalated_at: string | null
+  escalation_reason: string | null
+  is_test: boolean
+  is_sample: boolean
+  updated_at: string
+  created_at: string
+  can_reply_free: boolean
+  contact: { id: string; name: string | null; phone_display: string; stage: Stage; classification: Classification }
+  last_message: { body: string; author: Message['author']; at: string } | null
+}
+
+export interface ConversationDetail extends Conversation {
+  messages: Message[]
+  contact_detail: Contact
+  upcoming_bookings: Booking[]
+}
+
+export interface KnowledgeItem { id: string; title: string; body: string; category: string | null; active: boolean; created_at: string }

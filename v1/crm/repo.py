@@ -31,7 +31,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -194,6 +194,8 @@ def _pg_row(table: Table, row) -> dict:
             d[col] = float(value)
         elif isinstance(value, datetime):
             d[col] = clock.iso(value)
+        elif isinstance(value, date):
+            d[col] = value.isoformat()
     return _normalise(table, d)
 
 

@@ -113,3 +113,21 @@ export function Section({ title, description, action, children, className }: { t
     </section>
   )
 }
+
+const CHANNEL: Record<string, [string, IconLike, string]> = {
+  instagram_dm: ['Instagram', InstagramIcon, 'text-[#C13584] dark:text-[#E1306C]'],
+  facebook_dm: ['Facebook', FacebookIcon, 'text-[#1877F2]'],
+  whatsapp: ['WhatsApp', WhatsAppIcon, 'text-[#128C7E] dark:text-[#25D366]'],
+  web_chat: ['Web chat', MessagesSquare, 'text-brand dark:text-brand-bright'],
+  voice: ['Phone', Phone, 'text-st-scheduled'],
+}
+
+/** Where a conversation is happening. Brand colour on the icon only; the word carries meaning. */
+export function ChannelBadge({ channel, className }: { channel: string; className?: string }) {
+  const [label, Icon, tint] = CHANNEL[channel] ?? [channel, Globe, 'text-muted-foreground']
+  return (
+    <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)}>
+      <Icon className={cn('size-3', tint)} aria-hidden />{label}
+    </span>
+  )
+}

@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import {
-  BarChart3, CalendarCheck, CalendarDays, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Settings, Sun, Users, X,
+  BarChart3, CalendarCheck, CalendarDays, Inbox, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, Settings, Sun, Users, X,
   type LucideIcon,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { NotificationBell } from '@/components/crm/NotificationBell'
 import { DayDrawer } from '@/components/DayDrawer'
+import { useConversations } from '@/lib/crm/api'
 import { useBusiness } from '@/lib/queries'
 import { useSession, useSignOut } from '@/lib/session'
 import { applyTheme, useTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
-interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; realEstateOnly?: boolean }
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; realEstateOnly?: boolean; badge?: 'inbox' }
 // Grouped the way an owner thinks about the week: the people asking, the marketing going
 // out, how it's working. Real-estate-only screens are hidden for every other business.
 const NAV: { title?: string; items: NavItem[] }[] = [
   { items: [{ to: '/app', label: 'Home', icon: Home, end: true }] },
   { title: 'Customers', items: [
+    { to: '/app/inbox', label: 'Inbox', icon: Inbox, badge: 'inbox' },
     { to: '/app/contacts', label: 'Contacts', icon: Users },
     { to: '/app/bookings', label: 'Bookings', icon: CalendarCheck },
   ] },
@@ -89,6 +91,7 @@ function Sidebar() {
   const session = useSession()
   const signOut = useSignOut()
   const name = business.data?.profile.name
+  const needsYou = useConversations({ status: 'needs_human' }).data?.counts.needs_human ?? 0
 
   return (
     <>
@@ -109,6 +112,7 @@ function Sidebar() {
             {({ isActive }) => (<>
               {isActive && <span aria-hidden className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand-bright animate-in fade-in zoom-in-50 duration-300" />}
               <n.icon className={cn('size-4 transition-colors', isActive && 'text-brand-bright')} aria-hidden />{n.label}
+              {n.badge === 'inbox' && needsYou > 0 && <span className="ml-auto rounded-full bg-pop px-1.5 text-[11px] font-semibold tabular-nums text-pop-ink" aria-label={`${needsYou} need you`}>{needsYou}</span>}
             </>)}
           </NavLink>
             ))}

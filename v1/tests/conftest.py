@@ -82,7 +82,16 @@ def isolated(tmp_path, monkeypatch):
                         ("ZERNIO_WEBHOOK_SECRET", ""), ("ZERNIO_ALLOW_PROFILE_CREATE", False),
                         ("CRM_WORKER_BUSINESS_PREFIX", "")):
         monkeypatch.setattr(config, name, value)
-    yield SimpleNamespace(store=s, publisher=pub, tmp=tmp_path)
+    import channels
+    from assistant import report as ai_report
+    from channels.dryrun import DryRunMessenger
+    from core import ratelimit
+    monkeypatch.setattr(ai_report, "INLINE", True)        # reports run in the test, not on a thread
+    ratelimit.reset()
+    messenger = DryRunMessenger()
+    channels.set_messenger(messenger)
+    yield SimpleNamespace(store=s, publisher=pub, tmp=tmp_path, messenger=messenger)
+    channels.set_messenger(None)
     publishing.set_publisher(None)
     store_module.set_store(None)
 

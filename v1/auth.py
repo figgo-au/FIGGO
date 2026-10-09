@@ -60,7 +60,10 @@ PUBLIC_PATHS = frozenset({
 # public by prefix, so a new API route is still protected by default.
 PUBLIC_PAGES = frozenset({"/about", "/login", "/signup", "/onboarding", "/app", "/classic",
                           "/forgot-password", "/reset-password", "/favicon.svg"})
-PUBLIC_PREFIXES = ("/assets/", "/app/")
+PUBLIC_PREFIXES = ("/assets/", "/app/",
+                   # Customer-facing pages and their JSON (routers/public.py, routers/hooks.py):
+                   # each finds its business from a public slug or a signed webhook, never a session.
+                   "/c/", "/r/", "/l/", "/pub/", "/hooks/")
 
 
 def is_public(path: str) -> bool:

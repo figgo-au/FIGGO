@@ -34,7 +34,9 @@ log = logging.getLogger(__name__)
 
 # $ per million tokens: (input, output). Cache writes cost 1.25x input, reads 0.1x input.
 _PRICES = {
+    "claude-opus-5-5": (4.00, 20.00),
     "claude-opus-5": (5.00, 25.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
     "claude-sonnet-5": (2.00, 10.00),
     "claude-haiku-4-5": (1.00, 5.00),
 }
@@ -118,17 +120,19 @@ class TurnResult:
     seconds: float = 0.0
 
 
-def _request_params(system: str, tools: list[dict], messages: list) -> dict:
+def _request_params(system: str, tools: list[dict], messages: list, *, model: str | None = None,
+                    effort: str | None = None, max_tokens: int | None = None) -> dict:
+    model = model or config.MODEL
     params = dict(
-        model=config.MODEL,
-        max_tokens=config.MAX_TOKENS,
+        model=model,
+        max_tokens=max_tokens or config.MAX_TOKENS,
         system=system,
         tools=tools,
         messages=messages,
         cache_control={"type": "ephemeral"},
     )
-    if supports_effort(config.MODEL):
-        params["output_config"] = {"effort": config.EFFORT}
+    if supports_effort(model):
+        params["output_config"] = {"effort": effort or config.EFFORT}
     if config.FALLBACKS == "default":
         # The scalar "default" form needs this header; the older array form uses
         # server-side-fallback-2026-06-01. Passed raw because SDK typings lag the feature.
@@ -149,6 +153,10 @@ def run_turn(
     dispatch: Callable[[str, dict], ToolReply],
     max_rounds: int = 10,
     on_event: Callable[[str, dict], None] | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+    max_tokens: int | None = None,
+    log_tool_results: bool = True,
 ) -> TurnResult:
     """Run one customer turn to completion. Mutates `messages` (append-only).
 
@@ -158,12 +166,17 @@ def run_turn(
         ("tool_start",{"name": ...})    the model began calling a tool
         ("tool_done", {"name": ..., "is_error": bool})
     Without it the turn runs exactly as before.
+
+    model/effort/max_tokens default to the campaign settings. log_tool_results=False keeps
+    tool output out of the log -- for the customer-facing assistant, whose tool results hold
+    names and phone numbers.
     """
     usage = Usage()
     started = time.monotonic()
 
     for _ in range(max_rounds):
-        with client().messages.stream(**_request_params(system, tools, messages)) as stream:
+        with client().messages.stream(**_request_params(system, tools, messages, model=model, effort=effort,
+                                                        max_tokens=max_tokens)) as stream:
             if on_event:
                 # Iterating surfaces text as it is written, and tells us the moment the
                 # model starts building a tool call -- which is most of the wait on a
@@ -216,3 +229,29 @@ def run_turn(
         messages.append({"role": "user", "content": results})
 
     raise AgentError(f"No final answer after {max_rounds} rounds.")
+
+
+def structured(*, system: str, content, schema: dict, model: str, effort: str = "low",
+               max_tokens: int = 4000) -> tuple[dict, Usage]:
+    """One call whose answer is JSON in exactly `schema` (structured outputs), parsed.
+
+    Streams and takes the final message, like run_turn, so the tests' fake client covers it.
+    Raises AgentError on a refusal or a cut-off answer; the caller decides the fallback."""
+    usage = Usage()
+    output_config: dict = {"format": {"type": "json_schema", "schema": schema}}
+    if supports_effort(model):
+        output_config["effort"] = effort
+    params = dict(model=model, max_tokens=max_tokens, system=system,
+                  messages=[{"role": "user", "content": content}], output_config=output_config)
+    if config.FALLBACKS == "default":
+        params["extra_headers"] = {"anthropic-beta": "server-side-fallback-2026-07-01"}
+        params["extra_body"] = {"fallbacks": "default"}
+    with client().messages.stream(**params) as stream:
+        response = stream.get_final_message()
+    usage.add(response.usage)
+    if response.stop_reason == "refusal":
+        raise AgentError("Claude declined this request.")
+    if response.stop_reason == "max_tokens":
+        raise AgentError("the structured answer was cut off")
+    import json as _json
+    return _json.loads(_text_of(response.content)), usage

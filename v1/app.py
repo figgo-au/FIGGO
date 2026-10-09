@@ -975,3 +975,8 @@ app.include_router(_crm_routes.router)
 from routers import bookings as _booking_routes  # noqa: E402
 
 app.include_router(_booking_routes.router)
+from routers import inbox as _inbox_routes  # noqa: E402
+from routers import public as _public_routes  # noqa: E402
+
+app.include_router(_inbox_routes.router)
+app.include_router(_public_routes.router)

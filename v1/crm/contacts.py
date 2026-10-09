@@ -152,7 +152,12 @@ def fill_gaps(repo: Repo, contact: dict, *, name: str | None = None, phone: str 
     """Add details the contact doesn't have yet. Never overwrites, never steals a number
     another contact already holds (that would merge two people silently)."""
     changes: dict = {}
-    placeholder = (contact.get("name") or "") in ("", "Unknown visitor")
+    # A name we only have from a channel (an Instagram handle, "Website visitor") is a
+    # placeholder: the name the person actually gives replaces it.
+    handle_names = {h["display_name"] for h in repo.list(HANDLES, {"contact_id": contact["id"]}, limit=20)
+                    if h.get("display_name")}
+    current_name = contact.get("name") or ""
+    placeholder = current_name in ("", "Unknown visitor", "Website visitor") or current_name in handle_names
     if name and _clean_name(name) and placeholder:
         changes["name"] = _clean_name(name)
     e164 = to_e164(phone)

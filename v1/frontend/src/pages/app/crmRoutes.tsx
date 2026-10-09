@@ -10,6 +10,9 @@ const SettingsLayout = lazy(() => import('@/pages/app/settings/SettingsLayout').
 const TeamTab = lazy(() => import('@/pages/app/settings/TeamTab').then(m => ({ default: m.TeamTab })))
 const BookingsPage = lazy(() => import('@/pages/app/bookings/BookingsPage').then(m => ({ default: m.BookingsPage })))
 const HoursTab = lazy(() => import('@/pages/app/settings/HoursTab').then(m => ({ default: m.HoursTab })))
+const InboxPage = lazy(() => import('@/pages/app/inbox/InboxPage').then(m => ({ default: m.InboxPage })))
+const AssistantTab = lazy(() => import('@/pages/app/settings/AssistantTab').then(m => ({ default: m.AssistantTab })))
+const HostedChatPage = lazy(() => import('@/pages/public/HostedChatPage').then(m => ({ default: m.HostedChatPage })))
 const BusinessPage = lazy(() => import('@/pages/app/BusinessPage').then(m => ({ default: m.BusinessPage })))
 
 /** Children of the /app route. */
@@ -19,12 +22,24 @@ export function crmAppRoutes() {
       <Route path="contacts" element={<ContactsPage />} />
       <Route path="contacts/:id" element={<ContactDetailPage />} />
       <Route path="bookings" element={<BookingsPage />} />
+      <Route path="inbox" element={<InboxPage />} />
+      <Route path="inbox/:id" element={<InboxPage />} />
       <Route path="settings" element={<SettingsLayout />}>
         <Route index element={<Navigate to="business" replace />} />
         <Route path="business" element={<BusinessPage />} />
         <Route path="team" element={<TeamTab />} />
         <Route path="hours" element={<HoursTab />} />
+        <Route path="assistant" element={<AssistantTab />} />
       </Route>
+    </>
+  )
+}
+
+/** Public, customer-facing pages: top-level routes, outside the app and marketing frames. */
+export function crmPublicRoutes() {
+  return (
+    <>
+      <Route path="c/:slug" element={<HostedChatPage />} />
     </>
   )
 }

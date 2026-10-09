@@ -9,7 +9,7 @@ import { SESSION_KEY } from '@/lib/session'
 import { AboutPage } from '@/pages/marketing/AboutPage'
 import { LandingPage } from '@/pages/marketing/LandingPage'
 import { MarketingLayout } from '@/pages/marketing/MarketingLayout'
-import { crmAppRoutes } from '@/pages/app/crmRoutes'
+import { crmAppRoutes, crmPublicRoutes } from '@/pages/app/crmRoutes'
 
 // The marketing pages load up front; everything behind sign-in is split into its own
 // files and fetched on first visit, so the landing page stays small and fast.
@@ -69,6 +69,7 @@ export default function App() {
             <Route path="business" element={<BusinessPage />} />
             {crmAppRoutes()}
           </Route>
+          {crmPublicRoutes()}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

@@ -8,6 +8,7 @@ const SETTINGS_TABS: { to: string; label: string }[] = [
   { to: 'business', label: 'Business & brand' },
   { to: 'team', label: 'Team' },
   { to: 'hours', label: 'Hours & bookings' },
+  { to: 'assistant', label: 'AI front desk' },
 ]
 
 export function SettingsLayout() {

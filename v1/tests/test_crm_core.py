@@ -212,14 +212,15 @@ def test_find_or_create_files_one_person_once(repo):
     contacts.fill_gaps(repo, first, phone="0499 000 111", name="Mia Chen")
     merged = contacts.get(repo, first["id"])
     assert merged["phone_e164"] == "+61499000111"
-    assert merged["name"] == "mia.c"     # a real name never overwrites one we already have...
+    assert merged["name"] == "Mia Chen"  # her Instagram handle was only a placeholder...
 
 
 def test_fill_gaps_replaces_only_placeholders_and_never_steals_a_number(repo):
     anon, _ = contacts.find_or_create(repo, channel="web_chat", external_id="v-1", source="web_chat")
     assert anon["name"] == "Unknown visitor"
     named = contacts.fill_gaps(repo, anon, name="Tom Reid")
-    assert named["name"] == "Tom Reid"                       # ...but replaces a placeholder
+    assert named["name"] == "Tom Reid"                       # ...as is "Unknown visitor"
+    assert contacts.fill_gaps(repo, named, name="Thomas")["name"] == "Tom Reid"   # a real name stays
     other = contacts.create(repo, name="Owner of the number", phone="0412 999 999")
     kept = contacts.fill_gaps(repo, named, phone="0412 999 999")
     assert kept["phone_e164"] is None                       # someone else's number: not merged

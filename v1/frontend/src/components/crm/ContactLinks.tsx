@@ -2,17 +2,45 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useContact, useContactBookings } from '@/lib/crm/api'
+import { useContact, useContactBookings, useConversations } from '@/lib/crm/api'
+import { ago } from '@/lib/crm/format'
 import { localTime } from '@/lib/crm/dates'
 import { useBusiness } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { BookingDialog } from './BookingDialog'
+import { ChannelBadge } from './common'
 
 // Everything linked to one contact that has its own screen: bookings, conversations and
 // calls, each with a way to act on it from here.
 
 export function ContactLinks({ contactId }: { contactId: string }) {
-  return <ContactBookings contactId={contactId} />
+  return (
+    <>
+      <ContactConversations contactId={contactId} />
+      <ContactBookings contactId={contactId} />
+    </>
+  )
+}
+
+function ContactConversations({ contactId }: { contactId: string }) {
+  const q = useConversations({ contact_id: contactId })
+  const rows = q.data?.conversations ?? []
+  if (!rows.length) return null
+  return (
+    <section className="rounded-xl border bg-card p-5">
+      <h2 className="text-sm font-semibold">Conversations</h2>
+      <ul className="mt-3 space-y-2">
+        {rows.map(c => (
+          <li key={c.id}>
+            <Link to={`/app/inbox/${c.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-subtle">
+              <span className="flex items-center justify-between gap-2"><ChannelBadge channel={c.channel} /><span className="text-xs text-muted-foreground">{ago(c.updated_at)}</span></span>
+              <span className="mt-1 line-clamp-2 block text-muted-foreground">{c.summary || c.last_message?.body}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 function ContactBookings({ contactId }: { contactId: string }) {

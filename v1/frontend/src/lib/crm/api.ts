@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api'
-import type { Activity, Booking, ContactDetail, ContactList, CrmMeta, CrmSettings, Member, Notification, Slot } from './types'
+import type { Activity, Booking, ContactDetail, ContactList, Conversation, ConversationDetail, ConversationStatus, CrmMeta, CrmSettings, KnowledgeItem, Member, Notification, Slot } from './types'
 
 // CRM data hooks. Lists refresh every 20s while visible: a DM or a call can land at any time.
 const LIVE = { refetchInterval: 20_000 }
@@ -70,3 +70,16 @@ export function useAvailability(kind: string | undefined, start: string, days: n
   return useQuery({ queryKey: ['crm-availability', kind, start, days, memberId], enabled: !!kind,
     queryFn: () => api<{ slots: Slot[]; timezone: string }>(`/api/availability?${qs}`) })
 }
+
+export function useConversations(f: { status?: string; channel?: string; q?: string; contact_id?: string }) {
+  const params = new URLSearchParams()
+  Object.entries(f).forEach(([k, v]) => { if (v) params.set(k, v) })
+  return useQuery({ queryKey: ['crm-conversations', f], queryFn: () => api<{ conversations: Conversation[]; counts: Record<ConversationStatus, number> }>(`/api/conversations?${params}`),
+    placeholderData: keepPreviousData, refetchInterval: 10_000 })
+}
+
+export const useConversation = (id: string | undefined) =>
+  useQuery({ queryKey: ['crm-conversation', id], queryFn: () => api<ConversationDetail>(`/api/conversations/${id}`), enabled: !!id, refetchInterval: 5_000 })
+
+export const useKnowledge = () =>
+  useQuery({ queryKey: ['crm-knowledge'], queryFn: () => api<{ items: KnowledgeItem[]; starters: string[]; spent_today_usd: number }>('/api/knowledge') })
