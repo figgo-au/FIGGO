@@ -1,7 +1,8 @@
 """Public endpoints: things customers use without an account.
 
 - /c/<slug>   the business's hosted chat page (talk to the AI front desk)
-- /widget/<slug>.js   the chat bubble a business puts on its own website
+- /widget/<slug>.js   the chat bubble and latest-posts section a business puts on its own website
+- /pub/feed/<slug>    those latest posts, readable from the business's listed websites
 - /pub/...    the JSON behind those pages
 
 Nobody is signed in here, so no handler may call current_business_id(): each finds the
@@ -17,14 +18,16 @@ import json
 import secrets
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from assistant import prompts
 from business.profile import get_profile
 from channels import ingest
+from content import site_feed
 from core import ratelimit
 import config
 from crm import capture, contacts, conversations, routing, settings, tables
@@ -101,24 +104,76 @@ def _base(request: Request) -> str:
 
 @router.get(public("/widget/{slug}.js"))
 def widget_script(slug: str, request: Request):
-    """The script a business pastes into its website. Its settings are written into it, so it
-    needs no call back to us before it can show the bubble."""
+    """The script a business pastes into its website: the chat bubble, the latest-posts
+    section, or both. Its settings are written into it, so it needs no call back to us
+    before it can show the bubble."""
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=300"}
     bid = routing.business_for_slug(slug)
     if bid is None:
         return Response("/* CareTide: this widget link isn't active. */", status_code=404, media_type=JS, headers=headers)
     repo = for_business(bid)
     conf = settings.get(repo)
-    if not settings.widget_live(conf):
-        return Response("/* CareTide: the website chat is switched off for this business. */", media_type=JS,
+    bubble, posts = settings.widget_live(conf), settings.feed_live(conf)
+    if not (bubble or posts):
+        return Response("/* CareTide: the website widget is switched off for this business. */", media_type=JS,
                         headers={**headers, "Cache-Control": "public, max-age=60"})
-    w = conf["widget"]
-    cfg = {"app": _base(request), "chat": conf["public_slug"], "page": capture.widget_page(repo)["slug"],
-           "hosts": settings.widget_hosts(conf), "label": w["label"], "position": w["position"],
-           "business": get_profile(bid)["name"]}
+    w, base = conf["widget"], _base(request)
+    cfg = {"app": base, "chat": conf["public_slug"], "hosts": settings.widget_hosts(conf),
+           "business": get_profile(bid)["name"], "bubble": bubble,
+           "page": capture.widget_page(repo)["slug"] if bubble else None,
+           "label": w["label"], "position": w["position"],
+           "feed": ({"url": f"{base}/pub/feed/{conf['public_slug']}", "title": w["feed"]["title"]}
+                    if posts else None)}
     # Written into a script: escape "<" so no value can close a surrounding <script> tag.
     body = WIDGET_JS.read_text(encoding="utf-8").replace("__CARETIDE_CONFIG__", json.dumps(cfg).replace("<", "\\u003c"))
     return Response(body, media_type=JS, headers=headers)
+
+
+# --- the latest posts, for the business's own website ----------------------------------------
+
+def _feed_business(slug: str) -> tuple[str, dict]:
+    bid = _business(slug)
+    conf = settings.get(for_business(bid))
+    if not settings.feed_live(conf):
+        raise HTTPException(404, "This business isn't sharing its posts on a website.")
+    return bid, conf
+
+
+def _allowed_origin(request: Request, conf: dict) -> str | None:
+    """The calling site, if it's one the business listed. Only those may read the list from a
+    browser; the posts are public on Instagram anyway, so this keeps other sites from
+    republishing a business's feed rather than guarding a secret."""
+    origin = request.headers.get("origin") or ""
+    host = (urlsplit(origin).hostname or "").lower()
+    return origin if host and host in settings.widget_hosts(conf) else None
+
+
+@router.get(public("/pub/feed/{slug}"))
+def feed_posts(slug: str, request: Request):
+    bid, conf = _feed_business(slug)
+    if not ratelimit.allow(f"feed:{_client_ip(request)}", 120, 600):
+        raise HTTPException(429, "Too many requests. Please try again shortly.")
+    feed_conf = conf["widget"]["feed"]
+    base = _base(request)
+    images = f"{base}/pub/feed/{conf['public_slug']}"
+    body = {"business": get_profile(bid)["name"], "title": feed_conf["title"] or None,
+            "posts": site_feed.feed(bid, count=feed_conf["count"], image_url=lambda pid: f"{images}/{pid}/image")}
+    headers = {"Cache-Control": "public, max-age=300", "Vary": "Origin"}
+    origin = _allowed_origin(request, conf)
+    if origin:
+        headers["Access-Control-Allow-Origin"] = origin
+    return JSONResponse(body, headers=headers)
+
+
+@router.get(public("/pub/feed/{slug}/{post_id}/image"))
+def feed_image(slug: str, post_id: str):
+    """A published post's picture. Only this business's posts, only once published."""
+    bid, _conf = _feed_business(slug)
+    post = site_feed.published_post(bid, post_id)
+    path = site_feed.image_path(post) if post else None
+    if path is None:
+        raise HTTPException(404, "no picture")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=3600"})
 
 
 # --- web chat -----------------------------------------------------------------------------------

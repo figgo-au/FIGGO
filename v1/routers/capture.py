@@ -33,8 +33,21 @@ def links(request: Request) -> dict:
             "widget": {"script": script, "snippet": f'<script src="{script}" async></script>',
                        "live": settings.widget_live(conf), "hosts": settings.widget_hosts(conf),
                        "page": w["slug"] if w else None,
+                       "feed_live": settings.feed_live(conf),
+                       "feed_snippet": '<div data-caretide-posts></div>',
                        # None until the widget has been served at least once: nothing to count yet.
                        "stats": capture.stats(repo, w["id"]) if w else None}}
+
+
+@router.get("/api/site-feed/preview")
+def site_feed_preview() -> dict:
+    """What the latest-posts section on the owner's website shows (or would, once on)."""
+    from content import site_feed
+    repo = current()
+    conf = settings.get(repo)
+    count = conf["widget"]["feed"]["count"]
+    return {"count": count, "published": len(site_feed.published_posts(repo.business_id)),
+            "posts": site_feed.feed(repo.business_id, count=count, image_url=lambda pid: f"/media/{pid}.jpg")}
 
 
 @router.post("/api/posts/{post_id}/capture-page")

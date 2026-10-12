@@ -91,7 +91,10 @@ def defaults_for(industry: str | None) -> dict:
         "alerts": {"listing_matches": True},
         # The chat bubble on the business's own website (routers/public.py, web/widget.js).
         # Off until the owner lists the sites it may appear on.
-        "widget": {"enabled": False, "allowed_domains": [], "label": "Chat with us", "position": "right"},
+        # "enabled" is the chat bubble; "feed" is the latest-posts section (content/site_feed.py).
+        # Both use the same script and the same list of websites.
+        "widget": {"enabled": False, "allowed_domains": [], "label": "Chat with us", "position": "right",
+                   "feed": {"enabled": False, "count": 6, "title": "Latest from us"}},
     }
 
 
@@ -219,7 +222,7 @@ def clean_domain(raw: str) -> str:
 
 def _check_widget(widget: dict) -> None:
     """Validate the widget section, normalising the domain list in place."""
-    unknown = set(widget) - {"enabled", "allowed_domains", "label", "position"}
+    unknown = set(widget) - {"enabled", "allowed_domains", "label", "position", "feed"}
     if unknown:
         raise ValueError(f"unknown widget settings: {', '.join(sorted(unknown))}")
     if "allowed_domains" in widget:
@@ -238,6 +241,25 @@ def _check_widget(widget: dict) -> None:
         raise ValueError("position is 'right' or 'left'")
     if "enabled" in widget and not isinstance(widget["enabled"], bool):
         raise ValueError("enabled is true or false")
+    if "feed" in widget:
+        _check_feed(widget["feed"])
+
+
+def _check_feed(feed: dict) -> None:
+    if not isinstance(feed, dict):
+        raise ValueError("feed settings are an object")
+    unknown = set(feed) - {"enabled", "count", "title"}
+    if unknown:
+        raise ValueError(f"unknown feed settings: {', '.join(sorted(unknown))}")
+    if "enabled" in feed and not isinstance(feed["enabled"], bool):
+        raise ValueError("feed enabled is true or false")
+    if "count" in feed and (isinstance(feed["count"], bool) or not isinstance(feed["count"], int) or not 1 <= feed["count"] <= 12):
+        raise ValueError("show between 1 and 12 posts")
+    if "title" in feed:
+        title = str(feed["title"] or "").strip()
+        if len(title) > 60 or "<" in title or ">" in title or "\n" in title:
+            raise ValueError("the heading is up to 60 characters, on one line")
+        feed["title"] = title          # empty is allowed: no heading
 
 
 def widget_hosts(conf: dict) -> list[str]:
@@ -252,6 +274,12 @@ def widget_hosts(conf: dict) -> list[str]:
 
 
 def widget_live(conf: dict) -> bool:
-    """On, and there is at least one site it is allowed on."""
+    """The chat bubble is on, and there is at least one site it is allowed on."""
     w = conf.get("widget") or {}
     return bool(w.get("enabled")) and bool(w.get("allowed_domains"))
+
+
+def feed_live(conf: dict) -> bool:
+    """The latest-posts section is on, and there is at least one site it is allowed on."""
+    w = conf.get("widget") or {}
+    return bool((w.get("feed") or {}).get("enabled")) and bool(w.get("allowed_domains"))

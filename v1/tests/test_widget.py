@@ -66,7 +66,8 @@ def script_config(body: str) -> dict:
 
 def test_the_widget_is_off_until_switched_on_with_a_site(repo):
     conf = settings.get(repo)
-    assert conf["widget"] == {"enabled": False, "allowed_domains": [], "label": "Chat with us", "position": "right"}
+    assert conf["widget"] == {"enabled": False, "allowed_domains": [], "label": "Chat with us", "position": "right",
+                              "feed": {"enabled": False, "count": 6, "title": "Latest from us"}}
     assert not settings.widget_live(conf)
     assert not settings.widget_live(settings.update(repo, {"widget": {"enabled": True}}))   # no site listed yet
     assert settings.widget_live(turn_on(repo))
