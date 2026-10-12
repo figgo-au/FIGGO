@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
@@ -74,7 +75,10 @@ def test_an_unapproved_post_not_yet_due_is_left_alone(isolated):
 
 def test_rescheduling_an_expired_post_makes_it_actionable_again(isolated):
     pid = seed_post(isolated.store, status="expired", minutes_from_now=-60, tmp=isolated.tmp)
-    future = datetime.now(timezone.utc) + timedelta(days=1)
+    # "Tomorrow" in the post's own timezone: the date and time are read as Sydney time, so a
+    # UTC date failed every morning from 09:00 to 11:00 Sydney, when UTC is still on the
+    # previous day and "UTC tomorrow, 09:00 Sydney" has already passed.
+    future = datetime.now(ZoneInfo("Australia/Sydney")) + timedelta(days=1)
     r = TestClient(app_module.app).patch(f"/api/posts/{pid}",
                                          json={"date": future.date().isoformat(), "time": "09:00"})
     assert r.status_code == 200
