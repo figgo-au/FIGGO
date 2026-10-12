@@ -75,6 +75,10 @@ async def lifespan(_app):
 # later is protected by default. auth.PUBLIC_PATHS is the allowlist of exceptions.
 app = FastAPI(title="CareTide v1 — campaigns", lifespan=lifespan,
               dependencies=[Depends(auth.require_session)])
+# Nothing here may be framed by another site, except the chat page a business's own website
+# widget opens (core/security_headers.py).
+from core.security_headers import FrameGuard  # noqa: E402
+app.add_middleware(FrameGuard)
 
 
 class ChatIn(BaseModel):

@@ -233,7 +233,7 @@ def test_inbox_api_and_simulator(client, repo):
 def test_every_public_route_is_declared():
     import app as app_module
     from routers.public import PUBLIC_ROUTES
-    prefixes = ("/pub/", "/hooks/", "/c/", "/r/", "/l/")
+    prefixes = ("/pub/", "/hooks/", "/c/", "/r/", "/l/", "/widget/")
 
     def paths(routes):           # FastAPI 0.141 keeps included routers as nested objects
         for r in routes:

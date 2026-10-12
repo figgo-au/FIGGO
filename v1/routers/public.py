@@ -1,28 +1,33 @@
 """Public endpoints: things customers use without an account.
 
 - /c/<slug>   the business's hosted chat page (talk to the AI front desk)
+- /widget/<slug>.js   the chat bubble a business puts on its own website
 - /pub/...    the JSON behind those pages
 
 Nobody is signed in here, so no handler may call current_business_id(): each finds the
 business from the public slug (crm/routing.py), takes a repo bound to it, and never accepts
 an id that would reach outside that business. Every public path is listed in PUBLIC_ROUTES,
-and a test checks the app has no other public routes under /pub/, /hooks/, /c/, /r/, /l/.
+and a test checks the app has no other public routes under /pub/, /hooks/, /c/, /r/, /l/,
+/widget/.
 """
 
 from __future__ import annotations
 
+import json
 import secrets
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from assistant import prompts
 from business.profile import get_profile
 from channels import ingest
 from core import ratelimit
-from crm import contacts, conversations, routing, settings, tables
+import config
+from crm import capture, contacts, conversations, routing, settings, tables
 from crm.repo import for_business
 
 router = APIRouter()
@@ -56,12 +61,64 @@ def _visible(messages: list[dict]) -> list[dict]:
 
 # --- pages -------------------------------------------------------------------------------------
 
-@router.get(public("/c/{slug}"))
-def chat_page(slug: str):
+def _spa_page():
     import app as app_module             # lazily: tests patch app.FRONTEND
     if not app_module._app_built():
         raise HTTPException(404, "not available")
     return app_module._app_page()
+
+
+def frame_ancestors(slug: str) -> str:
+    """Who may show this business's chat page inside a frame: our own app (the preview in
+    Settings) and, once the widget is on, the websites the business listed. Every other page
+    on this server refuses to be framed at all (core/security_headers.py)."""
+    sources = ["'self'"]
+    bid = routing.business_for_slug(slug)
+    if bid is not None:
+        conf = settings.get(for_business(bid))
+        if settings.widget_live(conf):
+            for h in settings.widget_hosts(conf):
+                sources += ["http://localhost:*", "https://localhost:*"] if h == "localhost" else [f"https://{h}", f"http://{h}"]
+    return "frame-ancestors " + " ".join(sources)
+
+
+@router.get(public("/c/{slug}"))
+def chat_page(slug: str):
+    page = _spa_page()
+    page.headers["Content-Security-Policy"] = frame_ancestors(slug)
+    return page
+
+
+# --- the website widget ------------------------------------------------------------------------
+
+WIDGET_JS = Path(__file__).resolve().parent.parent / "web" / "widget.js"
+JS = "application/javascript; charset=utf-8"
+
+
+def _base(request: Request) -> str:
+    return config.APP_URL or str(request.base_url).rstrip("/")
+
+
+@router.get(public("/widget/{slug}.js"))
+def widget_script(slug: str, request: Request):
+    """The script a business pastes into its website. Its settings are written into it, so it
+    needs no call back to us before it can show the bubble."""
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=300"}
+    bid = routing.business_for_slug(slug)
+    if bid is None:
+        return Response("/* CareTide: this widget link isn't active. */", status_code=404, media_type=JS, headers=headers)
+    repo = for_business(bid)
+    conf = settings.get(repo)
+    if not settings.widget_live(conf):
+        return Response("/* CareTide: the website chat is switched off for this business. */", media_type=JS,
+                        headers={**headers, "Cache-Control": "public, max-age=60"})
+    w = conf["widget"]
+    cfg = {"app": _base(request), "chat": conf["public_slug"], "page": capture.widget_page(repo)["slug"],
+           "hosts": settings.widget_hosts(conf), "label": w["label"], "position": w["position"],
+           "business": get_profile(bid)["name"]}
+    # Written into a script: escape "<" so no value can close a surrounding <script> tag.
+    body = WIDGET_JS.read_text(encoding="utf-8").replace("__CARETIDE_CONFIG__", json.dumps(cfg).replace("<", "\\u003c"))
+    return Response(body, media_type=JS, headers=headers)
 
 
 # --- web chat -----------------------------------------------------------------------------------
@@ -81,6 +138,7 @@ class ChatIn(BaseModel):
     token: str | None = Field(default=None, max_length=64)
     name: str | None = Field(default=None, max_length=80)
     utm: dict | None = None
+    via: Literal["widget"] | None = None  # started from the bubble on the business's own website
     website: str | None = None            # honeypot: people never fill a hidden field
 
 
@@ -101,10 +159,12 @@ def chat_send(slug: str, body: ChatIn, request: Request) -> dict:
         raise HTTPException(404, "This chat has expired. Please refresh the page to start again.")
     if conv is None:
         token = secrets.token_urlsafe(24)
-        source_ref = {k: v for k, v in (body.utm or {}).items() if isinstance(v, str) and k.startswith(("utm_", "gclid", "fbclid"))}
+        source_ref = {k: v[:200] for k, v in (body.utm or {}).items()
+                      if isinstance(v, str) and (k.startswith(("utm_", "gclid", "fbclid")) or k == "ref")}
         contact, _ = contacts.find_or_create(repo, channel="web_chat", external_id=token,
                                              display_name=(body.name or "").strip() or "Website visitor",
-                                             source="web_chat", source_ref=source_ref,
+                                             source="website_widget" if body.via == "widget" else "web_chat",
+                                             source_ref=source_ref,
                                              vertical=get_profile(bid).get("industry"))
         conv = ingest.ensure_conversation(repo, channel="web_chat", contact=contact, public_token=token, greet=True)
     if repo.count(conversations.MESSAGES_TABLE, {"conversation_id": conv["id"], "direction": "in"}) >= MAX_TURNS_PER_THREAD:
@@ -128,12 +188,12 @@ def chat_poll(slug: str, token: str) -> dict:
 
 @router.get(public("/r/{slug}"))
 def reel_page(slug: str):
-    return chat_page(slug)
+    return _spa_page()
 
 
 @router.get(public("/l/{slug}"))
 def hub_page(slug: str):
-    return chat_page(slug)
+    return _spa_page()
 
 
 def _page(slug: str) -> dict:
@@ -173,7 +233,7 @@ def page_info(slug: str) -> dict:
             raise HTTPException(404, "This page isn't available any more.")
         out.update(caption=_caption(post), has_video=bool(reels.ready_video(post)),
                    has_image=bool(post.get("media_path") and Path(post["media_path"]).exists()))
-    else:
+    elif page["kind"] == "link_hub":
         reels_list = []
         for p in repo.list(tables.CAPTURE_PAGES, {"kind": "reel", "active": True}, order="-created_at", limit=12):
             post = _page_post(p)

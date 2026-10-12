@@ -1,4 +1,5 @@
-"""Lead capture from content: the reel's "Are you interested?" page and the link-in-bio hub.
+"""Lead capture from content: the reel's "Are you interested?" page, the link-in-bio hub,
+and the enquiry form in the website widget.
 
 Instagram doesn't let anyone put a form inside a native Reel, so the honest version of
 "pop-up lead capture during reel viewing" is a hosted page: the reel (or post) plays, and a
@@ -18,6 +19,9 @@ from crm.repo import Repo
 from crm.tables import CAPTURE_EVENTS, CAPTURE_PAGES
 
 EVENT_KINDS = ("view", "popup", "submit", "chat_click", "call_click")
+# What kind of page a lead came from, as a contact source, and how the timeline says it.
+SOURCE_FOR_KIND = {"reel": "reel_popup", "link_hub": "link_hub", "site_widget": "website_widget"}
+WHERE_FOR_SOURCE = {"link_hub": "the link-in-bio page", "website_widget": "your website"}
 
 
 def _unique_slug(base: str) -> str:
@@ -53,6 +57,18 @@ def hub(repo: Repo) -> dict:
                                        "question": "Leave your details and we'll be in touch."})
 
 
+def widget_page(repo: Repo, *, create: bool = True) -> dict | None:
+    """The page behind the business's website widget (one per business): its opens and
+    enquiries are counted here, and a lead from it is filed as from their website. Made the
+    first time the widget is actually served, not when someone merely looks at settings."""
+    rows = repo.list(CAPTURE_PAGES, {"kind": "site_widget"}, limit=1)
+    if rows or not create:
+        return rows[0] if rows else None
+    conf = settings.get(repo)
+    return repo.insert(CAPTURE_PAGES, {"slug": _unique_slug(f"{conf['public_slug']}-site"), "kind": "site_widget",
+                                       "title": None, "question": "Leave your details and we'll be in touch."})
+
+
 def record(repo: Repo, page: dict, kind: str, *, visitor: str | None = None, attribution: dict | None = None,
            contact_id: str | None = None) -> dict | None:
     if kind not in EVENT_KINDS:
@@ -74,7 +90,7 @@ def capture_lead(repo: Repo, page: dict, *, name: str | None, phone: str | None,
         raise ValueError("Leave a phone number or an email so we can get back to you.")
     if phone and not contacts.to_e164(phone):
         raise ValueError("That phone number doesn't look right.")
-    source = "reel_popup" if page["kind"] == "reel" else "link_hub"
+    source = SOURCE_FOR_KIND.get(page["kind"], "link_hub")
     attr = _clean_attr(attribution)
     source_ref = {"page_id": page["id"], "post_id": page.get("post_id"), **attr}
     from business.profile import get_profile
@@ -86,7 +102,7 @@ def capture_lead(repo: Repo, page: dict, *, name: str | None, phone: str | None,
     if consent and not contact.get("marketing_consent"):
         contacts.update(repo, contact["id"], {"marketing_consent": True, "consent_source": source}, actor="customer")
     note = (message or "").strip()[:1000]
-    where = f"the reel “{post_title}”" if post_title else ("a reel" if source == "reel_popup" else "the link-in-bio page")
+    where = (f"the reel “{post_title}”" if post_title else "a reel") if source == "reel_popup" else WHERE_FOR_SOURCE[source]
     activity.log(repo, kind="lead_captured", contact_id=contact["id"], actor="customer",
                  summary=f"Enquired from {where}" + (f": “{note[:200]}”" if note else ""),
                  ref_type="capture_page", ref_id=page["id"], payload={"message": note, **source_ref})

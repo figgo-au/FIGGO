@@ -63,7 +63,9 @@ PUBLIC_PAGES = frozenset({"/about", "/loss-calculator", "/login", "/signup", "/o
 PUBLIC_PREFIXES = ("/assets/", "/app/",
                    # Customer-facing pages and their JSON (routers/public.py, routers/hooks.py):
                    # each finds its business from a public slug or a signed webhook, never a session.
-                   "/c/", "/r/", "/l/", "/pub/", "/hooks/")
+                   "/c/", "/r/", "/l/", "/pub/", "/hooks/",
+                   # The website widget's script, loaded by the business's own site.
+                   "/widget/")
 
 
 def is_public(path: str) -> bool:

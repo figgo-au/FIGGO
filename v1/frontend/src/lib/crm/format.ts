@@ -17,7 +17,7 @@ export const CLASS_LABEL: Record<Classification, string> = {
 
 const SOURCE_LABEL: Record<string, string> = {
   instagram_dm: 'Instagram', facebook_dm: 'Facebook', whatsapp: 'WhatsApp', web_chat: 'Web chat', voice_call: 'Phone call',
-  reel_popup: 'Reel enquiry', link_hub: 'Link in bio', manual: 'Added by you', import: 'Import', referral: 'Referral', flash_offer: 'Flash offer',
+  reel_popup: 'Reel enquiry', link_hub: 'Link in bio', manual: 'Added by you', import: 'Import', referral: 'Referral', flash_offer: 'Flash offer', website_widget: 'Website',
 }
 export function sourceLabel(source: string) { return SOURCE_LABEL[source] ?? source.replace(/_/g, ' ') }
 

@@ -95,6 +95,7 @@ export interface CrmSettings {
   assistant: { enabled: boolean; name: string; handover_note: string; extra_instructions: string }
   languages: { content: string[]; publish: string }
   recovery: { avg_job_value: number | null; close_rate: number | null; receptionist_monthly_cost: number | null }
+  widget: { enabled: boolean; allowed_domains: string[]; label: string; position: 'right' | 'left' }
   followups: { enabled: boolean; first_after_hours: number; second_after_hours: number }
   capture: { popup_delay_seconds: number; popup_question: string }
 }

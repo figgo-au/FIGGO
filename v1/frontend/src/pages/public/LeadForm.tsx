@@ -11,8 +11,10 @@ import { sendEvent, utmTags, visitorKey } from '@/lib/crm/capture'
 // optional words, and an explicit tick for future offers (never pre-ticked). The page's
 // visitor key and UTM tags travel with it so the lead knows where it came from.
 
-export function LeadForm({ slug, business, chatSlug, phone, question, compact = false }: {
+export function LeadForm({ slug, business, chatSlug, phone, question, compact = false, onChat }: {
   slug: string; business: string; chatSlug: string; phone?: string | null; question: string; compact?: boolean
+  /** Inside the website widget the chat is a tab away, not another page. */
+  onChat?: () => void
 }) {
   const [f, setF] = useState({ name: '', phone: '', email: '', message: '', consent: false })
   const [hp, setHp] = useState('')
@@ -43,7 +45,9 @@ export function LeadForm({ slug, business, chatSlug, phone, question, compact = 
         <CheckCircle2 className="mx-auto size-10 text-st-published" />
         <p className="font-medium">{done}</p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button render={<a href={`/c/${chatSlug}`} onClick={() => sendEvent(slug, 'chat_click')} />} nativeButton={false}><MessageCircle />Chat with us now</Button>
+          {onChat
+            ? <Button onClick={() => { sendEvent(slug, 'chat_click'); onChat() }}><MessageCircle />Chat with us now</Button>
+            : <Button render={<a href={`/c/${chatSlug}`} onClick={() => sendEvent(slug, 'chat_click')} />} nativeButton={false}><MessageCircle />Chat with us now</Button>}
           {phone && <Button variant="outline" render={<a href={`tel:${phone.replace(/[^\d+]/g, '')}`} onClick={() => sendEvent(slug, 'call_click')} />} nativeButton={false}><Phone />Call {business}</Button>}
         </div>
       </div>

@@ -28,7 +28,7 @@ _STAGE_RANK = {s: i for i, s in enumerate(STAGES)}
 CLASSIFICATIONS: tuple[str, ...] = ("highly_probable", "needs_follow_up", "rejected", "unclassified")
 SOURCES: tuple[str, ...] = (
     "instagram_dm", "facebook_dm", "whatsapp", "web_chat", "voice_call", "reel_popup",
-    "link_hub", "manual", "import", "referral", "flash_offer",
+    "link_hub", "manual", "import", "referral", "flash_offer", "website_widget",
 )
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -287,7 +287,7 @@ def source_label(source: str | None) -> str:
         "whatsapp": "WhatsApp", "web_chat": "the website chat", "voice_call": "a phone call",
         "reel_popup": "a reel enquiry form", "link_hub": "the link-in-bio page",
         "manual": "manual entry", "import": "an import", "referral": "a referral",
-        "flash_offer": "a flash offer",
+        "flash_offer": "a flash offer", "website_widget": "the chat on your website",
     }.get(source or "", source or "unknown")
 
 

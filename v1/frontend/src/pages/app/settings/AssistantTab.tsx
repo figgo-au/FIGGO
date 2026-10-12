@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Loader2, Pencil, Plus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { PageHeader, Section } from '@/components/crm/common'
+import { WebsiteWidgetSettings } from '@/components/crm/WebsiteWidgetSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,6 +30,7 @@ export function AssistantTab() {
           <div className="space-y-6">
             <Behaviour key={JSON.stringify(conf.data.assistant)} conf={conf.data} />
             <Knowledge />
+            <WebsiteWidgetSettings key={JSON.stringify(conf.data.widget)} conf={conf.data} />
           </div>
           <ChatLink slug={conf.data.public_slug} />
         </div>

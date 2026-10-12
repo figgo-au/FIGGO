@@ -25,8 +25,16 @@ def links(request: Request) -> dict:
     repo = current()
     base = _base(request)
     h = capture.hub(repo)
-    return {"chat": f"{base}/c/{settings.get(repo)['public_slug']}", "hub": f"{base}/l/{h['slug']}",
-            "hub_stats": capture.stats(repo, h["id"])}
+    conf = settings.get(repo)
+    w = capture.widget_page(repo, create=False)
+    script = f"{base}/widget/{conf['public_slug']}.js"
+    return {"chat": f"{base}/c/{conf['public_slug']}", "hub": f"{base}/l/{h['slug']}",
+            "hub_stats": capture.stats(repo, h["id"]),
+            "widget": {"script": script, "snippet": f'<script src="{script}" async></script>',
+                       "live": settings.widget_live(conf), "hosts": settings.widget_hosts(conf),
+                       "page": w["slug"] if w else None,
+                       # None until the widget has been served at least once: nothing to count yet.
+                       "stats": capture.stats(repo, w["id"]) if w else None}}
 
 
 @router.post("/api/posts/{post_id}/capture-page")

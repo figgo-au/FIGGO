@@ -89,6 +89,9 @@ def defaults_for(industry: str | None) -> dict:
         "capture": {"popup_delay_seconds": 6, "popup_question": "Interested? Leave your details and we'll be in touch."},
         # Real estate: message (or make a call task for) people whose interest fits a new listing.
         "alerts": {"listing_matches": True},
+        # The chat bubble on the business's own website (routers/public.py, web/widget.js).
+        # Off until the owner lists the sites it may appear on.
+        "widget": {"enabled": False, "allowed_domains": [], "label": "Chat with us", "position": "right"},
     }
 
 
@@ -191,3 +194,64 @@ def _validate(patch: dict) -> None:
     for key in ("avg_job_value", "receptionist_monthly_cost"):
         if rec.get(key) is not None and float(rec[key]) < 0:
             raise ValueError(f"{key} can't be negative")
+    widget = patch.get("widget")
+    if widget is not None:
+        _check_widget(widget)
+
+
+# --- the website widget ---------------------------------------------------------------------
+
+MAX_WIDGET_DOMAINS = 10
+_LABEL = re.compile(r"^[^<>\n]{1,40}$")
+_HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+
+def clean_domain(raw: str) -> str:
+    """'https://www.Example.com.au/contact' -> 'www.example.com.au'. Raises on anything that
+    isn't a plain site address (no wildcards, no IP ranges, no paths that matter)."""
+    text = str(raw or "").strip().lower()
+    text = re.sub(r"^[a-z][a-z0-9+.-]*://", "", text)
+    host = re.split(r"[/?#]", text, maxsplit=1)[0].rsplit("@", 1)[-1].split(":", 1)[0].rstrip(".")
+    if not host or not _HOST.match(host) or ("." not in host and host != "localhost"):
+        raise ValueError(f"'{raw}' isn't a website address. Use something like example.com.au.")
+    return host
+
+
+def _check_widget(widget: dict) -> None:
+    """Validate the widget section, normalising the domain list in place."""
+    unknown = set(widget) - {"enabled", "allowed_domains", "label", "position"}
+    if unknown:
+        raise ValueError(f"unknown widget settings: {', '.join(sorted(unknown))}")
+    if "allowed_domains" in widget:
+        domains = widget["allowed_domains"]
+        if not isinstance(domains, list):
+            raise ValueError("allowed_domains is a list of website addresses")
+        cleaned = list(dict.fromkeys(clean_domain(d) for d in domains if str(d or "").strip()))
+        if len(cleaned) > MAX_WIDGET_DOMAINS:
+            raise ValueError(f"list at most {MAX_WIDGET_DOMAINS} websites")
+        widget["allowed_domains"] = cleaned
+    if "label" in widget and not _LABEL.match(str(widget["label"] or "").strip()):
+        raise ValueError("the button text is 1-40 characters, on one line")
+    if "label" in widget:
+        widget["label"] = str(widget["label"]).strip()
+    if "position" in widget and widget["position"] not in ("right", "left"):
+        raise ValueError("position is 'right' or 'left'")
+    if "enabled" in widget and not isinstance(widget["enabled"], bool):
+        raise ValueError("enabled is true or false")
+
+
+def widget_hosts(conf: dict) -> list[str]:
+    """Every site the widget may appear on: each listed domain, with and without 'www.'."""
+    hosts: list[str] = []
+    for d in (conf.get("widget") or {}).get("allowed_domains") or []:
+        twin = d[4:] if d.startswith("www.") else (None if d == "localhost" else f"www.{d}")
+        for h in (d, twin):
+            if h and h not in hosts:
+                hosts.append(h)
+    return hosts
+
+
+def widget_live(conf: dict) -> bool:
+    """On, and there is at least one site it is allowed on."""
+    w = conf.get("widget") or {}
+    return bool(w.get("enabled")) and bool(w.get("allowed_domains"))
