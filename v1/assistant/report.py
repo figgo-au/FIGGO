@@ -46,7 +46,7 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = """You review a conversation between a small business's AI front desk and a customer, and write a short report for the business's staff.
+SYSTEM = """You review a conversation between a business's AI front desk and a customer, and write a short report for the business's staff.
 
 Classify the lead:
 - highly_probable: clear intent to buy, book, sell, rent or go ahead soon, and reachable (gave a name and a way to contact them, or booked).

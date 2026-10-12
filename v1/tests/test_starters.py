@@ -110,7 +110,7 @@ def test_an_unknown_industry_falls_back_to_the_general_set():
 
 def test_the_other_industry_never_reads_as_the_word_other():
     """industry_label had no entry for it, which produced "a other in Hobart"."""
-    assert industry_label("other") == "small business"
+    assert industry_label("other") == "business"
     for s in starters_for(profile(industry="other", suburb="Hobart")):
         assert "a other" not in s["brief"]
 

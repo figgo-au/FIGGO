@@ -16,7 +16,7 @@ const PRINCIPLES = [
     body: 'Posts are written from your suburb, your services and your own photos, so they read like you wrote them on a good day.',
   },
   {
-    title: 'Small business first',
+    title: 'Owners first',
     body: 'Made for owners who run the shop, not for marketing teams. If it needs a manual, we have built it wrong.',
   },
 ]
@@ -31,7 +31,7 @@ export function AboutPage() {
             Every local business deserves a marketing person.
           </h1>
           <p className="mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-night-muted">
-            Most small businesses know they should be posting. Few have the time to plan it, write it
+            Most businesses know they should be posting. Few have the time to plan it, write it
             and remember to put it up three times a week. Hiring someone is out of reach for most.
             {` ${brand.name}`} is that person, as software.
           </p>

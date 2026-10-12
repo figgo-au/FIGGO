@@ -202,6 +202,6 @@ Checked against OAIC, not blog posts. This area is mid-reform and widely misrepo
 - **The $3M small business exemption still stands.** We qualify. Sources online confidently claim it ended in December 2026; the regulator does not say that.
 - **Health providers are covered regardless of turnover** — relevant if we keep that vertical.
 - **From 10 Dec 2026**, new APP 1.7 requires privacy policies to disclose automated decision-making that significantly affects a person's rights or interests. Writing social posts almost certainly doesn't meet that bar. Phase 2 lead qualification and Phase 3 call handling plausibly do.
-- **We can voluntarily opt in to the Privacy Act** via the OAIC register. Costs almost nothing at our size, and it's a sales line — we're asking small businesses to hand us their customers' data.
+- **We can voluntarily opt in to the Privacy Act** via the OAIC register. Costs almost nothing at our size, and it's a sales line — we're asking businesses to hand us their customers' data.
 - **Privacy policy is a hard dependency for Meta app review**, not a launch-day tidy-up.
 - **Database is in Mumbai.** Marketing says Australian. Move to Sydney while it still holds nothing real.

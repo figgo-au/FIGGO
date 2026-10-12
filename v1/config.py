@@ -85,7 +85,7 @@ MAX_PUBLISH_ATTEMPTS = 3
 # --- Usage guard ---------------------------------------------------------------
 
 # A 7-day campaign measured $0.23-0.25 at Opus 5. $5/business/day is roughly 20 of those --
-# generous for a small business owner's real usage, a real backstop against a runaway
+# generous for a business owner's real usage, a real backstop against a runaway
 # client or deliberate abuse. Tune per business needs Rahman/Nikhil actually see.
 DAILY_SPEND_CAP_USD = float(os.getenv("DAILY_SPEND_CAP_USD", "5.00"))
 # How long an "in progress" turn is trusted before it's treated as abandoned (a crashed

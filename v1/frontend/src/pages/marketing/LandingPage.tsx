@@ -39,7 +39,7 @@ function Hero() {
         <div className="mx-auto max-w-3xl text-center">
           <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-night-line bg-white/5 px-3 py-1 text-xs text-night-muted animate-in fade-in slide-in-from-top-2 duration-700">
             <span className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping-soft rounded-full bg-brand-bright" /><span className="relative size-1.5 rounded-full bg-brand-bright" /></span>
-            For small businesses in {brand.country}
+            For businesses in {brand.country}
           </p>
           <h1 className="text-balance text-4xl font-semibold tracking-[-0.035em] animate-in fade-in slide-in-from-bottom-4 duration-700 sm:text-6xl sm:leading-[1.05]">
             Your social media, planned, written and posted.{' '}

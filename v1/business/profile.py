@@ -115,14 +115,14 @@ INDUSTRY_LABELS = {
     "fitness": "gym or studio",
     "retail": "retail shop",
     "professional": "professional services firm",
-    "other": "small business",      # never the literal "other": "a other in Hobart"
+    "other": "business",            # never the literal "other": "a other in Hobart"
 }
 
 
 def industry_label(industry: str | None) -> str:
     """A phrase the model can read. Unknown values pass through, rather than vanishing."""
     if not industry:
-        return "small business"
+        return "business"
     return INDUSTRY_LABELS.get(industry, industry.replace("_", " "))
 
 

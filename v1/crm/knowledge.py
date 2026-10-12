@@ -15,7 +15,7 @@ from crm.tables import KNOWLEDGE
 
 MAX_ITEMS = 120
 MAX_BODY = 4000
-MAX_TOTAL_CHARS = 40000      # ~10k tokens: plenty for a small business, cheap with caching
+MAX_TOTAL_CHARS = 40000      # ~10k tokens: plenty for one business, cheap with caching
 
 # Questions an owner can answer to get started; each answer becomes one item.
 STARTER_QUESTIONS: dict[str, list[str]] = {

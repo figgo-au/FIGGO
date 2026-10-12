@@ -106,7 +106,7 @@ export function MarketingLayout() {
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t border-night-line px-4 py-6 text-xs sm:flex-row sm:justify-between sm:px-6">
           <span>© {new Date().getFullYear()} {brand.name}</span>
-          <span>Built for small businesses in {brand.country}.</span>
+          <span>Built for businesses in {brand.country}.</span>
         </div>
       </footer>
     </div>
