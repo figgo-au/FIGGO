@@ -71,7 +71,7 @@ _VERDICT = {
 }
 VERDICT_SCHEMA = _VERDICT["schema"]
 
-_SYSTEM = ("You check AI-generated images before they are published on a small Australian "
+_SYSTEM = ("You check AI-generated images before they are published on an Australian "
            "business's Instagram. Be strict about text and about people: those are the "
            "failures that make a post misleading or embarrassing. Be practical about "
            "composition. Report only what is actually visible.")

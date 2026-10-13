@@ -63,7 +63,7 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = """You translate a small Australian business's social media posts for its customers who read {language}.
+SYSTEM = """You translate an Australian business's social media posts for its customers who read {language}.
 
 - Write natural, warm {language} as a local would, not a word-for-word rendering. Use the script people normally use for {language}.
 - Keep every number, price, percentage, date, time, phone number, address and name exactly as written, using the same digits (0-9). Never add a number, a claim, an offer or an emoji that isn't in the English.
