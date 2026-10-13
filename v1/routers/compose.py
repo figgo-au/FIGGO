@@ -13,6 +13,7 @@ import brand
 from business.profile import current_business_id, get_profile
 from content import compose
 from media import reels, story, uploads
+from routers.content import receive_video
 from store import get_store
 
 router = APIRouter()
@@ -57,6 +58,27 @@ def remove_photo(bucket: str, photo_id: str) -> dict:
     return {"ok": True}
 
 
+@router.post("/api/compose/video")
+async def add_video(file: UploadFile = File(...), bucket: str = Form("")) -> dict:
+    """The owner's finished video for a draft. Streamed to disk, checked, and given a still;
+    it's processed for the platforms when the post is made."""
+    bid = current_business_id()
+    if not bucket or not reels.own_bucket_ok(bucket, bid):
+        bucket = compose.new_bucket(bid)
+    raw = await receive_video(file, into=compose.video_dir_for(bucket))
+    try:
+        return compose.public_video(compose.register_video(bucket, raw))
+    except compose.ComposeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.delete("/api/compose/video/{bucket}/{video_id}")
+def remove_video(bucket: str, video_id: str) -> dict:
+    if not compose.remove_video(current_business_id(), bucket, video_id):
+        raise HTTPException(404, "no such video")
+    return {"ok": True}
+
+
 class WriteIn(BaseModel):
     note: str = Field(max_length=1500)
     platforms: list[str] = Field(min_length=1, max_length=3)
@@ -88,6 +110,8 @@ class ComposeIn(BaseModel):
     time: str = ""
     reel_ai: bool = True
     music_id: str | None = None
+    video: str = Field(default="", max_length=40)       # a finished video uploaded for this draft
+    fit: str = "fill"                                   # "fill" or "original" (landscape videos)
 
 
 @router.post("/api/compose")

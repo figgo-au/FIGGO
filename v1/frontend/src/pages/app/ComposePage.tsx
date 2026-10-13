@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileText, Film, ImagePlus, Loader2, Send, Smartphone, Sparkles, WandSparkles, X,
+  CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileText, Film, ImagePlus, Loader2, Send, Smartphone, Sparkles, Upload, WandSparkles, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/crm/common'
@@ -17,7 +17,7 @@ import { addDays, todayIn } from '@/lib/crm/dates'
 import { dayKey, fmt, PLATFORM_META, timeOf } from '@/lib/posts'
 import { useBusiness } from '@/lib/queries'
 import type { Platform, Post } from '@/lib/types'
-import { ACCEPT, ensureRights, pickFiles } from '@/lib/uploads'
+import { ACCEPT, ensureRights, pickFiles, pickVideo, uploadWithProgress, VIDEO_MAX_BYTES } from '@/lib/uploads'
 import { cn } from '@/lib/utils'
 
 // New post: one post the owner writes (or has the AI draft), with their own photos, sent to
@@ -30,11 +30,13 @@ interface Target { platform: Platform; available: boolean; handle: string | null
 interface Targets { live: boolean; targets: Target[] }
 interface Photo { id: string; bucket: string; url: string; low_res: boolean }
 interface Draft { instagram_caption: string; hashtags: string[]; facebook_post: string; google_business_post: string; image_headline: string }
+/** The owner's own finished video for this draft (routers/compose.py), and a local copy to preview. */
+interface Clip { id: string; bucket: string; duration: number; width: number; height: number; vertical: boolean; hdr: boolean; has_audio: boolean; preview: string }
 
 const FORMATS: { id: Format; label: string; hint: string }[] = [
   { id: 'post', label: 'Post', hint: 'One photo, or up to 10 as a carousel. Stays on your profile.' },
   { id: 'story', label: 'Story', hint: 'Full screen for 24 hours. Stories show no caption, so the picture does the talking.' },
-  { id: 'reel', label: 'Reel', hint: 'A short video made from your photos. Reels reach the most new people.' },
+  { id: 'reel', label: 'Reel', hint: 'A short video, made from your photos or your own finished video. Reels reach the most new people.' },
 ]
 const MAX_PHOTOS = 10
 
@@ -56,6 +58,9 @@ export function ComposePage() {
   const [google, setGoogle] = useState('')
   const [reelAi, setReelAi] = useState(true)
   const [musicId, setMusicId] = useState<string | null>(null)
+  const [clip, setClip] = useState<Clip | null>(null)
+  const [clipProgress, setClipProgress] = useState<number | null>(null)
+  const [fit, setFit] = useState<'fill' | 'original'>('fill')
   const [when, setWhen] = useState<When>('now')
   const today = todayIn(tz)
   const [date, setDate] = useState(addDays(today, 1))
@@ -90,6 +95,27 @@ export function ComposePage() {
     }
     setUploading(false)
   }
+  async function addVideo() {
+    if (!(await ensureRights())) return
+    const file = await pickVideo()
+    if (!file) return
+    if (file.size > VIDEO_MAX_BYTES) { toast.error(`${file.name} is over 250 MB. Export a shorter or smaller version.`); return }
+    const form = new FormData(); form.append('file', file); form.append('bucket', photos[0]?.bucket ?? '')
+    setClipProgress(0)
+    try {
+      const c = await uploadWithProgress<Omit<Clip, 'preview'>>('/api/compose/video', form, setClipProgress)
+      setClip({ ...c, preview: URL.createObjectURL(file) })
+      if (format === 'post') setFormat('reel')
+      if (format === 'story' && c.duration > 60) toast.message('Over 60 seconds, so it can only go out as a reel.')
+    } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Upload failed.') }
+    setClipProgress(null)
+  }
+  const removeClip = () => {
+    if (!clip) return
+    URL.revokeObjectURL(clip.preview)
+    void api(`/api/compose/video/${clip.bucket}/${clip.id}`, { method: 'DELETE' }).catch(() => null)
+    setClip(null)
+  }
   const move = (i: number, d: -1 | 1) => setPhotos(ps => { const n = [...ps]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n })
   const remove = (p: Photo) => { setPhotos(ps => ps.filter(x => x.id !== p.id)); void api(`/api/compose/photos/${p.bucket}/${p.id}`, { method: 'DELETE' }).catch(() => null) }
 
@@ -116,22 +142,25 @@ export function ComposePage() {
     setSending(true); setError(null)
     try {
       const post = await api<Post>('/api/compose', { method: 'POST', json: {
-        platforms: chosen, format, bucket: photos[0]?.bucket ?? '', photos: photos.map(p => p.id),
-        caption, hashtags: tagList, headline, facebook_post: perPlatform ? fb : '', google_business_post: perPlatform ? google : '',
-        when, date, time, reel_ai: reelAi, music_id: musicId,
+        platforms: chosen, format, bucket: clip?.bucket ?? photos[0]?.bucket ?? '', photos: clip ? [] : photos.map(p => p.id),
+        caption, hashtags: tagList, headline: clip ? '' : headline, facebook_post: perPlatform ? fb : '', google_business_post: perPlatform ? google : '',
+        when, date, time, reel_ai: reelAi, music_id: clip ? null : musicId, video: clip?.id ?? '', fit,
       } })
+      if (clip) URL.revokeObjectURL(clip.preview)
       void qc.invalidateQueries({ predicate: q => ['campaigns', 'stats'].includes(q.queryKey[0] as string) })
       setDone(post)
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.') }
     setSending(false)
   }
 
-  if (done) return <Done post={done} tz={tz} live={live} onAnother={() => {
-    setDone(null); setPhotos([]); setCaption(''); setTags(''); setHeadline(''); setNote(''); setFb(''); setGoogle(''); setPerPlatform(false)
+  if (done) return <Done post={done} tz={tz} live={live} sentNow={when === 'now'} onAnother={() => {
+    setDone(null); setPhotos([]); setClip(null); setCaption(''); setTags(''); setHeadline(''); setNote(''); setFb(''); setGoogle(''); setPerPlatform(false)
   }} />
 
   const needsCaption = format !== 'story'
-  const canSend = chosen.length > 0 && (photos.length > 0 || headline.trim()) && (format !== 'reel' || photos.length > 0)
+  const hasPicture = clip ? format !== 'post' : photos.length > 0 || headline.trim()
+  const canSend = chosen.length > 0 && hasPicture && (format !== 'reel' || photos.length > 0 || clip)
+    && !(clip && format === 'story' && clip.duration > 60) && clipProgress === null
     && (!needsCaption || caption.trim() || (perPlatform && (fb.trim() || google.trim())))
 
   return (
@@ -167,15 +196,38 @@ export function ComposePage() {
             <div role="radiogroup" aria-label="Post it as" className="inline-flex rounded-lg bg-muted p-1">
               {FORMATS.map(f => (
                 <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)}
-                  className={cn('rounded-md px-4 py-1.5 text-sm transition-all', format === f.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{f.label}</button>
+                  disabled={Boolean(clip) && f.id === 'post'} title={clip && f.id === 'post' ? 'A video goes out as a reel or a Story' : undefined}
+                  className={cn('rounded-md px-4 py-1.5 text-sm transition-all disabled:opacity-40', format === f.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{f.label}</button>
               ))}
             </div>
             <p className="text-xs text-muted-foreground">{FORMATS.find(f => f.id === format)!.hint}
-              {format !== 'post' && chosen.includes('google_business') && ' Google gets it as a normal post with the first photo.'}</p>
+              {format !== 'post' && chosen.includes('google_business') && ` Google gets it as a normal post with ${clip ? 'a still from the video' : 'the first photo'}.`}</p>
             {format !== 'post' && !social && <p className="text-xs text-st-failed">Stories and reels go to Instagram and Facebook. Pick one of those above.</p>}
           </Section>
 
-          <Section title="Photos" aside={`${photos.length} / ${MAX_PHOTOS}`}>
+          <Section title={clip ? 'Your video' : format === 'post' ? 'Photos' : 'Photos or your own video'} aside={clip ? `${Math.round(clip.duration)}s` : `${photos.length} / ${MAX_PHOTOS}`}>
+            {clip ? (
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <video src={clip.preview} controls playsInline muted className="aspect-[9/16] w-36 shrink-0 self-center rounded-lg bg-black object-contain sm:self-start" />
+                <div className="min-w-0 flex-1 space-y-2 text-sm">
+                  <p className="text-muted-foreground">Your finished video, posted as it is. We only convert it so every platform takes it{clip.hdr ? ' (and adjust its HDR colours, which phones record but feeds show grey)' : ''}{clip.has_audio ? '' : '. It has no sound, so it goes out silent'}.</p>
+                  {format === 'story' && clip.duration > 60 && <p className="text-st-failed">Stories can be up to 60 seconds. Post it as a reel instead.</p>}
+                  {!clip.vertical && (
+                    <label className="flex items-start justify-between gap-3 rounded-lg bg-subtle p-3">
+                      <span><span className="font-medium">Fill the phone screen</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">Your video is {clip.width > clip.height ? 'landscape' : 'square'}. We place it whole on a tall frame over a soft blur of itself, instead of black bars.</span></span>
+                      <Switch checked={fit === 'fill'} onCheckedChange={v => setFit(v ? 'fill' : 'original')} aria-label="Fill the phone screen" className="mt-0.5" />
+                    </label>
+                  )}
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={removeClip}><X />Remove video</Button>
+                </div>
+              </div>
+            ) : clipProgress !== null ? (
+              <div className="space-y-1.5 rounded-lg border p-3" role="status" aria-live="polite">
+                <p className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />{clipProgress < 1 ? `Uploading your video… ${Math.round(clipProgress * 100)}%` : 'Checking your video…'}</p>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.round(clipProgress * 100)}%` }} /></div>
+              </div>
+            ) : (<>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((p, i) => (
                 <div key={p.id} className="group relative aspect-square overflow-hidden rounded-lg border bg-muted">
@@ -204,7 +256,11 @@ export function ComposePage() {
                 : photos.length > 1 ? 'Several photos make a carousel on Instagram and an album on Facebook.'
                 : 'Used as it is: we only correct the lighting. No photo? Write some words for the picture and we make a branded graphic.'}
             </p>
-            {(format === 'reel' || (format === 'story' && photos.length > 1)) && (
+            {format !== 'post' && !photos.length && (
+              <Button type="button" size="sm" variant="outline" onClick={addVideo}><Upload />Or upload your finished video</Button>
+            )}
+            </>)}
+            {!clip && clipProgress === null && (format === 'reel' || (format === 'story' && photos.length > 1)) && (
               <div className="space-y-3 rounded-lg bg-subtle p-3">
                 <label className="flex items-start justify-between gap-3 text-sm">
                   <span><span className="flex items-center gap-1.5 font-medium"><WandSparkles className="size-4 text-brand" />Let the AI direct it</span>
@@ -234,7 +290,7 @@ export function ComposePage() {
               <div className="flex justify-between text-xs text-muted-foreground"><span>{tagList.length} hashtag{tagList.length === 1 ? '' : 's'}</span><span className="tabular-nums">{`${caption}\n\n${tagList.join(' ')}`.trim().length} / 2200</span></div>
               <Input value={tags} onChange={e => setTags(e.target.value)} placeholder="#BalmainRealEstate #OpenHome" aria-label="Hashtags" className="text-base sm:text-sm" />
             </div>
-            {format !== 'reel' && (
+            {format !== 'reel' && !clip && (
               <div className="space-y-1.5">
                 <Label htmlFor="c-head">Words on the picture <span className="font-normal text-muted-foreground">(optional)</span></Label>
                 <Input id="c-head" value={headline} onChange={e => setHeadline(e.target.value)} maxLength={56} placeholder="e.g. Open home Saturday" className="text-base sm:text-sm" />
@@ -277,7 +333,7 @@ export function ComposePage() {
           </div>
         </form>
 
-        <Preview format={format} photos={photos} caption={caption} tags={tagList} headline={headline} />
+        <Preview format={format} photos={photos} clip={clip} fit={fit} caption={caption} tags={tagList} headline={headline} />
       </div>
     </div>
   )
@@ -293,18 +349,24 @@ function Section({ title, aside, children }: { title: string; aside?: string; ch
 }
 
 /** A rough phone view: the picture at its real shape, the words under it. */
-function Preview({ format, photos, caption, tags, headline }: { format: Format; photos: Photo[]; caption: string; tags: string[]; headline: string }) {
+function Preview({ format, photos, clip, fit, caption, tags, headline }: {
+  format: Format; photos: Photo[]; clip: Clip | null; fit: 'fill' | 'original'; caption: string; tags: string[]; headline: string
+}) {
   const tall = format !== 'post'
   return (
     <aside className="hidden lg:block">
       <div className="sticky top-6 space-y-2">
         <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Smartphone className="size-3.5" />Preview</p>
         <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-          <div className={cn('relative bg-muted', tall ? 'aspect-[9/16]' : 'aspect-[4/5]')}>
-            {photos[0] ? <img src={photos[0].url} alt="" className="size-full object-cover" /> : (
+          <div className={cn('relative overflow-hidden bg-muted', tall ? 'aspect-[9/16]' : 'aspect-[4/5]')}>
+            {clip ? (<>
+              {/* A soft blur of the video behind it, as "Fill the phone screen" will post it. */}
+              {fit === 'fill' && !clip.vertical && <video src={clip.preview} muted autoPlay loop playsInline aria-hidden className="absolute inset-0 size-full scale-110 object-cover blur-xl brightness-90" />}
+              <video src={clip.preview} muted autoPlay loop playsInline className={cn('relative size-full object-contain', (fit === 'original' || clip.vertical) && 'bg-black')} />
+            </>) : photos[0] ? <img src={photos[0].url} alt="" className="size-full object-cover" /> : (
               <div className="grid size-full place-items-center bg-brand p-6 text-center text-lg font-semibold text-brand-foreground">{headline || 'Your picture'}</div>
             )}
-            {photos[0] && headline && format !== 'reel' && (
+            {!clip && photos[0] && headline && format !== 'reel' && (
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-10 text-base font-semibold text-white">{headline}</div>
             )}
             {format === 'reel' && <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white"><Film className="size-3" />Reel</span>}
@@ -320,20 +382,24 @@ function Preview({ format, photos, caption, tags, headline }: { format: Format; 
   )
 }
 
-function Done({ post, tz, live, onAnother }: { post: Post; tz: string; live: boolean; onAnother: () => void }) {
+function Done({ post, tz, live, sentNow, onAnother }: { post: Post; tz: string; live: boolean; sentNow: boolean; onAnother: () => void }) {
   const results = Object.entries(post.results ?? {})
-  const making = post.creative?.video?.status === 'rendering'
+  const preparing = post.creative?.video?.status === 'rendering'
+  // "Making your video" only when it's waiting to go out right now; a draft or a scheduled
+  // post says what it is, and that the video is being prepared meanwhile.
+  const waiting = preparing && sentNow && post.status === 'scheduled'
   const title = post.status === 'published' ? (live ? 'Posted' : 'Posted (test mode)')
-    : making ? 'Making your video' : post.status === 'scheduled' ? 'Scheduled' : post.status === 'awaiting_approval' ? 'Saved as a draft' : 'Not posted'
+    : waiting ? 'Making your video' : post.status === 'scheduled' ? 'Scheduled' : post.status === 'awaiting_approval' ? 'Saved as a draft' : 'Not posted'
+  const when = `${fmt(post.scheduled_at, tz, { weekday: 'long', day: 'numeric', month: 'long' })} at ${timeOf(post.scheduled_at, tz)}.`
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-8">
       <div className="rounded-2xl border bg-card p-8 text-center animate-in fade-in zoom-in-95">
-        {making ? <Loader2 className="mx-auto size-12 animate-spin text-brand" /> : <CheckCircle2 className={cn('mx-auto size-12', post.status === 'failed' ? 'text-st-failed' : 'text-st-published')} />}
+        {waiting ? <Loader2 className="mx-auto size-12 animate-spin text-brand" /> : <CheckCircle2 className={cn('mx-auto size-12', post.status === 'failed' ? 'text-st-failed' : 'text-st-published')} />}
         <h1 className="mt-4 text-2xl font-semibold">{title}</h1>
         <p className="mt-2 text-muted-foreground">
-          {making ? 'It takes about half a minute. It goes out as soon as it’s ready; you can leave this page.'
+          {waiting ? 'Usually under a minute (longer for big or 4K videos). It goes out as soon as it’s ready; you can leave this page.'
             : post.status === 'published' ? 'It’s out.' : post.status === 'failed' ? (post.error ?? 'It didn’t go out.')
-            : `${fmt(post.scheduled_at, tz, { weekday: 'long', day: 'numeric', month: 'long' })} at ${timeOf(post.scheduled_at, tz)}.`}
+            : preparing ? `${when} We’re preparing the video meanwhile.` : when}
         </p>
         {results.length > 0 && (
           <ul className="mx-auto mt-4 max-w-sm space-y-1 text-left text-sm">

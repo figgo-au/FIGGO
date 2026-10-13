@@ -4,6 +4,7 @@ Signed-in only; posts are reached through the business's own store."""
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -95,13 +96,21 @@ def delete_music(track_id: str) -> dict:
     return {"ok": True}
 
 
-@router.post("/api/posts/{post_id}/video")
-async def upload_video(post_id: str, file: UploadFile = File(...), publish_as: str = Form("reel")) -> dict:
-    post = _post(post_id)
-    _editable(post)
-    if (file.content_type or "") not in reels.UPLOAD_TYPES:
+VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mpeg", ".mpg")
+
+
+async def receive_video(file: UploadFile, into: Path | None = None) -> Path:
+    """Stream an uploaded video to disk in 1 MB pieces (never whole in memory), refusing
+    anything that isn't a video or is over the size limit. Some phones send no content type
+    (or a generic one), so the file's extension counts too."""
+    suffix = Path(file.filename or "upload.mp4").suffix.lower() or ".mp4"
+    if (file.content_type or "") not in reels.UPLOAD_TYPES and suffix not in VIDEO_SUFFIXES:
         raise HTTPException(400, "Upload an MP4 or MOV video.")
-    tmp = Path(tempfile.mkstemp(suffix=Path(file.filename or "upload.mp4").suffix or ".mp4")[1])
+    if into is not None:
+        into.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(suffix=suffix if suffix in VIDEO_SUFFIXES else ".mp4", dir=into)
+    os.close(fd)
+    tmp = Path(name)
     size = 0
     with tmp.open("wb") as out:
         while chunk := await file.read(1024 * 1024):
@@ -109,13 +118,57 @@ async def upload_video(post_id: str, file: UploadFile = File(...), publish_as: s
             if size > reels.MAX_UPLOAD_BYTES:
                 out.close()
                 tmp.unlink(missing_ok=True)
-                raise HTTPException(413, "That video is over 250 MB. Export a shorter or smaller version.")
+                raise HTTPException(413, f"That video is over {reels.MAX_UPLOAD_BYTES // 1024 // 1024} MB. "
+                                         "Export a shorter or smaller version.")
             out.write(chunk)
     if size == 0:
         tmp.unlink(missing_ok=True)
         raise HTTPException(400, "That file is empty.")
-    reels.save_upload(get_store(), post, tmp, publish_as=publish_as)
+    return tmp
+
+
+@router.post("/api/posts/{post_id}/video")
+async def upload_video(post_id: str, file: UploadFile = File(...), publish_as: str = Form("reel"),
+                       fit: str = Form("fill")) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    tmp = await receive_video(file)
+    reels.save_upload(get_store(), post, tmp, publish_as=publish_as, fit=fit)
     return {"video": reels.info(get_store().get_post(post_id))}
+
+
+@router.get("/api/posts/{post_id}/video/covers")
+def video_covers(post_id: str) -> dict:
+    post = _post(post_id)
+    try:
+        found = reels.covers(post)
+    except ValueError as exc:
+        raise HTTPException(500, str(exc)) from exc
+    return {"covers": [{"at": c["at"], "url": f"/media/{post_id}/covers/{i}.jpg?v={Path(c['path']).stem}"}
+                       for i, c in enumerate(found)],
+            "cover_at": (reels.info(post) or {}).get("cover_at")}
+
+
+@router.get("/media/{post_id}/covers/{number}.jpg")
+def video_cover_file(post_id: str, number: int):
+    found = reels.covers(_post(post_id))
+    if not 0 <= number < len(found):
+        raise HTTPException(404, "no such frame")
+    return FileResponse(found[number]["path"], media_type="image/jpeg")
+
+
+class CoverIn(BaseModel):
+    at: float = Field(ge=0)
+
+
+@router.put("/api/posts/{post_id}/video/cover")
+def set_video_cover(post_id: str, body: CoverIn) -> dict:
+    post = _post(post_id)
+    _editable(post)
+    try:
+        return {"video": reels.info(reels.set_cover(get_store(), post, body.at))}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 class PublishAsIn(BaseModel):

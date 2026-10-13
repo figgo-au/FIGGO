@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { api, ApiError } from './api'
+import { api, ApiError, errorText } from './api'
 
 // Photo uploads (brand kit and campaign photos). Same limits as the server checks, so a
 // file that would be refused is caught before it is sent: brand.py / media/uploads.py.
@@ -64,4 +64,38 @@ export async function ensureRights(): Promise<boolean> {
   if (!window.confirm(s.rights_text)) return false
   await api('/api/brand/settings', { method: 'PUT', json: { rights_acknowledged: true } })
   return true
+}
+
+/** POST a form with upload progress (0-1), for big files such as videos: fetch() can't
+ *  report how much has been sent. Same-origin, so the session cookie goes with it, and
+ *  errors come back as the same ApiError with the server's message as api() gives. */
+export function uploadWithProgress<T>(url: string, form: FormData, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.withCredentials = true
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
+    xhr.onload = () => {
+      let body: unknown = null
+      try { body = JSON.parse(xhr.responseText) } catch { body = null }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T)
+      else reject(new ApiError(errorText(body, xhr.status), xhr.status, null))
+    }
+    xhr.onerror = () => reject(new ApiError('The upload was interrupted. Check your connection and try again.', 0, null))
+    xhr.send(form)
+  })
+}
+
+export const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/x-m4v,video/webm,video/3gpp,.mp4,.mov,.m4v,.webm,.3gp'
+export const VIDEO_MAX_BYTES = 250 * 1024 * 1024
+
+/** Opens the file picker for one video. */
+export function pickVideo(): Promise<File | null> {
+  return new Promise(resolve => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = VIDEO_ACCEPT
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    input.click()
+  })
 }

@@ -41,7 +41,7 @@ export interface Post {
 /** The post's creative spec (campaigns/creative.py). Absent on posts saved before it existed. */
 export interface Creative {
   family?: 'offer' | 'local' | 'insight' | 'advice' | 'people' | 'proof'
-  source?: 'customer_photo' | 'business_photo' | 'ai_generated' | 'graphic'
+  source?: 'customer_photo' | 'business_photo' | 'ai_generated' | 'graphic' | 'customer_video'
   micro_label?: string
   labels?: string[]
   why_no_picture?: string

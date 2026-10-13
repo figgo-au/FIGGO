@@ -219,7 +219,9 @@ function Picture({ post, editable }: { post: Post; editable: boolean }) {
         {post.image_brief && !(c?.photo_request && c.photo_request_status === 'open') && (
           <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Photo idea:</span> {post.image_brief}</p>
         )}
-        {post.source === 'own' && <p className="text-xs text-muted-foreground">Your own photo, as you posted it. To use a different one, make a new post.</p>}
+        {post.source === 'own' && <p className="text-xs text-muted-foreground">{c?.source === 'customer_video'
+          ? 'A still from your video. Google gets this picture; Instagram and Facebook get the video.'
+          : 'Your own photo, as you posted it. To use a different one, make a new post.'}</p>}
         {editable && post.source !== 'own' && (
           <div className="space-y-2 pt-1">
             <div className="grid gap-2">

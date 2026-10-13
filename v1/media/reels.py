@@ -34,7 +34,7 @@ STORY_MAX_SECONDS = 60     # Instagram and Facebook video Stories
 REEL_SIZE = (video.W, video.H)
 REEL_FPS = video.FPS
 MAX_UPLOAD_BYTES = 250 * 1024 * 1024
-UPLOAD_TYPES = {"video/mp4", "video/quicktime", "video/x-m4v", "video/webm", "video/mpeg"}
+UPLOAD_TYPES = {"video/mp4", "video/quicktime", "video/x-m4v", "video/webm", "video/mpeg", "video/3gpp"}
 OWN_BUCKET = "own-"        # upload buckets of New post drafts: own-<business>-<token>
 
 
@@ -179,7 +179,8 @@ def start_reel(store, post: dict, business_id: str, profile: dict, *, captions: 
     captions = [(c or "").strip()[:90] for c in captions]
     current = _set(store, post["id"], kind="reel", status="rendering", error=None, path=None, poster=None,
                    publish_as=publish_as, photos=len(chosen), photo_refs=[c["ref"] for c in chosen],
-                   captions=captions, ai={"wanted": ai}, picked=bool(photos),
+                   captions=captions, ai={"wanted": ai}, picked=bool(photos), fit=None, filled=None,
+                   source=None, cover_at=None,
                    music={"id": track["id"], "name": track["name"]} if track else None)
     out = video_dir() / f"{post['id']}.mp4"
     autogen._background(_make, store, post["id"], chosen, captions, ai, not photos, end_line, publish_as,
@@ -236,19 +237,24 @@ def _make(store, post_id: str, chosen: list[dict], captions: list[str], ai: bool
         _set(store, post_id, status="failed", error=str(exc)[:300])
 
 
-def save_upload(store, post: dict, upload_path: Path, *, publish_as: str = "reel") -> dict:
-    """Process an uploaded video (already streamed to `upload_path`) in the background."""
+def save_upload(store, post: dict, upload_path: Path, *, publish_as: str = "reel", fit: str = "fill") -> dict:
+    """Process an uploaded video (already streamed to `upload_path`) in the background.
+    `fit`: "fill" puts a landscape or square clip on a full 9:16 frame over a blur of
+    itself; "original" keeps its shape (media/video.normalise_upload)."""
     out = video_dir() / f"{post['id']}.mp4"
     current = _set(store, post["id"], kind="upload", status="rendering", error=None, path=None, poster=None,
-                   publish_as=publish_as if publish_as in ("reel", "story") else "reel")
-    autogen._background(_normalise, store, post["id"], upload_path, out, name=f"video-{post['id']}")
+                   publish_as=publish_as if publish_as in ("reel", "story") else "reel",
+                   fit=fit if fit in ("fill", "original") else "fill", cover_at=None, photos=None,
+                   photo_refs=None, captions=None, ai=None, music=None)
+    autogen._background(_normalise, store, post["id"], upload_path, out, fit, name=f"video-{post['id']}")
     return current
 
 
-def _normalise(store, post_id: str, src: Path, out: Path) -> None:
+def _normalise(store, post_id: str, src: Path, out: Path, fit: str = "fill") -> None:
     try:
-        meta = video.normalise_upload(src, out)
-        _set(store, post_id, status="ready", path=meta["path"], poster=meta["poster"], duration=round(meta["duration"], 1))
+        meta = video.normalise_upload(src, out, fit=fit)
+        _set(store, post_id, status="ready", path=meta["path"], poster=meta["poster"], duration=round(meta["duration"], 1),
+             width=meta["width"], height=meta["height"], filled=meta["filled"], source=meta["source"])
     except Exception as exc:
         log.warning("uploaded video rejected for %s: %s", post_id, exc)
         _set(store, post_id, status="failed", error=str(exc)[:300])
@@ -257,6 +263,45 @@ def _normalise(store, post_id: str, src: Path, out: Path) -> None:
             src.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+COVER_CHOICES = 6
+
+
+def _cover_dir() -> Path:
+    return video_dir() / "covers"
+
+
+def covers(post: dict) -> list[dict]:
+    """A few frames from across the post's ready video to choose its cover from:
+    [{"at": seconds, "path"}]. Made once per video and reused."""
+    v = ready_video(post)
+    if not v:
+        return []
+    seconds = float(v.get("duration") or 0)
+    if seconds <= 0:
+        return []
+    stamp = int(Path(v["path"]).stat().st_mtime)
+    out = []
+    for i in range(COVER_CHOICES):
+        at = round(0.3 + (seconds - 0.6) * i / (COVER_CHOICES - 1), 2)
+        path = _cover_dir() / f"{post['id']}-{stamp}-{i}.jpg"
+        if not path.exists():
+            video.frame_at(Path(v["path"]), at, path)
+        out.append({"at": at, "path": str(path)})
+    return out
+
+
+def set_cover(store, post: dict, at: float) -> dict:
+    """Use the frame at `at` seconds as the video's cover (Instagram's thumbnail, and what the
+    Reels grid shows)."""
+    v = ready_video(post)
+    if not v:
+        raise ValueError("This post has no finished video yet.")
+    at = min(max(0.0, float(at)), max(0.0, float(v.get("duration") or 0) - 0.1))
+    poster = Path(v["path"]).with_suffix(".jpg")
+    video.frame_at(Path(v["path"]), at, poster)
+    return _set(store, post["id"], poster=str(poster), cover_at=round(at, 2))
 
 
 def set_publish_as(store, post_id: str, publish_as: str) -> dict:

@@ -6,8 +6,9 @@ flash offer. This is the owner saying "post this, there, now (or at 6pm Friday)"
 
     where    Instagram, Facebook, Google Business Profile -- whichever this business can
              post to (publishing.targets says which, and through which account)
-    as       a post (one photo, or a carousel of up to 10), a Story, or a Reel made from
-             the photos (media/reels.py, with the AI director if they want it)
+    as       a post (one photo, or a carousel of up to 10), a Story, or a Reel -- made from
+             the photos (media/reels.py, with the AI director if they want it), or their own
+             finished video, uploaded as it is
     words    one caption, optionally different for Facebook and Google; "Write it for me"
              drafts them from a line or two (`write`)
     picture  their own photos as they are (lighting corrected only), with an optional
@@ -39,7 +40,7 @@ import brand
 import config
 from campaigns import rules
 from core import clock
-from media import compositor, enhance, reels, uploads
+from media import compositor, enhance, reels, uploads, video
 from media import rules as media_rules
 from store import new_id
 
@@ -111,6 +112,66 @@ def _photos(business_id: str, bucket: str, ids: list[str]) -> list[dict]:
     return found
 
 
+# --- a finished video ------------------------------------------------------------------------
+
+def video_dir_for(bucket: str) -> Path:
+    safe = "".join(c for c in bucket if c.isalnum() or c in "-_")
+    return config.MEDIA_DIR / "compose_videos" / safe
+
+
+def register_video(bucket: str, raw: Path) -> dict:
+    """A finished video the owner just uploaded for a draft (already streamed to `raw` inside
+    the draft's folder): checked it's a video of a usable length, given an id and a still
+    for the post's picture. Processed for the platforms only once the post is made."""
+    try:
+        info = video.stream_info(raw)
+        video.check_length(info["duration"])
+    except ValueError as exc:
+        raw.unlink(missing_ok=True)
+        raise ComposeError(str(exc)) from exc
+    vid = f"video_{uuid.uuid4().hex[:10]}"
+    path = raw.with_name(f"{vid}{raw.suffix}")
+    raw.replace(path)
+    try:
+        poster = video.frame_at(path, min(0.5, info["duration"] / 2), path.with_suffix(".jpg"), hdr=info["hdr"])
+    except ValueError as exc:
+        path.unlink(missing_ok=True)
+        raise ComposeError(str(exc)) from exc
+    meta = {"id": vid, "bucket": bucket, "path": str(path), "poster": str(poster),
+            "duration": round(info["duration"], 1), "width": info["width"], "height": info["height"],
+            "hdr": info["hdr"], "has_audio": info["has_audio"],
+            "vertical": info["width"] / max(1, info["height"]) <= video.VERTICAL}
+    path.with_suffix(".json").write_text(json.dumps(meta), encoding="utf-8")
+    return meta
+
+
+def _video(business_id: str, bucket: str, vid: str) -> dict:
+    if not reels.own_bucket_ok(bucket, business_id) or not vid.replace("_", "").isalnum():
+        raise ComposeError("That video belongs to another draft. Upload it again.")
+    meta_path = video_dir_for(bucket) / f"{vid}.json"
+    if not meta_path.exists():
+        raise ComposeError("That video is missing. Upload it again.")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not Path(meta["path"]).exists():
+        raise ComposeError("That video is missing. Upload it again.")
+    return meta
+
+
+def remove_video(business_id: str, bucket: str, vid: str) -> bool:
+    try:
+        meta = _video(business_id, bucket, vid)
+    except ComposeError:
+        return False
+    for key in ("path", "poster"):
+        Path(meta[key]).unlink(missing_ok=True)
+    (video_dir_for(bucket) / f"{vid}.json").unlink(missing_ok=True)
+    return True
+
+
+def public_video(meta: dict) -> dict:
+    return {k: meta[k] for k in ("id", "bucket", "duration", "width", "height", "hdr", "has_audio", "vertical")}
+
+
 def _plain(path: str) -> Image.Image:
     """A photo as the post's 4:5 picture: upright, lighting corrected, nothing else changed."""
     with Image.open(path) as raw:
@@ -166,10 +227,21 @@ def create(store, business_id: str, profile: dict, req: dict) -> dict:
     if fmt in ("story", "reel") and not any(p in ("instagram", "facebook") for p in platforms):
         raise ComposeError("Stories and reels go to Instagram and Facebook. Pick one of those, or post it as a post.")
     photos = _photos(business_id, req.get("bucket") or "", req.get("photos") or [])
+    clip = _video(business_id, req.get("bucket") or "", req["video"]) if req.get("video") else None
     headline = " ".join((req.get("headline") or "").split())
-    if fmt == "reel" and not photos:
-        raise ComposeError("A reel is made from your photos. Add at least one.")
-    if not photos and not headline:
+    if clip:
+        if photos:
+            raise ComposeError("Use your photos or your video, not both.")
+        if fmt == "post":
+            raise ComposeError("A video goes out as a reel or a Story.")
+        try:
+            video.check_length(clip["duration"], story=fmt == "story")
+        except ValueError as exc:
+            raise ComposeError(f"{exc} Post it as a reel instead." if fmt == "story" else str(exc)) from exc
+        headline = ""                      # nothing is set on a finished video
+    if fmt == "reel" and not photos and not clip:
+        raise ComposeError("A reel is made from your photos or your own video. Add one.")
+    if not photos and not clip and not headline:
         raise ComposeError("Add a photo, or some words for the picture.")
 
     caption = (req.get("caption") or "").strip()
@@ -180,7 +252,7 @@ def create(store, business_id: str, profile: dict, req: dict) -> dict:
     if when_kind not in ("now", "schedule", "draft"):
         raise ComposeError("Post it now, schedule it, or save it as a draft.")
     at = _when(when_kind, req.get("date") or "", req.get("time") or "", tz, now)
-    image_story = fmt == "story" and len(photos) <= 1      # several photos make a video Story
+    image_story = fmt == "story" and len(photos) <= 1 and not clip   # several photos make a video Story
     candidate = {
         "platforms": platforms,
         "instagram_caption": caption,
@@ -199,7 +271,12 @@ def create(store, business_id: str, profile: dict, req: dict) -> dict:
     refs = [f"upload:{req['bucket']}:{p['id']}" for p in photos] if photos else []
     creative: dict = {"source": "customer_photo" if photos else "graphic", "format": "single", "labels": [],
                       "photo_refs": refs, "plain_photo": bool(photos) and not headline}
-    if photos:
+    if clip:
+        # The video's own still is the post's picture: what Google Business gets, and what the
+        # calendar shows.
+        creative.update(source="customer_video", plain_photo=True)
+        media_path = _save_jpeg(_plain(clip["poster"]), post_id)
+    elif photos:
         first = _plain(photos[0]["path"])
         if headline:
             media_path = str(compositor.render(post={**candidate, "id": post_id, "creative": {}}, style=style,
@@ -234,7 +311,12 @@ def create(store, business_id: str, profile: dict, req: dict) -> dict:
     head["post_ids"] = [p["id"] for p in posts] + [post_id]
     store.save_campaign(head, [post])
 
-    if fmt == "reel" or (fmt == "story" and not image_story):
+    if clip:
+        reels.save_upload(store, store.get_post(post_id), Path(clip["path"]),
+                          publish_as="story" if fmt == "story" else "reel", fit=req.get("fit") or "fill")
+        Path(clip["poster"]).unlink(missing_ok=True)
+        (video_dir_for(req["bucket"]) / f"{clip['id']}.json").unlink(missing_ok=True)
+    elif fmt == "reel" or (fmt == "story" and not image_story):
         reels.start_reel(store, store.get_post(post_id), business_id, profile, photos=refs,
                          ai=bool(req.get("reel_ai", True)), music_id=req.get("music_id") or None,
                          publish_as="story" if fmt == "story" else "reel",

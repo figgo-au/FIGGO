@@ -411,21 +411,118 @@ def has_audio(path: Path) -> bool:
     return "Audio:" in done.stderr.decode("utf-8", "replace")
 
 
-def normalise_upload(src: Path, out_path: Path) -> dict:
-    """Make an uploaded video publishable everywhere: H.264, yuv420p, AAC audio kept, at most
-    1080 wide, +faststart. iPhones record HEVC, which Instagram's API rejects."""
-    info = probe(src)
-    if info["duration"] and not MIN_SECONDS <= info["duration"] <= MAX_SECONDS:
-        raise ValueError(f"Videos need to be between {MIN_SECONDS} and {MAX_SECONDS} seconds long "
-                         f"(this one is {info['duration']:.0f}s).")
+# --- the owner's own finished video ------------------------------------------------------
+
+VERTICAL = 0.62           # width / height at or below this already fills a phone screen
+FPS_RANGE = (23, 60)      # Instagram's accepted frame rates; anything else becomes 30
+MAX_RATE = "8M"           # keeps a 60 s Story under Instagram's 100 MB and every platform's caps
+HDR_TRANSFERS = ("arib-std-b67", "smpte2084")   # HLG (iPhone) and PQ
+# HDR to ordinary (SDR) video. Without it an iPhone's HDR clip comes out grey and flat.
+TONEMAP = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
+           "zscale=t=bt709:m=bt709:r=tv")
+_filters: set[str] | None = None
+
+
+def _has_filter(name: str) -> bool:
+    global _filters
+    if _filters is None:
+        done = subprocess.run([_ffmpeg(), "-hide_banner", "-filters"], capture_output=True, timeout=60)
+        _filters = {ln.split()[1] for ln in done.stdout.decode("utf-8", "replace").splitlines()
+                    if len(ln.split()) > 2 and ln.startswith(" ")}
+    return name in _filters
+
+
+def stream_info(path: Path) -> dict:
+    """What a video file is, read from ffmpeg's own description of it (the imageio-ffmpeg
+    wheel has no ffprobe): the size it is *shown* at (phones store portrait video sideways
+    with a rotation flag), duration, frame rate, codec, whether it's HDR and has sound.
+    Raises ValueError for anything that isn't a readable video."""
+    import re
+    done = subprocess.run([_ffmpeg(), "-hide_banner", "-i", str(path)], capture_output=True, timeout=120)
+    err = done.stderr.decode("utf-8", "replace")
+    line = next((ln for ln in err.splitlines() if ": Video:" in ln), None)
+    size = re.search(r", (\d{2,5})x(\d{2,5})[ ,\[]", line or "")
+    if not line or not size:
+        raise ValueError("That file isn't a video we can read.")
+    w, h = int(size.group(1)), int(size.group(2))
+    rotation = re.search(r"rotation of (-?[\d.]+) degrees", err)
+    if rotation and round(abs(float(rotation.group(1)))) % 180 == 90:
+        w, h = h, w
+    dur = re.search(r"Duration: (\d+):(\d+):([\d.]+)", err)
+    fps = re.search(r"([\d.]+) fps", line)
+    # The pixel format and its colour description: "yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)".
+    colour = re.search(r"(?:yuv|yuvj|p01|nv|gbr)\w*\(([^()]*)\)", line)
+    transfer = colour.group(1).split("/")[-1].split(",")[0].strip() if colour else ""
+    return {"width": w, "height": h,
+            "duration": int(dur.group(1)) * 3600 + int(dur.group(2)) * 60 + float(dur.group(3)) if dur else 0.0,
+            "fps": float(fps.group(1)) if fps else 0.0, "codec": line.split(": Video:")[1].split()[0].strip(","),
+            "hdr": transfer in HDR_TRANSFERS, "has_audio": ": Audio:" in err}
+
+
+def frame_at(path: Path, seconds: float, out: Path, *, hdr: bool = False) -> Path:
+    """One frame of a video as a JPEG (upright; tone-mapped when it's HDR)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    vf = [TONEMAP] if hdr and _has_filter("zscale") else []
+    vf.append("scale='min(1080,iw)':-2")
+    done = subprocess.run([_ffmpeg(), "-y", "-ss", f"{max(0.0, seconds):.2f}", "-i", str(path), "-frames:v", "1",
+                           "-vf", ",".join(vf), "-q:v", "3", str(out)], capture_output=True, timeout=120)
+    if done.returncode != 0 or not out.exists():
+        raise ValueError("We couldn't read a frame from that video.")
+    return out
+
+
+def check_length(seconds: float, *, story: bool = False) -> None:
+    longest = 60 if story else MAX_SECONDS
+    if not MIN_SECONDS <= seconds <= longest:
+        what = "A Story video" if story else "Videos"
+        raise ValueError(f"{what} need to be between {MIN_SECONDS} and {longest} seconds long "
+                         f"(this one is {seconds:.0f}s).")
+
+
+def normalise_upload(src: Path, out_path: Path, *, fit: str = "fill") -> dict:
+    """Make an owner's finished video publishable everywhere, changing as little as possible:
+    H.264 / yuv420p / AAC, at most 1080 wide, constant 23-60 fps, under 8 Mbps, +faststart.
+
+    - iPhones record HEVC (which Instagram's API rejects) and, by default, HDR, which comes
+      out grey unless it's tone-mapped -- done here when the clip says it's HDR.
+    - Portrait clips stored sideways are turned upright (ffmpeg applies the rotation flag).
+    - fit="fill": a landscape or square clip is placed whole on a 1080x1920 frame over a soft,
+      darkened blur of itself, instead of the black bars Reels and Stories would add.
+      fit="original" keeps its own shape. An already-vertical clip is the same either way.
+    - A clip with no sound gets a silent track, like every reel we make."""
+    info = stream_info(src)
+    if info["duration"]:
+        check_length(info["duration"])
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [_ffmpeg(), "-y", "-i", str(src), "-vf", "scale='min(1080,iw)':-2",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out_path)]
-    done = subprocess.run(cmd, capture_output=True, timeout=600)
+    pre = []
+    if info["hdr"]:
+        if _has_filter("zscale"):
+            pre.append(TONEMAP)
+        else:
+            log.warning("HDR video but this ffmpeg has no zscale; colours may look flat")
+    if info["fps"] and not FPS_RANGE[0] <= info["fps"] <= FPS_RANGE[1]:
+        pre.append("fps=30")
+    head = ",".join(pre + [""]) if pre else ""
+    vertical = info["width"] / max(1, info["height"]) <= VERTICAL
+    if fit == "fill" and not vertical:
+        graph = (f"[0:v]{head}split=2[a][b];"
+                 f"[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=12:2,"
+                 f"scale={W}:{H},eq=brightness=-0.06[bg];"
+                 f"[b]scale={W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]")
+    else:
+        graph = f"[0:v]{head}scale='min({W},iw)':-2,format=yuv420p[v]"
+    audio_in = [] if info["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+    audio_map = ["-map", "0:a:0"] if info["has_audio"] else ["-map", "1:a:0", "-shortest"]
+    cmd = [_ffmpeg(), "-y", "-i", str(src), *audio_in, "-filter_complex", graph, "-map", "[v]", *audio_map,
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", MAX_RATE, "-bufsize", "16M",
+           "-profile:v", "high", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+           "-color_trc", "bt709", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", str(out_path)]
+    done = subprocess.run(cmd, capture_output=True, timeout=900)
     if done.returncode != 0:
+        log.warning("ffmpeg refused an upload: %s", done.stderr.decode("utf-8", "replace")[-400:])
         raise ValueError("We couldn't process that video. Try exporting it again as an MP4.")
-    poster = out_path.with_suffix(".jpg")
-    subprocess.run([_ffmpeg(), "-y", "-ss", "0.5", "-i", str(out_path), "-frames:v", "1",
-                    "-q:v", "3", str(poster)], capture_output=True, timeout=120)
-    return {**probe(out_path), "path": str(out_path), "poster": str(poster) if poster.exists() else None}
+    poster = frame_at(out_path, min(0.5, info["duration"] / 2 if info["duration"] else 0.5), out_path.with_suffix(".jpg"))
+    after = stream_info(out_path)
+    return {**after, "path": str(out_path), "poster": str(poster),
+            "source": {k: info[k] for k in ("width", "height", "fps", "codec", "hdr", "has_audio")},
+            "filled": fit == "fill" and not vertical}

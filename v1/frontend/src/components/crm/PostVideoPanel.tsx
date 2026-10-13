@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Clapperboard, Film, Loader2, Music, RefreshCw, Trash2, Upload, WandSparkles } from 'lucide-react'
+import { Check, Clapperboard, Film, ImageIcon, Loader2, Music, RefreshCw, Trash2, Upload, WandSparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/crm/api'
 import type { Post } from '@/lib/types'
+import { uploadWithProgress, VIDEO_ACCEPT, VIDEO_MAX_BYTES } from '@/lib/uploads'
 import { cn } from '@/lib/utils'
 
 // A post's video: a reel made from the business's own photos, or a finished video the owner
@@ -20,6 +21,7 @@ interface VideoInfo {
   publish_as: 'reel' | 'story'; error?: string | null; photos?: number; photo_refs?: string[]; captions?: string[]
   picked?: boolean; music?: { id: string; name: string } | null
   ai?: { wanted: boolean; ran?: boolean; reason?: string; dropped?: string[] }
+  filled?: boolean; cover_at?: number | null; source?: { hdr?: boolean; has_audio?: boolean } | null
 }
 interface Candidate { ref: string; kind: 'photo' | 'design'; label: string; url: string }
 interface Track { id: string; name: string; duration: number }
@@ -35,6 +37,9 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
   const q = useQuery({ queryKey: key, queryFn: () => api<VideoResponse>(`/api/posts/${post.id}/video`),
     refetchInterval: query => (query.state.data?.video?.status === 'rendering' ? 2000 : false) })
   const [making, setMaking] = useState(false)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [fill, setFill] = useState(true)
+  const [choosingCover, setChoosingCover] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const done = (v: { video: VideoInfo | null }) => {
     qc.setQueryData<VideoResponse>(key, old => old ? { ...old, video: v.video } : old)
@@ -43,10 +48,12 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
   const fail = (e: unknown) => toast.error(errorMessage(e))
   const upload = useMutation({
     mutationFn: async (f: File) => {
-      const body = new FormData(); body.append('file', f); body.append('publish_as', 'reel')
-      return api<{ video: VideoInfo }>(`/api/posts/${post.id}/video`, { method: 'POST', body })
+      if (f.size > VIDEO_MAX_BYTES) throw new Error(`${f.name} is over 250 MB. Export a shorter or smaller version.`)
+      const body = new FormData(); body.append('file', f); body.append('publish_as', 'reel'); body.append('fit', fill ? 'fill' : 'original')
+      setProgress(0)
+      return uploadWithProgress<{ video: VideoInfo }>(`/api/posts/${post.id}/video`, body, setProgress)
     },
-    onSuccess: done, onError: fail,
+    onSuccess: done, onError: e => toast.error(e instanceof Error ? e.message : errorMessage(e)), onSettled: () => setProgress(null),
   })
   const setAs = useMutation({ mutationFn: (publish_as: string) => api<{ video: VideoInfo }>(`/api/posts/${post.id}/video`, { method: 'PUT', json: { publish_as } }), onSuccess: done, onError: fail })
   const remove = useMutation({ mutationFn: () => api<{ video: null }>(`/api/posts/${post.id}/video`, { method: 'DELETE' }), onSuccess: done, onError: fail })
@@ -55,7 +62,7 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
   const v = q.data.video
   const instagramOrFacebook = post.platforms.some(p => p === 'instagram' || p === 'facebook')
   if (!instagramOrFacebook) return null
-  const stamp = `${v?.status}-${v?.duration}-${v?.photo_refs?.join(',')}`
+  const stamp = `${v?.status}-${v?.duration}-${v?.photo_refs?.join(',')}-${v?.cover_at ?? ''}`
 
   return (
     <section className="rounded-lg border p-3">
@@ -64,20 +71,30 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
         {v?.status === 'ready' && <span className="text-xs text-muted-foreground">{v.kind === 'reel' ? (v.ai?.ran ? 'Directed by AI from your photos' : 'Made from your photos') : 'Your video'} · {Math.round(v.duration ?? 0)}s</span>}
       </div>
 
-      {!v && !making && (
+      {!v && !making && progress === null && (
         <div className="mt-2 space-y-2">
           <p className="text-xs text-muted-foreground">Reels reach more people than single photos. Make one from your photos, or upload a finished video.</p>
-          {editable && (
+          {editable && (<>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" disabled={!q.data.photos_available} onClick={() => setMaking(true)}
                 title={q.data.photos_available ? undefined : 'Add photos to the campaign or your brand kit first'}>
                 <Clapperboard />Make a reel from your photos
               </Button>
               <Button size="sm" variant="outline" onClick={() => file.current?.click()} disabled={upload.isPending}>
-                {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}Upload a video
+                <Upload />Upload your finished video
               </Button>
             </div>
-          )}
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Switch checked={fill} onCheckedChange={setFill} aria-label="Fill the phone screen" />
+              Landscape or square video? Fill the phone screen with a soft blur of it instead of black bars.
+            </label>
+          </>)}
+        </div>
+      )}
+      {progress !== null && (
+        <div className="mt-2 space-y-1.5" role="status" aria-live="polite">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{progress < 1 ? `Uploading your video… ${Math.round(progress * 100)}%` : 'Checking your video…'}</p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.round(progress * 100)}%` }} /></div>
         </div>
       )}
 
@@ -85,7 +102,7 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
 
       {!making && v?.status === 'rendering' && (
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />
-          {v.kind === 'reel' ? (v.ai?.wanted ? 'The AI is directing your reel. About half a minute…' : 'Making your reel. About half a minute…') : 'Preparing your video…'}</p>
+          {v.kind === 'reel' ? (v.ai?.wanted ? 'The AI is directing your reel. About half a minute…' : 'Making your reel. About half a minute…') : 'Preparing your video for Instagram and Facebook. Longer or 4K videos take a minute or two…'}</p>
       )}
       {!making && v?.status === 'failed' && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-st-failed-soft px-3 py-2 text-sm text-st-failed">
@@ -113,18 +130,46 @@ export function PostVideoPanel({ post, editable }: { post: Post; editable: boole
               <p className="text-xs text-muted-foreground">{v.photos} photo{v.photos === 1 ? '' : 's'}{v.music ? ` · music: ${v.music.name}` : ' · no music'}
                 {v.ai?.wanted && v.ai.ran === false && <span className="block">Made without the AI director this time ({v.ai.reason}).</span>}</p>
             )}
+            {v.kind === 'upload' && (
+              <p className="text-xs text-muted-foreground">Posted as you made it{v.filled ? ', on a tall frame over a blur of itself' : ''}
+                {v.source?.hdr ? '. HDR colours adjusted for the feed' : ''}{v.source && v.source.has_audio === false ? '. No sound' : ''}.</p>
+            )}
+            {choosingCover && <CoverPicker postId={post.id} current={v.cover_at ?? null} onPicked={r => { done(r); setChoosingCover(false) }} />}
             {editable && (
               <div className="flex flex-wrap gap-2">
                 {v.kind === 'reel' && <Button size="sm" variant="outline" onClick={() => setMaking(true)}><RefreshCw />Remake</Button>}
+                {!choosingCover && <Button size="sm" variant="outline" onClick={() => setChoosingCover(true)}><ImageIcon />Choose cover</Button>}
                 <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (window.confirm('Remove this video? The post goes back to its picture.')) remove.mutate() }}><Trash2 />Remove video</Button>
               </div>
             )}
           </div>
         </div>
       )}
-      <input ref={file} type="file" accept="video/mp4,video/quicktime,video/x-m4v,video/webm" className="hidden"
+      <input ref={file} type="file" accept={VIDEO_ACCEPT} className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = '' }} />
     </section>
+  )
+}
+
+/** Frames from across the video; the one tapped becomes the cover (Instagram's thumbnail and
+ *  what the Reels grid shows). */
+function CoverPicker({ postId, current, onPicked }: { postId: string; current: number | null; onPicked: (v: { video: VideoInfo }) => void }) {
+  const frames = useQuery({ queryKey: ['video-covers', postId], queryFn: () => api<{ covers: { at: number; url: string }[] }>(`/api/posts/${postId}/video/covers`) })
+  const pick = useMutation({ mutationFn: (at: number) => api<{ video: VideoInfo }>(`/api/posts/${postId}/video/cover`, { method: 'PUT', json: { at } }),
+    onSuccess: r => { onPicked(r); toast.success('Cover set.') }, onError: e => toast.error(errorMessage(e)) })
+  if (frames.isPending) return <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Getting frames…</p>
+  return (
+    <div>
+      <p className="text-xs font-medium text-muted-foreground">Tap a frame to use it as the cover</p>
+      <div className="mt-1 grid grid-cols-6 gap-1">
+        {(frames.data?.covers ?? []).map(c => (
+          <button key={c.at} type="button" onClick={() => pick.mutate(c.at)} disabled={pick.isPending} aria-label={`Cover at ${c.at.toFixed(1)} seconds`}
+            className={cn('overflow-hidden rounded border-2', current !== null && Math.abs(current - c.at) < 0.05 ? 'border-brand' : 'border-transparent hover:border-muted-foreground/40')}>
+            <img src={c.url} alt="" className="aspect-[9/16] w-full object-cover" loading="lazy" />
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

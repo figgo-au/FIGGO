@@ -72,6 +72,7 @@ export const PICTURE_SOURCE: Record<string, string> = {
   business_photo: 'Your photo',
   ai_generated: 'AI illustration',
   graphic: 'Brand graphic',
+  customer_video: 'A still from your video',
 }
 
 /** The UTC instant for a wall-clock date and time in `tz` (DST-safe to the minute). */

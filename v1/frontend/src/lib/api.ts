@@ -13,7 +13,7 @@ export class ApiError extends Error {
 
 // FastAPI answers errors as {detail: "text"}, {detail: {code, message}} or, for
 // validation, {detail: [{loc, msg}, ...]}. Turn all three into one readable sentence.
-function errorText(body: unknown, status: number): string {
+export function errorText(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail) && detail.length) {
