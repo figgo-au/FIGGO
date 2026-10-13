@@ -90,7 +90,7 @@ export function VoiceTestPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-10">
-      <Link to="/app/calls" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Calls</Link>
+      <Link to="/app/calls" className="-my-2 inline-flex items-center gap-1.5 py-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Calls</Link>
       <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Talk to your receptionist</h1>
       <p className="mt-1.5 text-sm text-muted-foreground">Exactly what a caller hears. Ask about your hours, try to book, or ask for a person.</p>
 

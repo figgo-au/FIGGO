@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
-import { CircleDot, Globe, Link2, MessagesSquare, Phone, Send, Sparkles, Tag, UserPlus, type LucideIcon } from 'lucide-react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { Check, CircleDot, Copy, Globe, Link2, MessagesSquare, Phone, Send, Sparkles, Tag, UserPlus, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { CLASS_LABEL, initials, STAGE_LABEL } from '@/lib/crm/format'
 import type { Classification, Stage } from '@/lib/crm/types'
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from './BrandIcons'
@@ -129,5 +131,30 @@ export function ChannelBadge({ channel, className }: { channel: string; classNam
     <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)}>
       <Icon className={cn('size-3', tint)} aria-hidden />{label}
     </span>
+  )
+}
+
+/** A web address that wraps after its slashes and dots, never in the middle of a word. A
+ *  single part too long for the line still breaks, as a last resort. */
+export function UrlText({ url, className }: { url: string; className?: string }) {
+  const parts = url.split(/(?<=[/.?&=])/)
+  return (
+    <span className={cn('[overflow-wrap:anywhere]', className)}>
+      {parts.map((p, i) => <Fragment key={i}>{p}<wbr /></Fragment>)}
+    </span>
+  )
+}
+
+/** Copies `text`, says "Copied" for a moment, and explains if the browser refused. */
+export function CopyButton({ text, label = 'Copy', what = 'it', className }: { text: string; label?: string; what?: string; className?: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500) }
+    catch { toast.error(`Couldn’t copy. Select ${what} instead.`) }
+  }
+  return (
+    <Button size="sm" variant="outline" className={className} onClick={copy}>
+      {copied ? <Check /> : <Copy />}{copied ? 'Copied' : label}
+    </Button>
   )
 }

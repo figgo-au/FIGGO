@@ -95,7 +95,7 @@ function BookingCard({ b, tz, onOpen }: { b: Booking; tz: string; onOpen: () => 
         b.status === 'completed' ? 'border-l-st-published opacity-75' : b.status === 'no_show' ? 'border-l-st-expired opacity-60' : ai ? 'border-l-pop' : 'border-l-brand')}>
       <p className="font-semibold tabular-nums">{localTime(b.starts_at, tz)}<span className="font-normal text-muted-foreground"> – {localTime(b.ends_at, tz)}</span></p>
       <p className="mt-0.5 truncate font-medium">{b.contact.name || b.contact.phone_display}</p>
-      <p className="truncate text-muted-foreground">{b.kind_label}{b.member ? ` · ${b.member.name.split(' ')[0]}` : ''}</p>
+      <p className="line-clamp-2 text-muted-foreground">{b.kind_label}{b.member ? ` · ${b.member.name.split(' ')[0]}` : ''}</p>
       {ai && <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-pop-ink"><Bot className="size-3" />AI booked</p>}
     </button>
   )

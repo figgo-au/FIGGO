@@ -117,12 +117,12 @@ function FooterCol({ title, links }: { title: string; links: [string, string][] 
   return (
     <div>
       <h2 className="mb-3 text-sm font-medium text-night-ink">{title}</h2>
-      <ul className="space-y-2 text-sm">
+      <ul className="space-y-0.5 text-sm">
         {links.map(([to, label]) => (
           <li key={to}>
             {to.startsWith('mailto:')
-              ? <a href={to} className={linkCls}>{label}</a>
-              : <Link to={to} className={linkCls}>{label}</Link>}
+              ? <a href={to} className={`${linkCls} inline-block py-1.5`}>{label}</a>
+              : <Link to={to} className={`${linkCls} inline-block py-1.5`}>{label}</Link>}
           </li>
         ))}
       </ul>

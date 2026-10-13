@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Check, Copy, Eye, Film, Globe, Loader2 } from 'lucide-react'
+import { Eye, Film, Globe, Loader2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Section } from '@/components/crm/common'
+import { CopyButton, Section } from '@/components/crm/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -138,15 +138,11 @@ function FeedPreviewList() {
 }
 
 function CodeLine({ label, code }: { label: string; code: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { toast.error('Couldn’t copy. Select the code instead.') }
-  }
   return (
     <div className="mt-4">
       <p className="text-xs text-muted-foreground">{label}</p>
       <pre className="mt-1.5 overflow-x-auto rounded-md bg-subtle px-3 py-2 font-mono text-xs">{code}</pre>
-      <Button size="sm" variant="outline" className="mt-2" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy code'}</Button>
+      <CopyButton text={code} label="Copy code" what="the code" className="mt-2" />
     </div>
   )
 }

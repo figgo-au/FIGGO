@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Copy, ExternalLink, Loader2, Pencil, Plus } from 'lucide-react'
+import { ExternalLink, Loader2, Pencil, Plus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { toast } from 'sonner'
-import { PageHeader, Section } from '@/components/crm/common'
+import { CopyButton, PageHeader, Section, UrlText } from '@/components/crm/common'
 import { WebsiteWidgetSettings } from '@/components/crm/WebsiteWidgetSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -142,16 +141,12 @@ function ChatLink({ slug }: { slug: string }) {
 }
 
 function LinkRow({ label, url }: { label: string; url: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { toast.error('Couldn’t copy. Select the link instead.') }
-  }
   return (
     <div className="mb-4 last:mb-0">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1 break-all rounded-md bg-subtle px-3 py-2 font-mono text-xs">{url}</p>
+      <p className="mt-1 rounded-md bg-subtle px-3 py-2 font-mono text-xs"><UrlText url={url} /></p>
       <div className="mt-2 flex gap-2">
-        <Button size="sm" variant="outline" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy'}</Button>
+        <CopyButton text={url} what="the link" />
         <Button size="sm" variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />} nativeButton={false}><ExternalLink />Open</Button>
       </div>
     </div>

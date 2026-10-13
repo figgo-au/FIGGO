@@ -334,6 +334,19 @@ def test_team_settings_and_notifications_api(client):
     assert [s["id"] for s in meta["stages"]][:2] == ["new", "contacted"]
 
 
+def test_a_team_members_details_can_be_edited_and_are_checked(client):
+    lee = client.post("/api/team", json={"name": "Lee", "email": "  "}).json()
+    assert lee["email"] is None                                   # blank is no email
+    r = client.patch(f"/api/team/{lee['id']}", json={"name": " Lee  Tran ", "email": " lee@wren.example ", "phone": "0400 111 222"})
+    assert r.status_code == 200
+    assert (r.json()["name"], r.json()["email"], r.json()["phone_e164"]) == ("Lee Tran", "lee@wren.example", "+61400111222")
+    for bad in ({"email": "not an email"}, {"phone": "12"}, {"name": "  "}):
+        assert client.patch(f"/api/team/{lee['id']}", json=bad).status_code == 400, bad
+    assert client.post("/api/team", json={"name": "Sam", "email": "sam@"}).status_code == 400
+    cleared = client.patch(f"/api/team/{lee['id']}", json={"email": "", "phone": ""}).json()
+    assert cleared["email"] is None and cleared["phone_e164"] is None
+
+
 # --- sample data -----------------------------------------------------------------------------
 
 def test_sample_data_loads_once_and_clears_only_itself(client):

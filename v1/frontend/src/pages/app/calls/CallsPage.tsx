@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, CalendarCheck, Loader2, Moon, Phone, PhoneCall, PhoneMissed, Plus, Sparkles } from 'lucide-react'
-import { ClassificationBadge, EmptyState, PageHeader } from '@/components/crm/common'
+import { ClassificationBadge, CopyButton, EmptyState, PageHeader, UrlText } from '@/components/crm/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -27,7 +27,8 @@ export interface CallRow {
   booking: { id: string; starts_at: string; kind: string } | null
 }
 
-const dur = (s: number | null) => s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`
+// How long a call lasted, in words: "3 min 12 s" can't be mistaken for a time of day.
+const dur = (s: number | null) => s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`
 
 export function CallsPage() {
   const q = useQuery({ queryKey: ['crm-calls'], queryFn: () => api<{ calls: CallRow[] }>('/api/calls'), refetchInterval: 15_000 })
@@ -62,7 +63,7 @@ export function CallsPage() {
                       {c.booking && <span className="inline-flex items-center gap-1 text-st-published"><CalendarCheck className="size-3" />Booked</span>}
                     </span>
                   </span>
-                  <span className="w-16 shrink-0 text-right text-xs text-muted-foreground"><span className="block">{ago(c.started_at)}</span><span className="tabular-nums">{dur(c.duration_s)}</span></span>
+                  <span className="w-20 shrink-0 text-right text-xs text-muted-foreground"><span className="block">{ago(c.started_at)}</span><span className="tabular-nums">{dur(c.duration_s)}</span></span>
                 </button>
               </li>
             ))}
@@ -141,8 +142,11 @@ function PhoneLine() {
           {!d.twilio_configured ? (
             <p className="mt-3 text-sm text-muted-foreground">Real calls need a Twilio number (about A$6 a month plus call time). Once it’s connected, set its voice webhook to:</p>
           ) : <p className="mt-3 text-sm text-muted-foreground">Twilio is connected. Each number’s voice webhook should be:</p>}
-          <p className="mt-2 break-all rounded-md bg-subtle px-2.5 py-1.5 font-mono text-[11px]">{d.webhook_url}</p>
-          <p className="mt-1 break-all text-[11px] text-muted-foreground">Status callback: <span className="font-mono">{d.status_url}</span></p>
+          <p className="mt-2 rounded-md bg-subtle px-2.5 py-1.5 font-mono text-[11px]"><UrlText url={d.webhook_url} /></p>
+          <CopyButton text={d.webhook_url} label="Copy webhook" what="the address" className="mt-2" />
+          <p className="mt-3 text-[11px] text-muted-foreground">Status callback:</p>
+          <p className="mt-1 rounded-md bg-subtle px-2.5 py-1.5 font-mono text-[11px]"><UrlText url={d.status_url} /></p>
+          <CopyButton text={d.status_url} label="Copy status callback" what="the address" className="mt-2" />
           <form onSubmit={submit} className="mt-4 flex gap-2">
             <Input value={num} onChange={e => setNum(e.target.value)} placeholder="Your Twilio number" className="h-8" aria-label="Phone number" />
             <Button size="sm" type="submit" disabled={!num.trim() || add.isPending}>{add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}Add</Button>

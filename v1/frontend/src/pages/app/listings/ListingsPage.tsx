@@ -92,7 +92,7 @@ function ListingCard({ l }: { l: Listing }) {
         {l.agent_name && <span>{l.agent_name}</span>}
         {l.matches.total > 0 && (
           <span className="inline-flex items-center gap-1 text-foreground"><Users className="size-3.5 text-brand" aria-hidden />
-            {l.matches.total} looking{l.matches.can_alert < l.matches.total ? ` (${l.matches.can_alert} can be told)` : ''}</span>
+            {l.matches.total} looking · {l.matches.can_alert === 0 ? 'none' : l.matches.can_alert === l.matches.total ? 'all' : l.matches.can_alert} agreed to alerts</span>
         )}
         {l.inspections > 0 && <span className="inline-flex items-center gap-1"><CalendarCheck className="size-3.5" aria-hidden />{l.inspections} inspection{l.inspections === 1 ? '' : 's'}</span>}
         {l.alerts.task > 0 && <span className="text-st-awaiting">{l.alerts.task} to call</span>}
