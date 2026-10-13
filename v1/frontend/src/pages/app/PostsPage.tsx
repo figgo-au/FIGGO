@@ -19,7 +19,7 @@ const STATUS_FILTERS: [StatusFilter, string][] = [
   ['published', 'Published'], ['expired', 'Missed'], ['failed', 'Failed'],
 ]
 const SOURCE_FILTERS: [SourceFilter, string][] = [
-  ['all', 'Everyone'], ['customer', 'Your campaigns'], ['baseline', 'Written for you'], ['flash', 'Flash offers'],
+  ['all', 'Everyone'], ['customer', 'Your campaigns'], ['own', 'Your own posts'], ['baseline', 'Written for you'], ['flash', 'Flash offers'],
 ]
 
 export function PostsPage() {

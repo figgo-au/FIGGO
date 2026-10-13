@@ -27,6 +27,7 @@ from typing import Iterable, Optional
 
 BASELINE = "baseline"                 # campaign.source of the written-for-you fortnight
 FLASH = "flash"                       # campaign.source of a same-week flash offer
+OWN = "own"                           # campaign.source of the owner's own posts (New post)
 FLEXIBLE_STATUS = "awaiting_approval"  # the only baseline status that may be moved
 # Statuses that hold a platform-day. Any other status (expired, failed,
 # skipped, deleted...) frees the slot.
@@ -126,6 +127,10 @@ def slot_map(views: Iterable[PostView]) -> dict:
 
 
 def _blocks(occupant: PostView, new_source: str) -> bool:
+    # A post the owner writes and places themselves (New post) goes exactly where they put
+    # it: it never blocks the calendar and nothing blocks it.
+    if new_source == OWN or occupant.source == OWN:
+        return False
     # A flash offer is a same-week push on top of the regular calendar: it may share a
     # platform-day with the planned posts (in either direction), but two flash posts never
     # share one.
@@ -359,8 +364,11 @@ def scheduling_context_lines(existing, *, today: date, days: int = 21, for_sourc
 # --- Drag-to-reschedule -------------------------------------------------------
 
 def move_error(post: PostView, new_day: date, existing) -> Optional[str]:
-    """None if the post can move to new_day, otherwise a message for the UI."""
-    taken = slot_map(v for v in existing if v.id != post.id)
+    """None if the post can move to new_day, otherwise a message for the UI. The owner's own
+    posts move freely and never stand in another post's way."""
+    if post.source == OWN:
+        return None
+    taken = slot_map(v for v in existing if v.id != post.id and v.source != OWN)
     hits = [p for p in post.platforms if taken.get((p, new_day))]
     if not hits:
         return None

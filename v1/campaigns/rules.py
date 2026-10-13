@@ -91,6 +91,60 @@ def unverified_figures(copy: str, supplied: set[float]) -> list[str]:
     return bad
 
 
+OWN_HASHTAGS_MAX = 30   # Instagram's own cap; an owner's own post isn't held to our 3-5 house style
+
+
+def validate_own_post(post: dict, *, source_text: str | None = None, story: bool = False) -> list[str]:
+    """Checks for a post the owner writes and places themselves (New post, content/compose.py).
+
+    Their words are the source, so there's no "figures you didn't give us" check on what
+    they typed -- pass `source_text` to run it, which content/compose.py does on words the
+    AI wrote for them. What still applies to everyone: each platform's limits, hashtag
+    shape, words that fit on the picture, and the banned claims, which are about the law,
+    not about who typed them. A Story shows no caption, so with `story` Instagram and
+    Facebook don't need one."""
+    errors: list[str] = []
+    platforms = post.get("platforms") or []
+    tags = post.get("hashtags") or []
+    if "instagram" in platforms:
+        if not story and not (post.get("instagram_caption") or "").strip():
+            errors.append("Write a caption for Instagram.")
+        if len(tags) > OWN_HASHTAGS_MAX:
+            errors.append(f"Instagram allows up to {OWN_HASHTAGS_MAX} hashtags; there are {len(tags)}.")
+        bad_tags = [t for t in tags if not _HASHTAG.match(t)]
+        if bad_tags:
+            errors.append(f"Hashtags must be '#Word' with no spaces or punctuation: {' '.join(bad_tags)}.")
+        full = instagram_text({**post, "instagram_caption": post.get("instagram_caption") or ""})
+        if len(full) > INSTAGRAM_CAPTION_MAX:
+            errors.append(f"The Instagram caption plus hashtags is {len(full)} characters; the limit is "
+                          f"{INSTAGRAM_CAPTION_MAX}.")
+    if "facebook" in platforms:
+        if not story and not (post.get("facebook_post") or "").strip():
+            errors.append("Write something for Facebook.")
+        elif len(post.get("facebook_post") or "") > FACEBOOK_MAX:
+            errors.append(f"The Facebook post is over {FACEBOOK_MAX} characters.")
+    if "google_business" in platforms:
+        text = post.get("google_business_post") or ""
+        if not text.strip():
+            errors.append("Write something for Google Business Profile.")
+        elif len(text) > GOOGLE_BUSINESS_MAX:
+            errors.append(f"The Google Business post is {len(text)} characters; the limit is {GOOGLE_BUSINESS_MAX}.")
+    headline = " ".join((post.get("image_headline") or "").split())
+    if len(headline) > creative.HEADLINE_MAX_CHARS or len(headline.split()) > creative.HEADLINE_MAX_WORDS:
+        errors.append(f"The words on the picture need to be short: up to {creative.HEADLINE_MAX_WORDS} words, "
+                      f"under {creative.HEADLINE_MAX_CHARS} characters.")
+    copy = " ".join([post.get("instagram_caption") or "", post.get("facebook_post") or "",
+                     post.get("google_business_post") or "", headline])
+    for problem in _banned(copy):
+        errors.append(f"Remove {problem}.")
+    if source_text is not None:
+        invented = unverified_figures(copy, source_numbers(source_text))
+        if invented:
+            errors.append(f"These figures aren't in what you told us, so they can't be posted as fact: "
+                          f"{', '.join(invented)}.")
+    return errors
+
+
 def _banned(copy: str) -> list[str]:
     low = copy.lower()
     return [f"'{phrase}' — {why}" for phrase, why in BANNED_CLAIMS.items()

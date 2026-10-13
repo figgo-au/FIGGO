@@ -74,6 +74,36 @@ def map_error(status_code: int, body) -> tuple[str, bool]:
     return msg, False
 
 
+STORY_PLATFORMS = ("instagram", "facebook")
+STORY_MAX_SECONDS = 60          # a video Story, on both (Instagram Reels run to 90)
+FACEBOOK_REEL_MAX_SECONDS = 60  # longer than this goes out as an ordinary Facebook video
+
+
+def video_placement(zplatform: str, video: dict, thumbnail: str | None = None) -> dict | None:
+    """platformSpecificData for a video. Instagram: a Story, or a Reel also shown in the feed.
+    Facebook: a Story, a Reel (3-60 s), or with neither set an ordinary video post -- what
+    a longer clip becomes, since a Facebook Reel can't run past 60 seconds."""
+    as_story = video.get("publish_as") == "story"
+    if zplatform == "instagram":
+        if as_story:
+            return {"contentType": "story"}
+        return {"shareToFeed": True, **({"instagramThumbnail": thumbnail} if thumbnail else {})}
+    if zplatform == "facebook":
+        if as_story:
+            return {"contentType": "story"}
+        if (video.get("duration") or 0) <= FACEBOOK_REEL_MAX_SECONDS:
+            return {"contentType": "reel"}
+    return None
+
+
+def _story_too_long(zplatform: str, video: dict | None) -> str | None:
+    if (video and video.get("publish_as") == "story" and zplatform in STORY_PLATFORMS
+            and (video.get("duration") or 0) > STORY_MAX_SECONDS):
+        return (f"A Story can be up to {STORY_MAX_SECONDS} seconds and this video is "
+                f"{video['duration']:.0f}. Post it as a reel, or make it shorter.")
+    return None
+
+
 def _find_post_id(data) -> str | None:
     if not isinstance(data, dict):
         return None
@@ -193,29 +223,39 @@ class ZernioPublisher(Publisher):
         return presign["publicUrl"]
 
     def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
-                extra_media: tuple[Path, ...] = (), video: dict | None = None) -> PublishResult:
+                extra_media: tuple[Path, ...] = (), video: dict | None = None,
+                story: bool = False) -> PublishResult:
         zplatform = PLATFORM_NAMES[platform]
         account = self.accounts().get(zplatform)
         if not account:
             return PublishResult(status="skipped", error=f"No {platform} account connected in Zernio.")
+        too_long = _story_too_long(zplatform, video)
+        if too_long:
+            return PublishResult(status="failed", error=too_long)
         try:
             target: dict = {"platform": zplatform, "accountId": str(account["_id"])}
             if video:
-                # One 9:16 H.264 video: a Reel on Instagram (or a Story), a video post on
-                # Facebook (docs.zernio.com/platforms/instagram).
+                # One 9:16 H.264 video: a Reel or a Story on Instagram and on Facebook
+                # (docs.zernio.com/platforms/instagram, /facebook).
                 url = self._upload_as(Path(video["path"]), "video/mp4")
                 item: dict = {"url": url, "type": "video"}
                 if video.get("poster") and Path(video["poster"]).exists():
                     item["thumbnail"] = self._upload_as(Path(video["poster"]), "image/jpeg")
-                if zplatform == "instagram":
-                    target["platformSpecificData"] = (
-                        {"contentType": "story"} if video.get("publish_as") == "story"
-                        else {"shareToFeed": True, **({"instagramThumbnail": item["thumbnail"]} if item.get("thumbnail") else {})})
+                placement = video_placement(zplatform, video, item.get("thumbnail"))
+                if placement:
+                    target["platformSpecificData"] = placement
                 media_items = [item]
+            elif story and zplatform in STORY_PLATFORMS:
+                # One 9:16 picture (media/story.py). Stories show no caption.
+                media_items = [{"url": self._upload(media_path), "type": "image"}]
+                target["platformSpecificData"] = {"contentType": "story"}
             else:
                 # A carousel is the same call with more mediaItems: Instagram takes up to 10, all
-                # shown at the first one's shape -- every slide here is the same 4:5 as the cover.
-                urls = [self._upload(media_path)] + [self._upload(x) for x in extra_media[:9]]
+                # shown at the first one's shape -- every slide here is the same 4:5 as the
+                # cover. Facebook takes up to 10 as an album (scheduler.py decides when).
+                # Google Business takes the cover only.
+                extra = extra_media[:9] if zplatform in ("instagram", "facebook") else ()
+                urls = [self._upload(media_path)] + [self._upload(x) for x in extra]
                 media_items = [{"url": u, "type": "image"} for u in urls]
             body = {
                 "content": text,

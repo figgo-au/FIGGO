@@ -1,5 +1,6 @@
 """Content beyond the campaign agent: a post's video (a reel made from photos, or the owner's
-own finished video). Signed-in only; posts are reached through the business's own store."""
+own finished video), the business's music for reels, flash offers and translations.
+Signed-in only; posts are reached through the business's own store."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from business.profile import current_business_id, get_profile
-from media import reels
+from media import music, reels
 from store import get_store
 
 router = APIRouter()
@@ -30,15 +31,28 @@ def _editable(post: dict) -> None:
 
 
 class ReelIn(BaseModel):
-    captions: list[str] | None = Field(default=None, max_length=6)
+    captions: list[str] | None = Field(default=None, max_length=reels.MAX_PHOTOS)
     publish_as: str = "reel"
+    photos: list[str] | None = Field(default=None, max_length=reels.MAX_PHOTOS)   # refs from GET .../video
+    ai: bool = False             # let the AI director choose, order, frame and caption
+    music_id: str | None = None
+
+
+def _public_candidate(c: dict) -> dict:
+    return {k: c[k] for k in ("ref", "kind", "label", "url")}
 
 
 @router.get("/api/posts/{post_id}/video")
 def video_info(post_id: str) -> dict:
     post = _post(post_id)
-    return {"video": reels.info(post), "photos_available": len(reels.photos_for(post, current_business_id())),
-            "suggested_captions": reels.default_captions(post)}
+    bid = current_business_id()
+    pool = reels.candidates(post, bid)
+    return {"video": reels.info(post), "photos_available": len(pool),
+            "photos": [_public_candidate(c) for c in pool],
+            "default_photos": [c["ref"] for c in pool[:reels.DEFAULT_SCENES]],
+            "suggested_captions": reels.default_captions(post),
+            "music": [music.public(t) for t in music.list_tracks(bid)],
+            "max_photos": reels.MAX_PHOTOS}
 
 
 @router.post("/api/posts/{post_id}/reel")
@@ -48,10 +62,37 @@ def make_reel(post_id: str, body: ReelIn) -> dict:
     bid = current_business_id()
     try:
         updated = reels.start_reel(get_store(), post, bid, get_profile(bid), captions=body.captions,
-                                   publish_as=body.publish_as)
+                                   publish_as=body.publish_as, photos=body.photos, ai=body.ai,
+                                   music_id=body.music_id)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"video": reels.info(get_store().get_post(post_id) or updated)}
+
+
+# --- Music for reels (the business's own tracks) ------------------------------------------
+
+@router.get("/api/music")
+def music_tracks() -> dict:
+    return {"tracks": [music.public(t) for t in music.list_tracks(current_business_id())],
+            "rights_text": music.RIGHTS_TEXT}
+
+
+@router.post("/api/music")
+async def add_music(file: UploadFile = File(...), rights: bool = Form(False)) -> dict:
+    blob = await file.read()
+    try:
+        track = music.save_track(current_business_id(), file.filename or "music", file.content_type or "", blob,
+                                 rights=rights)
+    except music.MusicError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return music.public(track)
+
+
+@router.delete("/api/music/{track_id}")
+def delete_music(track_id: str) -> dict:
+    if not music.delete_track(current_business_id(), track_id):
+        raise HTTPException(404, "no such track")
+    return {"ok": True}
 
 
 @router.post("/api/posts/{post_id}/video")

@@ -2,7 +2,7 @@ import { CrmSnapshot } from '@/components/crm/Insights'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, CalendarClock, Check, Hourglass, Loader2, MessageSquarePlus, Send, Sparkles, TrendingUp, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CalendarClock, Check, Hourglass, Loader2, MessageSquarePlus, Send, Sparkles, SquarePen, TrendingUp, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOpenDay } from '@/components/DayDrawer'
 import { PhotoRequestActions } from '@/components/creative'
@@ -46,9 +46,14 @@ export function DashboardPage() {
             {greeting(tz)}{business.data ? `, ${business.data.profile.name}` : ''}
           </h1>
         </div>
-        <Button render={<Link to="/app/campaign" />} nativeButton={false} className="h-9 self-start sm:self-auto">
-          <MessageSquarePlus /> New campaign
-        </Button>
+        <div className="flex gap-2 self-start sm:self-auto">
+          <Button render={<Link to="/app/new-post" />} nativeButton={false} variant="outline" className="h-9">
+            <SquarePen /> New post
+          </Button>
+          <Button render={<Link to="/app/campaign" />} nativeButton={false} className="h-9">
+            <MessageSquarePlus /> New campaign
+          </Button>
+        </div>
       </header>
 
       {writer.state !== 'idle' && <WriterBanner state={writer.state} label={writer.label} />}

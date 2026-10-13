@@ -33,7 +33,8 @@ from campaigns import agent, creative, rules, slots
 from campaigns.starters import baseline_brief, starters_for
 from campaigns.tools import slot_views
 from media import autogen, compositor, generator, uploads
-from publishing import get_publisher
+from publishing import get_publisher, get_publisher_for
+from content.compose import SOURCE as OWN_SOURCE
 from store import get_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -712,7 +713,9 @@ def campaign_photo_file(campaign_id: str, photo_id: str):
 def business() -> dict:
     """The profile the agent writes from — the Business tab reads this."""
     profile = get_profile()
-    publisher = get_publisher()
+    # This business's own linked accounts where it has them, else the shared account
+    # (publishing.get_publisher_for) -- the same accounts its posts really go to.
+    publisher = get_publisher_for(current_business_id())
     return {
         "profile": profile,
         # Only a live publisher can claim an account is connected. The dry-run one accepts
@@ -790,6 +793,19 @@ def edit_post(post_id: str, body: PostEditIn) -> dict:
     fields = {k: v for k, v in body.model_dump().items() if v is not None}
     if not fields:
         return post
+    if post.get("source") == OWN_SOURCE:
+        # The owner's own post (New post): their words, their photo. Checked by the own-post
+        # rules (any number of hashtags up to Instagram's 30, no headline required), and the
+        # picture isn't redrawn from here -- it's their photo, not one of our designs.
+        if "image_headline" in fields or "micro_label" in fields:
+            raise HTTPException(409, "To change the picture on your own post, make a new post.")
+        candidate = {**post, **fields}
+        spec = post.get("creative") or {}
+        story = "story" in (spec.get("publish_as"), (spec.get("video") or {}).get("publish_as"))
+        problems = rules.validate_own_post(candidate, story=story)
+        if problems:
+            raise HTTPException(400, " ".join(problems))
+        return get_store().update_post(post_id, **fields)
     new_label = fields.pop("micro_label", None)
     campaign = _campaign_or_404(post["campaign_id"])
     spec = dict(creative.creative_of(post, campaign["campaign_type"]))
@@ -820,6 +836,8 @@ def regenerate_image(post_id: str, body: RegenerateImageIn) -> dict:
     post = _post_or_404(post_id)
     if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
         raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
+    if post.get("source") == OWN_SOURCE:
+        raise HTTPException(409, "This post uses your own photo. To change it, make a new post.")
     campaign = _campaign_or_404(post["campaign_id"])
     profile = get_profile()
 
@@ -845,6 +863,8 @@ async def upload_post_photo(post_id: str, file: UploadFile = File(...)) -> dict:
     post = _post_or_404(post_id)
     if post["status"] not in ("awaiting_approval", "scheduled", "expired"):
         raise HTTPException(409, f"can't change the image for a post that is {post['status']}")
+    if post.get("source") == OWN_SOURCE:
+        raise HTTPException(409, "This post uses your own photo. To change it, make a new post.")
     business_id = current_business_id()
     if not brand.rights_acknowledged(business_id):
         raise HTTPException(403, "Please confirm you have permission to use these photos first.")
@@ -941,7 +961,9 @@ def approve_all(campaign_id: str) -> dict:
 @app.post("/api/posts/{post_id}/publish-now")
 def publish_now(post_id: str) -> dict:
     """Approve and publish immediately, ignoring the scheduled time. For testing."""
-    _post_or_404(post_id)
+    post = _post_or_404(post_id)
+    if scheduler.waiting_for_video(post):
+        raise HTTPException(409, "Its video is still being made. Try again in a few seconds.")
     result = scheduler.publish_post(post_id, from_statuses=("awaiting_approval", "scheduled"))
     if result is None:
         raise HTTPException(409, "post is already publishing or published")
@@ -990,9 +1012,11 @@ from routers import hooks as _hook_routes  # noqa: E402
 
 app.include_router(_connection_routes.router)
 app.include_router(_hook_routes.router)
+from routers import compose as _compose_routes  # noqa: E402
 from routers import content as _content_routes  # noqa: E402
 
 app.include_router(_content_routes.router)
+app.include_router(_compose_routes.router)
 from routers import capture as _capture_routes  # noqa: E402
 
 app.include_router(_capture_routes.router)

@@ -24,6 +24,8 @@ import { cn } from '@/lib/utils'
 // The server re-checks every edit against the same rules as a freshly written post
 // (campaigns/rules.py), so an error here is shown verbatim: it says what to fix.
 
+const OWN_HASHTAGS_MAX = 30   // campaigns/rules.py OWN_HASHTAGS_MAX
+
 export function PostEditor({ post, tz, campaignTitle }: { post: Post; tz: string; campaignTitle?: string }) {
   const editable = isEditable(post)
   const live = useBusiness().data?.live ?? false
@@ -34,7 +36,7 @@ export function PostEditor({ post, tz, campaignTitle }: { post: Post; tz: string
     <article className="overflow-hidden rounded-xl border bg-card">
       <header className="flex items-start justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0">
-          {campaignTitle && <p className="truncate text-xs text-muted-foreground">{campaignTitle} · day {post.day}</p>}
+          {campaignTitle && <p className="truncate text-xs text-muted-foreground">{campaignTitle}{post.source === 'own' ? '' : ` · day ${post.day}`}</p>}
           <h3 className="truncate font-medium">{post.angle || 'Post'}</h3>
         </div>
         <StatusBadge status={post.status} className="shrink-0" />
@@ -61,6 +63,7 @@ export function PostEditor({ post, tz, campaignTitle }: { post: Post; tz: string
         {platforms.includes(tab) && <Copy key={tab} post={post} platform={tab} editable={editable} />}
 
         <Picture post={post} editable={editable} />
+        <Placement post={post} editable={editable} />
         <PostVideoPanel post={post} editable={editable} />
         <PostLeadLink post={post} />
         <PostLanguages post={post} editable={editable} />
@@ -124,7 +127,9 @@ function Copy({ post, platform, editable }: { post: Post; platform: Platform; ed
   const tagList = tags.split(/[\s,]+/).filter(Boolean).map(t => (t.startsWith('#') ? t : `#${t}`))
   const length = isIg ? `${text}\n\n${tagList.join(' ')}`.trim().length : text.length
   const over = length > meta.limit
-  const badTagCount = isIg && (tagList.length < HASHTAGS_MIN || tagList.length > HASHTAGS_MAX)
+  // The owner's own posts aren't held to our 3-5 house style: up to Instagram's own 30.
+  const own = post.source === 'own'
+  const badTagCount = isIg && (own ? tagList.length > OWN_HASHTAGS_MAX : tagList.length < HASHTAGS_MIN || tagList.length > HASHTAGS_MAX)
 
   const submit = () => {
     const json: Record<string, unknown> = {}
@@ -163,7 +168,7 @@ function Copy({ post, platform, editable }: { post: Post; platform: Platform; ed
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-muted-foreground">
           <span className={cn('tabular-nums', over && 'font-medium text-destructive')}>{length} / {meta.limit}</span>
-          {isIg && <span className={cn(badTagCount && 'font-medium text-destructive')}> · {tagList.length} hashtags{badTagCount && `, Instagram needs ${HASHTAGS_MIN} to ${HASHTAGS_MAX}`}</span>}
+          {isIg && <span className={cn(badTagCount && 'font-medium text-destructive')}> · {tagList.length} hashtags{badTagCount && (own ? `, Instagram allows up to ${OWN_HASHTAGS_MAX}` : `, Instagram needs ${HASHTAGS_MIN} to ${HASHTAGS_MAX}`)}</span>}
         </span>
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={() => { setText(original); setTags(originalTags); setEditing(false) }}>Cancel</Button>
@@ -214,7 +219,8 @@ function Picture({ post, editable }: { post: Post; editable: boolean }) {
         {post.image_brief && !(c?.photo_request && c.photo_request_status === 'open') && (
           <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Photo idea:</span> {post.image_brief}</p>
         )}
-        {editable && (
+        {post.source === 'own' && <p className="text-xs text-muted-foreground">Your own photo, as you posted it. To use a different one, make a new post.</p>}
+        {editable && post.source !== 'own' && (
           <div className="space-y-2 pt-1">
             <div className="grid gap-2">
               <Input value={micro} onChange={e => setMicro(e.target.value)} maxLength={28} placeholder="Small label" aria-label="Small label above the headline" className="h-8" />
@@ -263,6 +269,34 @@ function AddPhotos({ post }: { post: Post }) {
     }}>
       {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} {post.creative?.source === 'customer_photo' ? 'Add more photos' : 'Add property photos'}
     </Button>
+  )
+}
+
+/** A picture post goes to Instagram and Facebook as a feed post or as a Story (its picture
+ *  shown whole on a 9:16 frame). A post with a video makes this choice on the video. */
+function Placement({ post, editable }: { post: Post; editable: boolean }) {
+  const set = usePostRequest((publish_as: 'post' | 'story') => ({ path: `/api/posts/${post.id}/placement`, method: 'PUT', json: { publish_as } }),
+    'Updated.')
+  const social = post.platforms.some(p => p === 'instagram' || p === 'facebook')
+  if (!social || post.creative?.video || !post.media_path) return null
+  const story = post.creative?.publish_as === 'story'
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-muted-foreground">On Instagram and Facebook, post it as</p>
+        <div role="radiogroup" aria-label="Post or Story" className="mt-1 inline-flex rounded-lg bg-muted p-1">
+          {(['post', 'story'] as const).map(a => (
+            <button key={a} role="radio" aria-checked={(a === 'story') === story} disabled={!editable || set.isPending} onClick={() => set.mutate(a)}
+              className={cn('rounded-md px-3 py-1 text-sm capitalize transition-all', (a === 'story') === story ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{a}</button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{story
+          ? `A Story shows full screen for 24 hours, without the caption.${post.platforms.includes('google_business') ? ' Google still gets a normal post.' : ''}`
+          : 'A post stays on your profile with its caption.'}</p>
+      </div>
+      {story && <img src={`/media/${post.id}/story.jpg?v=${encodeURIComponent(String(post.media_path).split(/[\\/]/).pop() ?? '')}`} alt="How the Story looks"
+        className="aspect-[9/16] w-24 shrink-0 self-center rounded-md border object-cover sm:self-start" />}
+    </div>
   )
 }
 

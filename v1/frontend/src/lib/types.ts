@@ -4,7 +4,7 @@
 export type PostStatus =
   | 'awaiting_approval' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'expired'
 export type Platform = 'instagram' | 'facebook' | 'google_business'
-export type Source = 'customer' | 'baseline' | 'flash'
+export type Source = 'customer' | 'baseline' | 'flash' | 'own'
 
 export interface PlatformResult {
   status: 'processing' | 'published' | 'failed' | 'skipped'
@@ -55,6 +55,12 @@ export interface Creative {
   photo_request?: string
   if_no_photo?: 'keep' | 'rewrite'
   photo_request_status?: 'open' | 'fulfilled' | 'skipped' | null
+  /** A picture post sent to Instagram and Facebook as a Story instead of a feed post. */
+  publish_as?: 'story'
+  /** The owner's own photo, used as it is (New post): no words on it. */
+  plain_photo?: boolean
+  /** A reel or the owner's own video (media/reels.py); its own Reel/Story choice. */
+  video?: { status: 'rendering' | 'ready' | 'failed'; publish_as: 'reel' | 'story' } | null
 }
 
 export interface Campaign {

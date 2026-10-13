@@ -28,10 +28,12 @@ class DryRunPublisher(Publisher):
         return True
 
     def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
-                extra_media: tuple[Path, ...] = (), video: dict | None = None) -> PublishResult:
+                extra_media: tuple[Path, ...] = (), video: dict | None = None,
+                story: bool = False) -> PublishResult:
         self.sent.append({"platform": platform, "text": text, "media": str(media_path),
                           "extra_media": [str(x) for x in extra_media], "key": idempotency_key,
-                          **({"video": video["path"], "publish_as": video.get("publish_as", "reel")} if video else {})})
+                          **({"video": video["path"], "publish_as": video.get("publish_as", "reel")} if video else {}),
+                          **({"story": True} if story else {})})
         log.info("[dry run] %s: %s", platform, text[:80].replace("\n", " "))
         # No url on purpose. A fake link that goes nowhere is worse than no link,
         # especially with someone watching over your shoulder.

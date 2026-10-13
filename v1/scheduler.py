@@ -21,7 +21,7 @@ from pathlib import Path
 import config
 from campaigns.rules import instagram_text
 from content import translate
-from media import reels
+from media import reels, story
 from publishing import get_publisher, get_publisher_for
 from store import worker_store
 
@@ -54,14 +54,54 @@ def _overall(results: dict) -> tuple[str, str | None]:
 
 
 def _carousel_slides(post: dict) -> tuple[Path, ...]:
-    """A carousel's slides after the cover, in order -- Instagram only; Facebook and Google
-    get the cover alone. A slide file that's gone missing is dropped rather than failing the
-    whole post."""
+    """A carousel's slides after the cover, in order. A slide file that's gone missing is
+    dropped rather than failing the whole post."""
     spec = post.get("creative") or {}
     if spec.get("format") != "carousel":
         return ()
     return tuple(Path(x["path"]) for x in spec.get("slide_media") or []
                  if x.get("path") and Path(x["path"]).exists())
+
+
+VIDEO_PLATFORMS = ("instagram", "facebook")
+
+
+def waiting_for_video(post: dict) -> bool:
+    """A post whose video is still being made isn't published yet, even when it's due: it
+    goes out on the first tick after the video is ready."""
+    v = reels.info(post)
+    return bool(v and v.get("status") == "rendering")
+
+
+def _media_for(post: dict, platform: str) -> dict | str:
+    """What one platform gets: the keyword arguments for publisher.publish, or a reason it
+    can't go out.
+
+    A video, when the post has one, on Instagram and Facebook. A video the owner chose that
+    failed or has gone missing fails the post with the reason -- posting the still picture
+    instead would put out something nobody approved. A picture marked to go out as a Story
+    goes as its 9:16 Story version. Otherwise the picture, plus carousel slides."""
+    v = reels.info(post)
+    if v and platform in VIDEO_PLATFORMS:
+        clip = reels.ready_video(post)
+        if clip:
+            return {"video": clip}
+        if v.get("status") == "failed":
+            return f"The video couldn't be made ({v.get('error') or 'unknown error'}). Remove it to post the picture instead."
+        return "The video file is missing. Make the video again, or remove it to post the picture instead."
+    if (post.get("creative") or {}).get("publish_as") == "story" and platform in VIDEO_PLATFORMS:
+        frame = story.for_post(post)
+        if frame is None:
+            return "This post has no picture to make its Story from."
+        return {"media_path": frame, "story": True}
+    # A designed carousel (slide counter, swipe arrow) is made for Instagram's swipe; Facebook
+    # lays several pictures out as a grid, so it gets the cover alone. The owner's own photos
+    # (New post) are just photos, and go to Facebook as an album too. Google: the cover.
+    own_photos = post.get("source") == "own"
+    if platform == "instagram" or (platform == "facebook" and own_photos):
+        slides = _carousel_slides(post)
+        return {"extra_media": slides} if slides else {}
+    return {}
 
 
 def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) -> dict | None:
@@ -84,11 +124,13 @@ def publish_post(post_id: str, from_statuses: tuple[str, ...] = ("scheduled",)) 
             continue
         # A ready video (a reel made from photos, or the owner's own) goes to Instagram and
         # Facebook instead of the picture; Google Business keeps the picture.
-        clip = reels.ready_video(post) if platform in ("instagram", "facebook") else None
+        media = _media_for(post, platform)
+        if isinstance(media, str):
+            results[platform] = {"status": "failed", "external_id": None, "url": None, "error": media}
+            continue
+        media = {"media_path": post["media_path"], **media}
         r = publisher.publish(platform=platform, text=_text_for(post, platform),
-                              media_path=post["media_path"], idempotency_key=f"{post_id}-{platform}",
-                              extra_media=_carousel_slides(post) if platform == "instagram" and not clip else (),
-                              **({"video": clip} if clip else {}))
+                              idempotency_key=f"{post_id}-{platform}", **media)
         results[platform] = r.as_dict()
         retry = retry or (r.status == "failed" and r.retryable)
 
@@ -137,6 +179,8 @@ def expire_overdue() -> None:
 
 def tick() -> None:
     for post in worker_store().due_posts():
+        if waiting_for_video(post):
+            continue
         try:
             publish_post(post["id"])
         except Exception:

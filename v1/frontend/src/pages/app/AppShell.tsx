@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import {
-  BarChart3, Building2, CalendarCheck, CalendarDays, Handshake, HandCoins, Inbox, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, PhoneCall, Settings, Sun, Users, X, Zap,
+  BarChart3, Building2, CalendarCheck, CalendarDays, Handshake, HandCoins, Inbox, ListChecks, Home, Loader2, LogOut, Menu, MessageSquarePlus, Monitor, Moon, PhoneCall, Settings, SquarePen, Sun, Users, X, Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
@@ -27,6 +27,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
   { title: 'Marketing', items: [
     { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
     { to: '/app/posts', label: 'Posts', icon: ListChecks },
+    { to: '/app/new-post', label: 'New post', icon: SquarePen },
     { to: '/app/campaign', label: 'New campaign', icon: MessageSquarePlus },
     { to: '/app/flash', label: 'Flash offer', icon: Zap },
   ] },

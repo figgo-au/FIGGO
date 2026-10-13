@@ -47,11 +47,16 @@ class Publisher(ABC):
     def publish(self, *, platform: str, text: str, media_path: Path, idempotency_key: str,
                 extra_media: tuple[Path, ...] = ()) -> PublishResult:
         """Publish now. Must be safe to retry with the same idempotency_key. `extra_media`
-        are a carousel's slides after the cover -- Instagram only, in order.
+        are a carousel's slides after the cover, in order.
 
         A post with a video is published with an extra keyword, `video` = {"path", "poster",
-        "publish_as": "reel" | "story"}, passed only when there is one -- so a publisher
-        written before video existed keeps working for every other post."""
+        "publish_as": "reel" | "story", "duration"}, passed only when there is one -- so a
+        publisher written before video existed keeps working for every other post.
+
+        A picture going out as a Story gets `story=True` (and `media_path` is then the 9:16
+        Story picture, media/story.py), again passed only when it applies. Instagram and
+        Facebook only. `extra_media` is Instagram's carousel, or a Facebook album of the
+        owner's own photos -- up to 9 after the cover either way."""
 
     @abstractmethod
     def refresh(self, *, platform: str, external_id: str) -> PublishResult:
