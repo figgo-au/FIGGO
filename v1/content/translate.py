@@ -6,7 +6,8 @@ passes rules.py first, exactly as today. Translation is a second, separate step,
 - the owner sees a back-translation ("what it says in English") before choosing to post it;
 - a translation can never introduce a figure: every number in the English must appear in
   the translation and no other number may (after turning Devanagari, Gurmukhi, Bengali,
-  Telugu, Tamil, Sinhala and Arabic-Indic digits into 0-9). A mismatch is refused.
+  Telugu, Tamil, Sinhala and Arabic-Indic digits into 0-9). A mismatch is refused. A number
+  the English spells out ("seven days") may be written in digits in the translation.
 
 Stored on the post (no migration): creative["translations"][lang] and
 creative["publish_language"] = "en" | "<lang>" | "bilingual:<lang>". Hashtags stay as they
@@ -39,11 +40,28 @@ def numbers(text: str) -> list[str]:
     return sorted(m.group(0).replace(",", "") for m in _NUM.finditer(ascii_digits(text)))
 
 
+# Numbers the English may spell out ("over the next seven days") that a translation writes
+# in digits ("7 दिन"). Counted as present in the English, so that isn't refused as an added
+# figure. "one" and "zero" are left out: "the one we get asked about" is not a number, and
+# accepting a stray 1 for it would let an invented figure through.
+_WORDS = {w: str(i) for i, w in enumerate(
+    "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen twenty".split(), start=2)}
+_WORDS |= {"thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90"}
+_WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
+
+
+def spelled_numbers(text: str) -> list[str]:
+    """Numbers written as English words, as digits ("seven days" -> ["7"])."""
+    return [_WORDS[m.group(1).lower()] for m in _WORD.finditer(text or "")]
+
+
 def number_problems(english: str, translated: str) -> list[str]:
     en, tr = numbers(english), numbers(translated)
+    spelled = spelled_numbers(english)
     problems = []
     missing = [n for n in set(en) if en.count(n) > tr.count(n)]
-    extra = [n for n in set(tr) if tr.count(n) > en.count(n)]
+    extra = [n for n in set(tr) if tr.count(n) > en.count(n) + spelled.count(n)]
     if missing:
         problems.append(f"the translation lost {', '.join(sorted(missing))}")
     if extra:

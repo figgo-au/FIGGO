@@ -33,6 +33,25 @@ def test_a_translation_must_keep_every_number_and_add_none():
         "the translation added 10, which the English doesn't say"]
 
 
+def test_a_spelled_out_number_may_become_digits_but_not_an_extra_one():
+    # Seen in the 13 Oct review run: "Over the next seven days" became "7 ਦਿਨ" in Punjabi and
+    # "৭ দিন" in Bengali, and the check refused both correct translations.
+    english = "Over the next seven days we will cover the market. Call (02) 9555 8100."
+    assert translate.number_problems(english, "ਅਗਲੇ 7 ਦਿਨਾਂ ਵਿੱਚ ... (02) 9555 8100") == []
+    assert translate.number_problems(english, "আগামী ৭ দিনে ... (02) 9555 8100") == []
+    assert translate.number_problems(english, "ਅਗਲੇ ਸੱਤ ਦਿਨਾਂ ਵਿੱਚ ... (02) 9555 8100") == []
+    # Only as often as the English says it, and only that number.
+    assert translate.number_problems(english, "7 ਦਿਨ, 7 ਦਿਨ ... (02) 9555 8100") == [
+        "the translation added 7, which the English doesn't say"]
+    assert translate.number_problems(english, "8 ਦਿਨ ... (02) 9555 8100") == [
+        "the translation added 8, which the English doesn't say"]
+    # "one" as a pronoun is not a number, so a 1 is still refused.
+    assert translate.number_problems("It is the one we get asked about.", "ਇਹ 1 ਸਵਾਲ ਹੈ") == [
+        "the translation added 1, which the English doesn't say"]
+    # Whole words only: "often" holds "ten" but says no number.
+    assert translate.spelled_numbers("We often get asked about a Two-bedroom terrace") == ["2"]
+
+
 def _post(isolated, **creative):
     post = {"id": "pst_lang", "business_id": "demo-wren-co", "campaign_id": "cmp_lang", "day": 1,
             "scheduled_at": "2026-09-23T08:00:00+00:00", "timezone": "Australia/Sydney", "angle": "Colour special",
