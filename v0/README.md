@@ -1,4 +1,4 @@
-# CareTide CRM — AI Receptionist for Dental Clinics
+# FIGGO CRM — AI Receptionist for Dental Clinics
 
 A conversational AI receptionist that answers calls, understands the clinic context, and produces a summary report.
 

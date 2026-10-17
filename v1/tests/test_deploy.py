@@ -28,11 +28,11 @@ def test_signup_asks_supabase_to_send_the_confirmation_link_back_to_our_login(ac
         return httpx.Response(200, json={"user": {"id": "u1"}}, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(auth.httpx, "post", fake_post)
-    monkeypatch.setattr(config, "APP_URL", "https://caretide.example.app")
+    monkeypatch.setattr(config, "APP_URL", "https://figgo.example.app")
     r = TestClient(app_module.app).post("/api/auth/signup",
                                         json={"email": "owner@example.com", "password": "long-enough-1"})
     assert r.status_code == 200 and r.json()["confirm_email"] is True
-    assert seen[0].endswith("/signup?redirect_to=https%3A%2F%2Fcaretide.example.app%2Flogin")
+    assert seen[0].endswith("/signup?redirect_to=https%3A%2F%2Ffiggo.example.app%2Flogin")
 
 
 def test_without_app_url_the_link_comes_back_to_whichever_host_was_used(accounts_on, monkeypatch):

@@ -1,4 +1,4 @@
-# CareTide CRM — Status Update
+# FIGGO CRM — Status Update
 
 **Date:** 4 September 2026
 **Team:** Nikhil, Kalam

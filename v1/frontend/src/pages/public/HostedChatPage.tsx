@@ -44,7 +44,7 @@ function embedParams() {
 
 /** Ask the website widget around this frame to close it. Carries no data, so any parent may hear it. */
 function closeWidget() {
-  if (window.parent !== window) window.parent.postMessage({ type: 'caretide:close' }, '*')
+  if (window.parent !== window) window.parent.postMessage({ type: 'figgo:close' }, '*')
 }
 
 export function HostedChatPage() {

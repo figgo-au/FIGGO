@@ -19,7 +19,7 @@ from crm import listings, store
 
 load_dotenv()
 
-app = FastAPI(title="CareTide CRM -- AI receptionist demo")
+app = FastAPI(title="FIGGO CRM -- AI receptionist demo")
 
 VOICE_INDEX = Path(__file__).parent / "voice" / "static" / "index.html"
 

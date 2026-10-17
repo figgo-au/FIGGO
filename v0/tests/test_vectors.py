@@ -160,19 +160,19 @@ def test_factory_uses_memory_store_without_database_url(monkeypatch):
 
 
 def test_default_embedder_is_local(monkeypatch):
-    monkeypatch.delenv("CARETIDE_EMBEDDER", raising=False)
+    monkeypatch.delenv("FIGGO_EMBEDDER", raising=False)
     assert embeddings.backend() == "local"
 
 
 def test_dimensions_match_the_migration_column_width(monkeypatch):
     """The SQL declares vector(384); drift here means silent insert failures."""
-    monkeypatch.delenv("CARETIDE_EMBEDDER", raising=False)
-    monkeypatch.delenv("CARETIDE_LOCAL_EMBED_MODEL", raising=False)
+    monkeypatch.delenv("FIGGO_EMBEDDER", raising=False)
+    monkeypatch.delenv("FIGGO_LOCAL_EMBED_MODEL", raising=False)
     assert embeddings.dimensions() == 384
 
 
 def test_unknown_model_raises_rather_than_guessing(monkeypatch):
-    monkeypatch.setenv("CARETIDE_LOCAL_EMBED_MODEL", "not-a-real-model")
+    monkeypatch.setenv("FIGGO_LOCAL_EMBED_MODEL", "not-a-real-model")
     with pytest.raises(embeddings.EmbeddingError):
         embeddings.dimensions()
 

@@ -201,7 +201,7 @@ def test_the_owner_preview_and_snippet(client, repo, isolated, tmp_path):
     assert preview["published"] == 1 and preview["count"] == 6
     assert preview["posts"][0]["image"] == "/media/p1.jpg"            # the signed-in image route, works while off
     links = client.get("/api/links").json()["widget"]
-    assert links["feed_snippet"] == "<div data-caretide-posts></div>" and links["feed_live"] is False
+    assert links["feed_snippet"] == "<div data-figgo-posts></div>" and links["feed_live"] is False
     turn_on(repo)
     assert client.get("/api/links").json()["widget"]["feed_live"] is True
 

@@ -1,5 +1,5 @@
 {
-  "name": "caretide-ui-tests",
+  "name": "figgo-ui-tests",
   "private": true,
   "type": "module",
   "scripts": { "test": "node test_ui.mjs" },

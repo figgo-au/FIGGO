@@ -139,7 +139,7 @@ where it is, what works, what is off or test-only, and what it still needs.
 - **Still needs:** a real link on a test business with profile creation on; the Zernio plan
   that allows several profiles (cost, Rahman). **Google Ads is a card only:** no OAuth flow
   is built; it needs a developer token and an OAuth client. What exists is click tracking
-  (`gclid` and UTM tags recorded on every CareTide link).
+  (`gclid` and UTM tags recorded on every FIGGO link).
 
 ### One-dashboard publishing (`e8869dd`)
 

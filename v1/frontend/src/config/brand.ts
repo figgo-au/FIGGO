@@ -3,7 +3,7 @@
 // title and email link follows. Nothing else in the code spells the name out.
 
 export const brand = {
-  name: 'CareTide',
+  name: 'FIGGO',
   tagline: 'Your marketing person, as software.',
   description:
     'Plans, writes and publishes your social posts every week. You approve each one with a tap.',

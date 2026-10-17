@@ -125,9 +125,9 @@ def test_the_script_carries_this_business_settings(client, repo):
 
 
 def test_the_script_uses_the_public_address_when_one_is_set(client, repo, monkeypatch):
-    monkeypatch.setattr(config, "APP_URL", "https://app.caretide.example")
+    monkeypatch.setattr(config, "APP_URL", "https://app.figgo.example")
     turn_on(repo)
-    assert script_config(client.get(f"/widget/{SLUG}.js").text)["app"] == "https://app.caretide.example"
+    assert script_config(client.get(f"/widget/{SLUG}.js").text)["app"] == "https://app.figgo.example"
 
 
 def test_a_switched_off_or_unknown_widget_does_nothing(client, repo):

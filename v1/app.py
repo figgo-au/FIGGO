@@ -74,7 +74,7 @@ async def lifespan(_app):
 
 # require_session is installed on the whole app rather than per route, so a route added
 # later is protected by default. auth.PUBLIC_PATHS is the allowlist of exceptions.
-app = FastAPI(title="CareTide v1 — campaigns", lifespan=lifespan,
+app = FastAPI(title="FIGGO v1 — campaigns", lifespan=lifespan,
               dependencies=[Depends(auth.require_session)])
 # Nothing here may be framed by another site, except the chat page a business's own website
 # widget opens (core/security_headers.py).

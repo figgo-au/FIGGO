@@ -1,4 +1,4 @@
-# CareTide v1, as one container: the React front end is built in the first stage and
+# FIGGO v1, as one container: the React front end is built in the first stage and
 # served by FastAPI from the second, which also runs the publishing scheduler. Run exactly
 # one copy (see config.SCHEDULER_ENABLED), with a persistent volume mounted at /data for
 # uploaded photos and rendered post images.

@@ -23,4 +23,4 @@ import pytest
 def _anthropic_provider(monkeypatch, request):
     if request.node.get_closest_marker("gemini"):
         return
-    monkeypatch.setenv("CARETIDE_PROVIDER", "anthropic")
+    monkeypatch.setenv("FIGGO_PROVIDER", "anthropic")

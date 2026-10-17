@@ -3,8 +3,8 @@
 `conversation.py` and `report.py` talk to this module, never to a vendor SDK directly, so
 swapping providers is an env var rather than a rewrite:
 
-    CARETIDE_PROVIDER=gemini      (default)
-    CARETIDE_PROVIDER=anthropic
+    FIGGO_PROVIDER=gemini      (default)
+    FIGGO_PROVIDER=anthropic
 
 Two calls cover everything this build needs:
 
@@ -30,7 +30,7 @@ class LLMError(Exception):
 
 
 def provider() -> str:
-    return os.getenv("CARETIDE_PROVIDER", "gemini").strip().lower()
+    return os.getenv("FIGGO_PROVIDER", "gemini").strip().lower()
 
 
 # --- Schema translation -------------------------------------------------------
@@ -83,7 +83,7 @@ def _gemini():
 
 
 def _gemini_model() -> str:
-    return os.getenv("CARETIDE_GEMINI_MODEL", "gemini-2.5-flash")
+    return os.getenv("FIGGO_GEMINI_MODEL", "gemini-2.5-flash")
 
 
 def _gemini_chat(system: str, messages: list[dict]) -> str:
@@ -202,7 +202,7 @@ def _anthropic():
 
 
 def _anthropic_model() -> str:
-    return os.getenv("CARETIDE_MODEL", "claude-sonnet-5")
+    return os.getenv("FIGGO_MODEL", "claude-sonnet-5")
 
 
 # Not every model accepts `effort`. Haiku 4.5 and the 4.5-generation Sonnet reject it with
@@ -217,7 +217,7 @@ def supports_effort(model: str) -> bool:
 
 def _anthropic_effort() -> str:
     """Kalam's latency dial: low effort keeps thinking on but replies quick (B2)."""
-    return os.getenv("CARETIDE_EFFORT", "low")
+    return os.getenv("FIGGO_EFFORT", "low")
 
 
 def _anthropic_chat(system: str, messages: list[dict]) -> str:

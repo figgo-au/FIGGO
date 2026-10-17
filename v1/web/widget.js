@@ -1,6 +1,6 @@
-/* CareTide website widget: what a business adds to its own site with one script tag.
+/* FIGGO website widget: what a business adds to its own site with one script tag.
  *
- * Served by GET /widget/<slug>.js (routers/public.py), which fills in __CARETIDE_CONFIG__
+ * Served by GET /widget/<slug>.js (routers/public.py), which fills in __FIGGO_CONFIG__
  * with that business's settings. Plain JavaScript with no build step and nothing global
  * except one guard flag, so it can't collide with the site it runs on. Two parts, each
  * switched on separately in Settings:
@@ -8,7 +8,7 @@
  * - The chat bubble. Clicking it opens the business's chat page (/c/<slug>?embed=1) in a
  *   frame. All the chat and enquiry traffic happens inside that frame, against our own
  *   server, so the host site needs no special permissions and never sees the conversation.
- * - The latest posts. Wherever the site places <div data-caretide-posts></div>, the
+ * - The latest posts. Wherever the site places <div data-figgo-posts></div>, the
  *   business's recently published posts appear, fetched fresh on each page view.
  *
  * Both only appear on the sites the business listed. For the bubble that check is a
@@ -18,14 +18,14 @@
  */
 (function () {
   "use strict";
-  var CFG = __CARETIDE_CONFIG__;
-  if (window.__caretideWidget) return;
+  var CFG = __FIGGO_CONFIG__;
+  if (window.__figgoWidget) return;
   var host = String(location.hostname || "").toLowerCase();
   if (CFG.hosts.indexOf(host) === -1) {
-    if (window.console) console.info("CareTide: not shown on " + host + ". Add it to the widget's websites in CareTide.");
+    if (window.console) console.info("FIGGO: not shown on " + host + ". Add it to the widget's websites in FIGGO.");
     return;
   }
-  window.__caretideWidget = true;
+  window.__figgoWidget = true;
 
   var appOrigin = new URL(CFG.app).origin;
 
@@ -67,7 +67,7 @@
     var CLOSE_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
     var mount = document.createElement("div");
-    mount.id = "caretide-widget";
+    mount.id = "figgo-widget";
     var root = shadow(mount);
     addStyle(root, [
       ":host{all:initial}",
@@ -137,7 +137,7 @@
     // our own server, can: a message from anywhere else is ignored.
     window.addEventListener("message", function (e) {
       if (e.origin !== appOrigin || !frame || e.source !== frame.contentWindow) return;
-      if (e.data && e.data.type === "caretide:close") close();
+      if (e.data && e.data.type === "figgo:close") close();
     });
 
     root.appendChild(panel);
@@ -216,7 +216,7 @@
   }
 
   function mountFeed() {
-    var slots = document.querySelectorAll("[data-caretide-posts]");
+    var slots = document.querySelectorAll("[data-figgo-posts]");
     if (!slots.length) return;
     fetch(CFG.feed.url, { credentials: "omit" })
       .then(function (r) { return r.ok ? r.json() : null; })

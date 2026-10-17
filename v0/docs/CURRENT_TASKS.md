@@ -1,4 +1,4 @@
-# Current Tasks — CareTide CRM
+# Current Tasks — FIGGO CRM
 
 **Updated:** 6 September 2026 · **Board:** Jira — *CRM - Real estate* · **Repo:** `main`
 
@@ -78,7 +78,7 @@ crm-ai/
 provider with one line in `.env`:
 
 ```
-CARETIDE_PROVIDER=gemini      # or: anthropic
+FIGGO_PROVIDER=gemini      # or: anthropic
 ```
 
 ---
@@ -166,7 +166,7 @@ Today the AI can only talk. This epic gives it the ability to *act*.
 Embeddings and semantic search, built against a seam so it drops onto Backend-1's Postgres
 without changing calling code.
 
-- `crm/embeddings.py` — text to vectors. `CARETIDE_EMBEDDER=local|voyage|openai`.
+- `crm/embeddings.py` — text to vectors. `FIGGO_EMBEDDER=local|voyage|openai`.
   **Default is `local`** (fastembed/ONNX, ~50MB, no API key) because Anthropic does not sell
   an embeddings API — embeddings are a separate purchase, and retrieval work should not wait
   on procurement.

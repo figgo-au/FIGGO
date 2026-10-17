@@ -52,7 +52,7 @@ def availability(provider: str) -> tuple[bool, str]:
     if provider == "google_ads":
         if not (config.GOOGLE_ADS_DEVELOPER_TOKEN and config.GOOGLE_OAUTH_CLIENT_ID):
             return False, ("Google Ads needs a Google Ads developer token and an OAuth client before accounts can be "
-                           "linked. Ad clicks are already tracked: every CareTide link records gclid and UTM tags.")
+                           "linked. Ad clicks are already tracked: every FIGGO link records gclid and UTM tags.")
         return True, ""
     return False, "Not available."
 

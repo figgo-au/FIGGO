@@ -93,7 +93,7 @@ class Identity:
 
 
 _identity: contextvars.ContextVar[Identity | None] = contextvars.ContextVar(
-    "caretide_identity", default=None)
+    "figgo_identity", default=None)
 
 
 def is_enabled() -> bool:

@@ -2,9 +2,9 @@
 
 Which model runs is an env var, not a code change:
 
-    CARETIDE_EMBEDDER=local     (default) runs on this machine, no API key
-    CARETIDE_EMBEDDER=voyage    Voyage AI  (Anthropic's recommended embedding partner)
-    CARETIDE_EMBEDDER=openai    OpenAI embeddings
+    FIGGO_EMBEDDER=local     (default) runs on this machine, no API key
+    FIGGO_EMBEDDER=voyage    Voyage AI  (Anthropic's recommended embedding partner)
+    FIGGO_EMBEDDER=openai    OpenAI embeddings
 
 `local` is the default deliberately. Anthropic does not sell an embeddings API, so using
 Claude for chat does not give us embeddings for free -- they are a separate purchase. A
@@ -37,15 +37,15 @@ _DIMENSIONS = {
 
 
 def backend() -> str:
-    return os.getenv("CARETIDE_EMBEDDER", "local").strip().lower()
+    return os.getenv("FIGGO_EMBEDDER", "local").strip().lower()
 
 
 def model_name() -> str:
     if backend() == "voyage":
-        return os.getenv("CARETIDE_VOYAGE_MODEL", "voyage-3")
+        return os.getenv("FIGGO_VOYAGE_MODEL", "voyage-3")
     if backend() == "openai":
-        return os.getenv("CARETIDE_OPENAI_EMBED_MODEL", "text-embedding-3-small")
-    return os.getenv("CARETIDE_LOCAL_EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+        return os.getenv("FIGGO_OPENAI_EMBED_MODEL", "text-embedding-3-small")
+    return os.getenv("FIGGO_LOCAL_EMBED_MODEL", "BAAI/bge-small-en-v1.5")
 
 
 def dimensions() -> int:
@@ -120,7 +120,7 @@ def embed(texts: list[str]) -> list[list[float]]:
 
     fn = _BACKENDS.get(backend())
     if fn is None:
-        raise EmbeddingError(f"unknown CARETIDE_EMBEDDER {backend()!r}")
+        raise EmbeddingError(f"unknown FIGGO_EMBEDDER {backend()!r}")
 
     try:
         vectors = fn(texts)

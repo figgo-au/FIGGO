@@ -110,12 +110,12 @@ def widget_script(slug: str, request: Request):
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=300"}
     bid = routing.business_for_slug(slug)
     if bid is None:
-        return Response("/* CareTide: this widget link isn't active. */", status_code=404, media_type=JS, headers=headers)
+        return Response("/* FIGGO: this widget link isn't active. */", status_code=404, media_type=JS, headers=headers)
     repo = for_business(bid)
     conf = settings.get(repo)
     bubble, posts = settings.widget_live(conf), settings.feed_live(conf)
     if not (bubble or posts):
-        return Response("/* CareTide: the website widget is switched off for this business. */", media_type=JS,
+        return Response("/* FIGGO: the website widget is switched off for this business. */", media_type=JS,
                         headers={**headers, "Cache-Control": "public, max-age=60"})
     w, base = conf["widget"], _base(request)
     cfg = {"app": base, "chat": conf["public_slug"], "hosts": settings.widget_hosts(conf),
@@ -125,7 +125,7 @@ def widget_script(slug: str, request: Request):
            "feed": ({"url": f"{base}/pub/feed/{conf['public_slug']}", "title": w["feed"]["title"]}
                     if posts else None)}
     # Written into a script: escape "<" so no value can close a surrounding <script> tag.
-    body = WIDGET_JS.read_text(encoding="utf-8").replace("__CARETIDE_CONFIG__", json.dumps(cfg).replace("<", "\\u003c"))
+    body = WIDGET_JS.read_text(encoding="utf-8").replace("__FIGGO_CONFIG__", json.dumps(cfg).replace("<", "\\u003c"))
     return Response(body, media_type=JS, headers=headers)
 
 

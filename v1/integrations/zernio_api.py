@@ -1,6 +1,6 @@
 """Zernio's account, inbox and analytics endpoints (publishing stays in publishing/zernio.py).
 
-What CareTide uses Zernio for beyond posting:
+What FIGGO uses Zernio for beyond posting:
 - profiles and the OAuth connect link, so each business links its own Instagram, Facebook,
   WhatsApp and Google Business accounts (Zernio holds the platform tokens);
 - the unified inbox, so the AI front desk can read and answer DMs;
@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 
 PLATFORM_TO_CHANNEL = {"instagram": "instagram_dm", "facebook": "facebook_dm", "whatsapp": "whatsapp"}
 CHANNEL_TO_PLATFORM = {v: k for k, v in PLATFORM_TO_CHANNEL.items()}
-# Zernio's names for the platforms a business can link from CareTide.
+# Zernio's names for the platforms a business can link from FIGGO.
 CONNECTABLE = ("instagram", "facebook", "whatsapp", "googlebusiness")
 
 

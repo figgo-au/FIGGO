@@ -13,7 +13,7 @@ import { errorMessage, useCrmMutation } from '@/lib/crm/api'
 import { ago } from '@/lib/crm/format'
 import { cn } from '@/lib/utils'
 
-// Where CareTide posts and listens: link Instagram, Facebook, WhatsApp and Google Business
+// Where FIGGO posts and listens: link Instagram, Facebook, WhatsApp and Google Business
 // (through Zernio, which holds the platform sign-ins), choose what each is used for, and see
 // what's happening. Test mode shows how a channel works before the real account is linked.
 
@@ -46,7 +46,7 @@ export function ConnectionsTab() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
       <PageHeader eyebrow="Settings" title="Connections"
-        description="The accounts CareTide posts to and answers messages on. Signing in happens on each platform's own page; we never see your password." />
+        description="The accounts FIGGO posts to and answers messages on. Signing in happens on each platform's own page; we never see your password." />
       {q.isPending || !q.data ? <Skeleton className="mt-8 h-96 rounded-xl" /> : (
         <div className="mt-8 space-y-4">
           {q.data.platforms.map(p => <PlatformCard key={p.platform} p={p} />)}
@@ -109,7 +109,7 @@ function PlatformCard({ p }: { p: PlatformRow }) {
             <Button variant="outline" onClick={() => testMode.mutate()} disabled={testMode.isPending} title="See how it works without linking a real account"><FlaskConical />Test mode</Button>
           )}
           {live && hasDms && <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}Sync</Button>}
-          {connected && <Button variant="ghost" onClick={() => { if (window.confirm(`Stop using ${p.label} in CareTide?`)) disconnect.mutate() }}>Disconnect</Button>}
+          {connected && <Button variant="ghost" onClick={() => { if (window.confirm(`Stop using ${p.label} in FIGGO?`)) disconnect.mutate() }}>Disconnect</Button>}
         </div>
       </div>
       {connected && hasDms && (

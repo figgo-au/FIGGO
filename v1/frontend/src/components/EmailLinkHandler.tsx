@@ -42,7 +42,7 @@ export function EmailLinkHandler() {
     }).then(r => {
       qc.setQueryData(SESSION_KEY, { signed_in: true, needs_onboarding: r.needs_onboarding })
       void qc.invalidateQueries({ queryKey: SESSION_KEY })
-      toast.success('Email confirmed. Welcome to CareTide.')
+      toast.success('Email confirmed. Welcome to FIGGO.')
       navigate(r.needs_onboarding ? '/onboarding' : '/app', { replace: true })
     }).catch(e => {
       toast.error(e instanceof ApiError ? e.message : LINK_FAILED)

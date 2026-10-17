@@ -1,4 +1,4 @@
-"""How replies leave CareTide: one Messenger per process, chosen by config.MESSENGER.
+"""How replies leave FIGGO: one Messenger per process, chosen by config.MESSENGER.
 
 "dryrun" records what it would send (the default, and always in tests); "zernio" sends
 Instagram/Facebook/WhatsApp replies through Zernio's inbox API. Web chat and test threads

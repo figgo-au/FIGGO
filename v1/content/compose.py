@@ -400,7 +400,7 @@ def write(note: str, *, platforms: list[str], fmt: str, profile: dict) -> dict:
 
 def targets(business_id: str) -> dict:
     """Where this business's posts go, per platform: through its own linked account, the
-    shared CareTide account, or nowhere yet -- and whether anything is really posted."""
+    shared FIGGO account, or nowhere yet -- and whether anything is really posted."""
     from publishing import get_publisher_for
     publisher = get_publisher_for(business_id)
     live = bool(getattr(publisher, "live", False))

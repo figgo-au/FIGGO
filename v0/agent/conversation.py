@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 # --- Config ------------------------------------------------------------------
 # EPIC.md 3.4: "Model choice is a config field, not an architecture decision."
 # Provider and model are resolved in `agent/llm.py` from the environment
-# (CARETIDE_PROVIDER plus that provider's key/model vars), so this module never imports
+# (FIGGO_PROVIDER plus that provider's key/model vars), so this module never imports
 # a vendor SDK and doesn't change when we switch providers.
 
 # What the caller hears when the model is unreachable. A receptionist who apologises and

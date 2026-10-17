@@ -34,7 +34,7 @@ def links(request: Request) -> dict:
                        "live": settings.widget_live(conf), "hosts": settings.widget_hosts(conf),
                        "page": w["slug"] if w else None,
                        "feed_live": settings.feed_live(conf),
-                       "feed_snippet": '<div data-caretide-posts></div>',
+                       "feed_snippet": '<div data-figgo-posts></div>',
                        # None until the widget has been served at least once: nothing to count yet.
                        "stats": capture.stats(repo, w["id"]) if w else None}}
 
