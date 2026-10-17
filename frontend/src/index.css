@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+/*
+  Design tokens. Every colour in the app comes from here, so a component never names a
+  colour directly: it says "brand" or "muted", and a rebrand changes only this file.
+
+  The palette is "Royal & gold" (chosen 2 Oct 2026, carried over from the old branch): a
+  deep royal blue for actions and links, midnight for the brand panel, a gold accent for
+  small highlights only. The values are the old branch's. Only the tokens in use are here;
+  the rest (dark mode, status colours, charts) come back with the screens that need them.
+*/
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-ok: var(--ok);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-bright: var(--brand-bright);
+  --color-pop: var(--pop);
+
+  --color-error-soft: var(--error-soft);
+
+  --color-night: var(--night);
+  --color-night-ink: var(--night-ink);
+  --color-night-muted: var(--night-muted);
+}
+
+:root {
+  --p-brand: oklch(0.46 0.19 266);
+  --p-brand-bright: oklch(0.66 0.16 262);
+  --p-hue: 266;
+  --p-pop: oklch(0.82 0.13 85);
+  --p-night: oklch(0.19 0.06 268);
+  --p-night-muted: oklch(0.74 0.035 268);
+
+  --brand: var(--p-brand);
+  --brand-foreground: oklch(0.99 0 0);
+  --brand-soft: oklch(0.96 0.03 var(--p-hue));
+  --brand-bright: var(--p-brand-bright);
+  --pop: var(--p-pop);
+
+  --background: oklch(0.985 0.003 var(--p-hue));
+  --foreground: oklch(0.21 0.02 var(--p-hue));
+  --card: oklch(1 0 0);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: oklch(0.96 0.006 var(--p-hue));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.96 0.006 var(--p-hue));
+  --muted-foreground: oklch(0.50 0.02 var(--p-hue));
+  --border: oklch(0.915 0.008 var(--p-hue));
+  --input: oklch(0.89 0.01 var(--p-hue));
+  --ring: var(--brand);
+  --destructive: oklch(0.56 0.20 27);
+  --error-soft: oklch(0.95 0.03 27);
+  --ok: oklch(0.50 0.11 155);
+
+  --night: var(--p-night);
+  --night-ink: oklch(0.97 0.005 var(--p-hue));
+  --night-muted: var(--p-night-muted);
+}
+
+/* The brand panel's soft glows drift slowly. */
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1) }
+  33% { transform: translate(6%, -4%) scale(1.08) }
+  66% { transform: translate(-5%, 3%) scale(0.95) }
+}
+.glow-blob { animation: drift 18s ease-in-out infinite; }
+
+/* Respect the operating system's "reduce motion" setting. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* A hidden element stays hidden even when a rule sets its display (a lesson from the
+     old branch, where a hidden screen showed through behind the sign-in box). */
+  [hidden] {
+    display: none !important;
+  }
+}

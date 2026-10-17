@@ -1,0 +1,18 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { HomePage } from '@/pages/HomePage'
+import { NotFoundPage } from '@/pages/NotFoundPage'
+import { SignupPage } from '@/pages/auth/SignupPage'
+
+// Every page of the app. Each one is also listed in backend/app.py, so the server hands
+// out the app when someone opens that address directly.
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}

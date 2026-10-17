@@ -1,0 +1,14 @@
+# Text files are stored with Unix line endings (LF) and checked out the same way on every
+# machine, so a file never shows as changed just because it was saved on Windows.
+* text=auto eol=lf
+
+# Never treat these as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
