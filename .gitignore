@@ -1,0 +1,29 @@
+# Secrets: never committed. .env.example documents every setting instead.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Front end: installed packages and build output. The lockfile IS committed, so every
+# machine installs exactly what was tested.
+node_modules/
+frontend/dist/
+
+# Runtime data written by the app
+backend/data/
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
