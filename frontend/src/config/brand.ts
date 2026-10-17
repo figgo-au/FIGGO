@@ -5,5 +5,8 @@ export const brand = {
   name: 'FIGGO',
   tagline: 'Everything, figured out.',
   description: 'For businesses in Australia that run on enquiries.',
+  // Set to a path in public/ (e.g. '/logo.svg') once a logo exists. Until then the
+  // wordmark is drawn from `name` with a simple mark beside it (components/brand/Logo).
+  logoSrc: null as string | null,
   country: 'Australia',
 }
