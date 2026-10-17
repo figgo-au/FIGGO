@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+/*
+  Design tokens. Every colour in the app comes from here, so a component never names a
+  colour directly: it says "brand" or "muted", and a rebrand changes only this file.
+
+  The palette is "Royal & gold" (chosen 2 Oct 2026, carried over from the old branch):
+  a deep royal blue for actions and links, on near-white surfaces. Only the tokens the app
+  uses so far are here; the rest (dark mode, status colours, charts) come back with the
+  screens that need them.
+*/
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-destructive: var(--destructive);
+  --color-ok: var(--ok);
+}
+
+:root {
+  --p-brand: oklch(0.46 0.19 266);
+  --p-hue: 266;
+
+  --brand: var(--p-brand);
+  --brand-foreground: oklch(0.99 0 0);
+  --background: oklch(0.985 0.003 var(--p-hue));
+  --foreground: oklch(0.21 0.02 var(--p-hue));
+  --card: oklch(1 0 0);
+  --muted-foreground: oklch(0.50 0.02 var(--p-hue));
+  --border: oklch(0.915 0.008 var(--p-hue));
+  --ring: var(--brand);
+  --destructive: oklch(0.56 0.20 27);
+  --ok: oklch(0.50 0.11 155);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* A hidden element stays hidden even when a rule sets its display (a lesson from the
+     old branch, where a hidden screen showed through behind the sign-in box). */
+  [hidden] {
+    display: none !important;
+  }
+}

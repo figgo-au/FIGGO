@@ -1,0 +1,23 @@
+# What the server needs to run. Every version is exact, including the libraries our
+# libraries depend on, so every laptop and every deploy installs the same thing.
+#
+# We choose two of these directly: fastapi (the web framework) and uvicorn (the server that
+# runs it). Everything else is what those two need. To upgrade, change the version, install
+# into a fresh .venv, run the tests, and update the whole list from `pip freeze`.
+# Versions match the old branch's tested environment (17 Oct 2026).
+
+fastapi==0.141.1
+uvicorn==0.52.4
+
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.15.0
+click==8.5.0
+colorama==0.4.6; sys_platform == "win32"
+h11==0.16.0
+idna==3.19
+pydantic==2.13.5
+pydantic_core==2.46.5
+starlette==1.6.0
+typing-inspection==0.4.4
+typing_extensions==4.16.0
