@@ -12,8 +12,9 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 | `backend/` | The server, in Python with [FastAPI](https://fastapi.tiangolo.com/). It answers the API under `/api` and serves the built front end. |
 | `frontend/` | The web app, in React and TypeScript, built with [Vite](https://vite.dev/) and styled with [Tailwind CSS](https://tailwindcss.com/). |
 
-Today the app has a home page (which checks that the server is up) and a sign-up page.
-Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
+Today the app has a home page (which checks that the server is up), a sign-up page, and a
+Connections page for linking a business's Instagram (`/settings/connections`). Accounts are
+held by [Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 
 ## What you need installed
@@ -72,6 +73,29 @@ cp .env.example .env
 Supabase project's address and its public (anon) key: ask Kalam. Never use the live
 project's: its email links go to the live app. Without these settings everything else
 works, and the sign-up page says accounts are not set up.
+
+### Database
+
+The tables live in the **development** project's database (`figgo-dev`; ask Kalam for its
+connection string, and put it in `DATABASE_URL`). Never the live database. The files in
+`backend/migrations/` make the tables; run any that are new with:
+
+```bash
+cd backend
+.venv/Scripts/python -m db                            # Mac: .venv/bin/python
+```
+
+It runs each file once and remembers which it has run, so it is safe to run again after
+pulling. Run it whenever a pull brings a new file into `backend/migrations/`.
+
+### Trying Instagram linking
+
+Until login exists (FIGG-6), `DEV_BUSINESS_ID` in `backend/.env` stands in for it: every
+request on your laptop belongs to that one made-up business (`nikhil-dev`, say). Linking
+also needs `DATABASE_URL` (above) and `ZERNIO_API_KEY` from a **development** Zernio
+account, never the live prototype's. Then open http://localhost:5173/settings/connections
+and press **Link Instagram**. Use a test Instagram account switched to Professional
+(Business or Creator), never @caretide123.
 
 ### Front end
 
@@ -157,6 +181,13 @@ Delete `frontend/node_modules` and run `npm ci` again.
 **The sign-up page says "Accounts are not set up on this server yet."** `backend/.env` is
 missing or has no Supabase settings (see Settings above). Restart the backend after
 editing it.
+
+**The Connections page says "Log in first."** `DEV_BUSINESS_ID` isn't set in
+`backend/.env` (see Trying Instagram linking). Restart the backend after editing it.
+
+**The Connections page says "Linking Instagram isn't set up on this server yet."** A
+setting is missing. The backend's terminal names which (`ZERNIO_API_KEY`, `DATABASE_URL`
+or `APP_URL`).
 
 **The confirmation email never arrives, or the page says there have been too many
 attempts.** Check spam first. Supabase's built-in email sender is for trying things out

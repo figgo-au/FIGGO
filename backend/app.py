@@ -14,11 +14,15 @@ import logging
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 import auth
+import config
+import connections
+import db
+import zernio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -102,6 +106,81 @@ def signup(body: SignupIn) -> dict:
     return {"confirm_email": True, "message": CHECK_EMAIL}
 
 
+# --- Who is asking ----------------------------------------------------------------------
+
+def current_business() -> str:
+    """The business making this request.
+
+    STAND-IN until login (FIGG-6). With no sign-in yet, DEV_BUSINESS_ID (set only on a
+    developer's laptop) names the one business every request belongs to. Where it isn't
+    set, nobody can be signed in, so every request is refused. FIGG-6 replaces the body of
+    this function with the signed-in person's business.
+    """
+    if config.DEV_BUSINESS_ID:
+        return config.DEV_BUSINESS_ID
+    raise HTTPException(401, "Log in first.")
+
+
+Business = Annotated[str, Depends(current_business)]
+
+
+# --- Linked accounts (FIGG-4: Instagram, through Zernio) --------------------------------
+
+# Where Zernio sends the customer back after Instagram's sign-in. Built from APP_URL, never
+# from the request, because a request can claim any address it likes.
+CALLBACK = "/api/connections/instagram/callback"
+
+
+def _linking_ready() -> None:
+    missing = [name for name, ok in (("ZERNIO_API_KEY", zernio.is_configured()),
+                                     ("DATABASE_URL", db.is_configured()),
+                                     ("APP_URL", bool(config.APP_URL))) if not ok]
+    if missing:
+        log.error("linking Instagram needs these settings: %s", ", ".join(missing))
+        raise HTTPException(503, "Linking Instagram isn't set up on this server yet.")
+
+
+@app.get("/api/connections/instagram")
+def instagram_status(business_id: Business) -> dict:
+    """Is this business's Instagram linked: {status, handle, error}."""
+    _linking_ready()
+    return connections.instagram(business_id)
+
+
+@app.post("/api/connections/instagram/start")
+def instagram_start(business_id: Business) -> dict:
+    """The link to Instagram's sign-in. The page sends the browser there."""
+    _linking_ready()
+    try:
+        url = connections.start(business_id, config.APP_URL + CALLBACK)
+    except zernio.ZernioError as exc:
+        log.error("starting Instagram linking failed: %s", exc)
+        raise HTTPException(502, connections.UNREACHABLE) from exc
+    return {"sign_in_url": url}
+
+
+@app.get(CALLBACK)
+def instagram_callback(business_id: Business, error: str | None = None,
+                       account_id: Annotated[str | None, Query(alias="accountId")] = None):
+    """Where the customer's browser lands after Instagram, sent by Zernio with the result
+    in the address. Records it, then shows the Connections page, which reads the result
+    from the server. Nothing in this address is shown on the page as given."""
+    _linking_ready()
+    connections.finish(business_id, error=error, account_id=account_id)
+    return RedirectResponse("/settings/connections", status_code=303)
+
+
+@app.post("/api/connections/instagram/disconnect")
+def instagram_disconnect(business_id: Business) -> dict:
+    """Unlink the business's Instagram. Answers with the new status."""
+    _linking_ready()
+    try:
+        return connections.disconnect(business_id)
+    except zernio.ZernioError as exc:
+        log.error("disconnecting Instagram failed: %s", exc)
+        raise HTTPException(502, connections.UNREACHABLE) from exc
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -114,6 +193,7 @@ def _app_built() -> bool:
 # still a 404 and not a web page. Each page the front end gains is added here.
 @app.get("/")
 @app.get("/signup")
+@app.get("/settings/connections")
 def page():
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "

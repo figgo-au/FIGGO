@@ -28,6 +28,19 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 # a secret that grants access. Never put the service-role key here.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 
+# --- Database ---------------------------------------------------------------------------
+# Postgres at Supabase (db.py). Use the DEVELOPMENT project's (figgo-dev), never the live
+# one's. A secret: it holds the database password. Unset: features that store things say
+# they aren't set up.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
+# --- Who is signed in (stand-in until login, FIGG-6) -----------------------------------
+# There is no login yet. On a developer's laptop, this names the one business every
+# request belongs to, so features that need "whose is this" can be tried. NEVER set it on
+# a server anyone else can reach: everyone would be that business. Unset: every request
+# is "not logged in". Login (FIGG-6) removes this setting.
+DEV_BUSINESS_ID = os.getenv("DEV_BUSINESS_ID", "")
+
 # --- Linking social accounts (Zernio) ---------------------------------------------------
 # Zernio holds customers' Instagram sign-ins (zernio.py). The key is a SECRET: it can post
 # to every account linked anywhere in that Zernio account. Use a development Zernio
