@@ -28,6 +28,12 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 # a secret that grants access. Never put the service-role key here.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 
+# --- Linking social accounts (Zernio) ---------------------------------------------------
+# Zernio holds customers' Instagram sign-ins (zernio.py). The key is a SECRET: it can post
+# to every account linked anywhere in that Zernio account. Use a development Zernio
+# account's key, never the live prototype's. Unset: linking says it isn't set up.
+ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
+
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in
