@@ -4,6 +4,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
+import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
 
 // Every page of the app. Each one is also listed in backend/app.py, so the server hands
 // out the app when someone opens that address directly.
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/setup" element={<SetupPage />} />
+        <Route path="/settings/connections" element={<ConnectionsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
