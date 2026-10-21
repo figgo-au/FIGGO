@@ -20,7 +20,7 @@ export const PASSWORD_MAX_BYTES = 72
 
 // Deliberately simple: something@something.something with no spaces. The server's check
 // is stricter; anything it refuses comes back as a message against the email field.
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const MESSAGES = {
   nameMissing: 'Enter your name.',

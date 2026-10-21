@@ -45,11 +45,16 @@ def is_configured() -> bool:
     return bool(config.SUPABASE_URL and config.SUPABASE_ANON_KEY)
 
 
-def _send(url: str, payload: dict) -> httpx.Response:
-    """The one network call. Tests replace this with a fake Supabase."""
-    return httpx.post(url, json=payload, timeout=TIMEOUT_SECONDS,
-                      headers={"apikey": config.SUPABASE_ANON_KEY,
-                               "Content-Type": "application/json"})
+def _send(url: str, payload: dict | None, token: str | None = None) -> httpx.Response:
+    """The one network call: POST the payload, or GET when there is none. `token` is a
+    signed-in person's access token, for calls about them. Tests replace this with a
+    fake Supabase."""
+    headers = {"apikey": config.SUPABASE_ANON_KEY, "Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if payload is None:
+        return httpx.get(url, timeout=TIMEOUT_SECONDS, headers=headers)
+    return httpx.post(url, json=payload, timeout=TIMEOUT_SECONDS, headers=headers)
 
 
 def _reason(response: httpx.Response) -> tuple[str, str]:
@@ -69,14 +74,16 @@ def _reason(response: httpx.Response) -> tuple[str, str]:
     return code, f"auth service answered {response.status_code}"
 
 
-def _call(path: str, payload: dict) -> dict:
+def _call(path: str, payload: dict | None, token: str | None = None) -> dict:
     url = f"{config.SUPABASE_URL}/auth/v1{path}"
     try:
-        response = _send(url, payload)
+        response = _send(url, payload, token=token) if token else _send(url, payload)
     except httpx.HTTPError as exc:                       # network, DNS, timeout
         raise AuthError("unavailable", f"could not reach the auth service: {exc}") from exc
 
     if response.status_code < 400:
+        if not response.content:                         # logout answers 204, no body
+            return {}
         try:
             return response.json()
         except ValueError as exc:
@@ -92,6 +99,10 @@ def _call(path: str, payload: dict) -> dict:
         kind = "recently_sent"
     elif response.status_code == 429 or "rate limit" in lowered:
         kind = "rate_limited"
+    elif code == "invalid_credentials" or "invalid login credentials" in lowered:
+        kind = "invalid_credentials"
+    elif code == "email_not_confirmed" or "email not confirmed" in lowered:
+        kind = "email_not_confirmed"
     # Too weak comes back as 422 weak_password; too long as 400 validation_failed ("Password
     # cannot be longer than 72 characters", checked against the real service 18 Oct).
     elif code == "weak_password" or ("password" in lowered and response.status_code in (400, 422)):
@@ -119,3 +130,29 @@ def signup(email: str, password: str, name: str) -> dict:
         path += f"?redirect_to={quote(config.APP_URL + '/login', safe='')}"
     return _call(path, {"email": email, "password": password,
                         "data": {"full_name": name}})
+
+
+def login(email: str, password: str) -> dict:
+    """Sign in. Returns Supabase's session: access_token (about an hour), refresh_token
+    (to get a new one) and the user."""
+    return _call("/token?grant_type=password", {"email": email, "password": password})
+
+
+def refresh(refresh_token: str) -> dict:
+    """A new session for an expired one, from its refresh token."""
+    return _call("/token?grant_type=refresh_token", {"refresh_token": refresh_token})
+
+
+def user(access_token: str) -> dict:
+    """Who this access token belongs to. Supabase refuses one that has expired or was
+    logged out, so asking it is also how we check a session is still good."""
+    return _call("/user", None, token=access_token)
+
+
+def logout(access_token: str) -> None:
+    """End this session at Supabase (only this one: scope=local), so its tokens stop
+    working. Best effort: logging out must still clear our cookies if Supabase is down."""
+    try:
+        _call("/logout?scope=local", {}, token=access_token)
+    except AuthError as exc:
+        log.warning("logout at the auth service failed; clearing cookies anyway: %s", exc)

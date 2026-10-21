@@ -14,11 +14,12 @@ import logging
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 import auth
+import config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -102,6 +103,113 @@ def signup(body: SignupIn) -> dict:
     return {"confirm_email": True, "message": CHECK_EMAIL}
 
 
+# --- Logging in and out -----------------------------------------------------------------
+# The session lives in two httpOnly cookies, which page scripts cannot read, so a script
+# injected into a page cannot steal it. The browser sends them with every request to us.
+
+SESSION_COOKIE = "figgo_session"          # Supabase's access token, about an hour
+REFRESH_COOKIE = "figgo_refresh"          # trades in for a new access token
+REFRESH_MAX_AGE = 30 * 24 * 3600          # stay logged in for 30 days of not visiting
+
+# One answer for a wrong password and for an email with no account, so nobody can find
+# out which addresses are registered.
+WRONG_LOGIN = "Email or password is incorrect."
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: Annotated[str, StringConstraints(min_length=1)]
+
+
+def _set_session(response: Response, session: dict) -> None:
+    # secure: sent only over https, once the app runs on https (not on localhost).
+    common = dict(httponly=True, secure=config.APP_URL.startswith("https://"),
+                  samesite="lax", path="/")
+    response.set_cookie(SESSION_COOKIE, session["access_token"],
+                        max_age=int(session.get("expires_in") or 3600), **common)
+    response.set_cookie(REFRESH_COOKIE, session["refresh_token"], max_age=REFRESH_MAX_AGE,
+                        **common)
+
+
+def _person(user: dict) -> dict:
+    return {"id": user["id"], "email": user.get("email", ""),
+            "name": (user.get("user_metadata") or {}).get("full_name", "")}
+
+
+@app.post("/api/auth/login")
+def login(body: LoginIn, response: Response) -> dict:
+    """Log in with email and password. Sets the session cookies; never returns a token."""
+    if not auth.is_configured():
+        raise HTTPException(503, "Accounts are not set up on this server yet.")
+    try:
+        session = auth.login(body.email, body.password)
+    except auth.AuthError as exc:
+        if exc.kind == "email_not_confirmed":
+            raise HTTPException(403, "Confirm your email address first: open the link we "
+                                     "emailed you when you signed up.") from exc
+        if exc.kind == "rate_limited":
+            raise HTTPException(429, "Too many attempts. Please wait a few minutes and "
+                                     "try again.") from exc
+        if exc.kind == "unavailable":
+            log.error("login failed: auth service unavailable: %s", exc)
+            raise HTTPException(503, "We couldn't reach our accounts service. Please try "
+                                     "again in a minute.") from exc
+        if exc.kind != "invalid_credentials":
+            log.warning("login refused by the auth service: %s", exc)
+        raise HTTPException(400, WRONG_LOGIN) from exc
+    _set_session(response, session)
+    person = _person(session["user"])
+    return {"email": person["email"], "name": person["name"]}
+
+
+def current_user(request: Request, response: Response) -> dict:
+    """The signed-in person ({id, email, name}), or 401 "Log in first.". An expired
+    session is renewed with the refresh cookie, so people stay logged in."""
+    if not auth.is_configured():
+        raise HTTPException(401, "Log in first.")
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        try:
+            return _person(auth.user(token))
+        except auth.AuthError as exc:
+            if exc.kind == "unavailable":
+                raise HTTPException(503, "We couldn't reach our accounts service. Please "
+                                         "try again in a minute.") from exc
+            # Expired or logged out: try the refresh cookie.
+    refresh_token = request.cookies.get(REFRESH_COOKIE)
+    if refresh_token:
+        try:
+            session = auth.refresh(refresh_token)
+        except auth.AuthError as exc:
+            if exc.kind == "unavailable":
+                raise HTTPException(503, "We couldn't reach our accounts service. Please "
+                                         "try again in a minute.") from exc
+        else:
+            _set_session(response, session)
+            return _person(session["user"])
+    raise HTTPException(401, "Log in first.")
+
+
+User = Annotated[dict, Depends(current_user)]
+
+
+@app.get("/api/auth/me")
+def me(user: User) -> dict:
+    """Who is logged in. 401 when nobody is: pages that need a login check this."""
+    return {"email": user["email"], "name": user["name"]}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response) -> dict:
+    """End the session at Supabase and remove the cookies. Works even if already out."""
+    token = request.cookies.get(SESSION_COOKIE)
+    if token and auth.is_configured():
+        auth.logout(token)
+    for name in (SESSION_COOKIE, REFRESH_COOKIE):
+        response.delete_cookie(name, path="/")
+    return {"ok": True}
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -114,6 +222,7 @@ def _app_built() -> bool:
 # still a 404 and not a web page. Each page the front end gains is added here.
 @app.get("/")
 @app.get("/signup")
+@app.get("/login")
 def page():
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
