@@ -1,0 +1,547 @@
+{
+  "_fixture_note": "Captured from the real Zernio API on 2026-10-24 (read-only, the company test Instagram account); ids, text, usernames and links replaced. Numbers, dates and structure are real.",
+  "overview": {
+    "totalPosts": 15,
+    "publishedPosts": 15,
+    "scheduledPosts": 0,
+    "lastSync": "2026-10-23T19:32:46.108Z",
+    "dataStaleness": {
+      "staleAccountCount": 1,
+      "syncTriggered": true
+    }
+  },
+  "posts": [
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaa1",
+      "latePostId": "aaaaaaaaaaaaaaaaaaaaaaa2",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-21T23:02:23.000Z",
+      "scheduledFor": "2026-10-21T23:02:23.000Z",
+      "status": "published",
+      "analytics": {
+        "impressions": 0,
+        "reach": 0,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "saves": 0,
+        "clicks": 0,
+        "views": 0,
+        "follows": 0,
+        "igReelsAvgWatchTime": 0,
+        "igReelsVideoViewTotalTime": 0,
+        "reelsSkipRate": 0,
+        "completionRate": 0,
+        "profileViews": 0,
+        "websiteClicks": 0,
+        "impressionSources": {},
+        "audienceTypes": {},
+        "audienceCountries": {},
+        "retentionCurve": {},
+        "replays": 0,
+        "reposts": 0,
+        "videoDurationSeconds": null,
+        "engagementRate": 0,
+        "lastUpdated": "2026-10-23T19:32:45Z"
+      },
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "published",
+          "platformPostId": "aaaaaaaaaaaaaaaaaaaaaaa3",
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaa4",
+          "accountUsername": "figgo_test",
+          "analytics": {
+            "impressions": 0,
+            "reach": 0,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "saves": 0,
+            "clicks": 0,
+            "views": 0,
+            "follows": 0,
+            "igReelsAvgWatchTime": 0,
+            "igReelsVideoViewTotalTime": 0,
+            "reelsSkipRate": 0,
+            "completionRate": 0,
+            "profileViews": 0,
+            "websiteClicks": 0,
+            "impressionSources": {},
+            "audienceTypes": {},
+            "audienceCountries": {},
+            "retentionCurve": {},
+            "replays": 0,
+            "reposts": 0,
+            "videoDurationSeconds": null,
+            "engagementRate": 0,
+            "lastUpdated": "2026-10-23T19:32:45Z"
+          },
+          "syncStatus": "synced",
+          "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaa5/",
+          "errorMessage": null,
+          "errorCode": null,
+          "isOwner": null
+        }
+      ],
+      "platform": "instagram",
+      "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaa5/",
+      "isExternal": true,
+      "isAd": false,
+      "profileId": "aaaaaaaaaaaaaaaaaaaaaaa6",
+      "thumbnailUrl": "https://example.com/media.jpg",
+      "mediaType": "image",
+      "mediaItems": [
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        }
+      ],
+      "mediaProductType": "FEED",
+      "isAiGenerated": false
+    },
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaa7",
+      "latePostId": "aaaaaaaaaaaaaaaaaaaaaaa8",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-09T23:00:24.000Z",
+      "scheduledFor": "2026-10-09T23:00:24.000Z",
+      "status": "published",
+      "analytics": {
+        "impressions": 6,
+        "reach": 2,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "saves": 0,
+        "clicks": 0,
+        "views": 6,
+        "follows": 0,
+        "igReelsAvgWatchTime": 0,
+        "igReelsVideoViewTotalTime": 0,
+        "reelsSkipRate": 0,
+        "completionRate": 0,
+        "profileViews": 0,
+        "websiteClicks": 0,
+        "impressionSources": {},
+        "audienceTypes": {},
+        "audienceCountries": {},
+        "retentionCurve": {},
+        "replays": 0,
+        "reposts": 0,
+        "videoDurationSeconds": null,
+        "engagementRate": 0,
+        "lastUpdated": "2026-10-23T07:48:18Z"
+      },
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "published",
+          "platformPostId": "aaaaaaaaaaaaaaaaaaaaaaa9",
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaa4",
+          "accountUsername": "figgo_test",
+          "analytics": {
+            "impressions": 6,
+            "reach": 2,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "saves": 0,
+            "clicks": 0,
+            "views": 6,
+            "follows": 0,
+            "igReelsAvgWatchTime": 0,
+            "igReelsVideoViewTotalTime": 0,
+            "reelsSkipRate": 0,
+            "completionRate": 0,
+            "profileViews": 0,
+            "websiteClicks": 0,
+            "impressionSources": {},
+            "audienceTypes": {},
+            "audienceCountries": {},
+            "retentionCurve": {},
+            "replays": 0,
+            "reposts": 0,
+            "videoDurationSeconds": null,
+            "engagementRate": 0,
+            "lastUpdated": "2026-10-23T07:48:18Z"
+          },
+          "syncStatus": "synced",
+          "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaaa/",
+          "errorMessage": null,
+          "errorCode": null,
+          "isOwner": null
+        }
+      ],
+      "platform": "instagram",
+      "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaaa/",
+      "isExternal": true,
+      "isAd": false,
+      "profileId": "aaaaaaaaaaaaaaaaaaaaaaa6",
+      "thumbnailUrl": "https://example.com/media.jpg",
+      "mediaType": "image",
+      "mediaItems": [
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        }
+      ],
+      "mediaProductType": "FEED",
+      "isAiGenerated": false
+    },
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaab",
+      "latePostId": "aaaaaaaaaaaaaaaaaaaaaaac",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-08T22:03:25.000Z",
+      "scheduledFor": "2026-10-08T22:03:25.000Z",
+      "status": "published",
+      "analytics": {
+        "impressions": 7,
+        "reach": 2,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "saves": 0,
+        "clicks": 0,
+        "views": 7,
+        "follows": 0,
+        "igReelsAvgWatchTime": 0,
+        "igReelsVideoViewTotalTime": 0,
+        "reelsSkipRate": 0,
+        "completionRate": 0,
+        "profileViews": 0,
+        "websiteClicks": 0,
+        "impressionSources": {},
+        "audienceTypes": {},
+        "audienceCountries": {},
+        "retentionCurve": {},
+        "replays": 0,
+        "reposts": 0,
+        "videoDurationSeconds": null,
+        "engagementRate": 0,
+        "lastUpdated": "2026-10-23T07:48:18Z"
+      },
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "published",
+          "platformPostId": "aaaaaaaaaaaaaaaaaaaaaaad",
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaa4",
+          "accountUsername": "figgo_test",
+          "analytics": {
+            "impressions": 7,
+            "reach": 2,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "saves": 0,
+            "clicks": 0,
+            "views": 7,
+            "follows": 0,
+            "igReelsAvgWatchTime": 0,
+            "igReelsVideoViewTotalTime": 0,
+            "reelsSkipRate": 0,
+            "completionRate": 0,
+            "profileViews": 0,
+            "websiteClicks": 0,
+            "impressionSources": {},
+            "audienceTypes": {},
+            "audienceCountries": {},
+            "retentionCurve": {},
+            "replays": 0,
+            "reposts": 0,
+            "videoDurationSeconds": null,
+            "engagementRate": 0,
+            "lastUpdated": "2026-10-23T07:48:18Z"
+          },
+          "syncStatus": "synced",
+          "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaae/",
+          "errorMessage": null,
+          "errorCode": null,
+          "isOwner": null
+        }
+      ],
+      "platform": "instagram",
+      "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaaae/",
+      "isExternal": true,
+      "isAd": false,
+      "profileId": "aaaaaaaaaaaaaaaaaaaaaaa6",
+      "thumbnailUrl": "https://example.com/media.jpg",
+      "mediaType": "carousel",
+      "mediaItems": [
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        }
+      ],
+      "mediaProductType": "FEED",
+      "isAiGenerated": false
+    },
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaaf",
+      "latePostId": "aaaaaaaaaaaaaaaaaaaaaa10",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-08T22:02:14.000Z",
+      "scheduledFor": "2026-10-08T22:02:14.000Z",
+      "status": "published",
+      "analytics": {
+        "impressions": 4,
+        "reach": 2,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "saves": 0,
+        "clicks": 0,
+        "views": 4,
+        "follows": 0,
+        "igReelsAvgWatchTime": 0,
+        "igReelsVideoViewTotalTime": 0,
+        "reelsSkipRate": 0,
+        "completionRate": 0,
+        "profileViews": 0,
+        "websiteClicks": 0,
+        "impressionSources": {},
+        "audienceTypes": {},
+        "audienceCountries": {},
+        "retentionCurve": {},
+        "replays": 0,
+        "reposts": 0,
+        "videoDurationSeconds": null,
+        "engagementRate": 0,
+        "lastUpdated": "2026-10-23T07:48:18Z"
+      },
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "published",
+          "platformPostId": "aaaaaaaaaaaaaaaaaaaaaa11",
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaa4",
+          "accountUsername": "figgo_test",
+          "analytics": {
+            "impressions": 4,
+            "reach": 2,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "saves": 0,
+            "clicks": 0,
+            "views": 4,
+            "follows": 0,
+            "igReelsAvgWatchTime": 0,
+            "igReelsVideoViewTotalTime": 0,
+            "reelsSkipRate": 0,
+            "completionRate": 0,
+            "profileViews": 0,
+            "websiteClicks": 0,
+            "impressionSources": {},
+            "audienceTypes": {},
+            "audienceCountries": {},
+            "retentionCurve": {},
+            "replays": 0,
+            "reposts": 0,
+            "videoDurationSeconds": null,
+            "engagementRate": 0,
+            "lastUpdated": "2026-10-23T07:48:18Z"
+          },
+          "syncStatus": "synced",
+          "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaa12/",
+          "errorMessage": null,
+          "errorCode": null,
+          "isOwner": null
+        }
+      ],
+      "platform": "instagram",
+      "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaa12/",
+      "isExternal": true,
+      "isAd": false,
+      "profileId": "aaaaaaaaaaaaaaaaaaaaaaa6",
+      "thumbnailUrl": "https://example.com/media.jpg",
+      "mediaType": "carousel",
+      "mediaItems": [
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        }
+      ],
+      "mediaProductType": "FEED",
+      "isAiGenerated": false
+    },
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaa13",
+      "latePostId": "aaaaaaaaaaaaaaaaaaaaaa14",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-08T22:01:17.000Z",
+      "scheduledFor": "2026-10-08T22:01:17.000Z",
+      "status": "published",
+      "analytics": {
+        "impressions": 2,
+        "reach": 1,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "saves": 0,
+        "clicks": 0,
+        "views": 2,
+        "follows": 0,
+        "igReelsAvgWatchTime": 0,
+        "igReelsVideoViewTotalTime": 0,
+        "reelsSkipRate": 0,
+        "completionRate": 0,
+        "profileViews": 0,
+        "websiteClicks": 0,
+        "impressionSources": {},
+        "audienceTypes": {},
+        "audienceCountries": {},
+        "retentionCurve": {},
+        "replays": 0,
+        "reposts": 0,
+        "videoDurationSeconds": null,
+        "engagementRate": 0,
+        "lastUpdated": "2026-10-23T07:48:18Z"
+      },
+      "platforms": [
+        {
+          "platform": "instagram",
+          "status": "published",
+          "platformPostId": "aaaaaaaaaaaaaaaaaaaaaa15",
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaa4",
+          "accountUsername": "figgo_test",
+          "analytics": {
+            "impressions": 2,
+            "reach": 1,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "saves": 0,
+            "clicks": 0,
+            "views": 2,
+            "follows": 0,
+            "igReelsAvgWatchTime": 0,
+            "igReelsVideoViewTotalTime": 0,
+            "reelsSkipRate": 0,
+            "completionRate": 0,
+            "profileViews": 0,
+            "websiteClicks": 0,
+            "impressionSources": {},
+            "audienceTypes": {},
+            "audienceCountries": {},
+            "retentionCurve": {},
+            "replays": 0,
+            "reposts": 0,
+            "videoDurationSeconds": null,
+            "engagementRate": 0,
+            "lastUpdated": "2026-10-23T07:48:18Z"
+          },
+          "syncStatus": "synced",
+          "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaa16/",
+          "errorMessage": null,
+          "errorCode": null,
+          "isOwner": null
+        }
+      ],
+      "platform": "instagram",
+      "platformPostUrl": "https://www.instagram.com/p/EXAMPLEaa16/",
+      "isExternal": true,
+      "isAd": false,
+      "profileId": "aaaaaaaaaaaaaaaaaaaaaaa6",
+      "thumbnailUrl": "https://example.com/media.jpg",
+      "mediaType": "carousel",
+      "mediaItems": [
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        },
+        {
+          "type": "image",
+          "url": "https://example.com/media.jpg",
+          "thumbnail": "https://example.com/media.jpg"
+        }
+      ],
+      "mediaProductType": "FEED",
+      "isAiGenerated": false
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 5,
+    "total": 15,
+    "pages": 3
+  },
+  "hasAnalyticsAccess": true
+}
