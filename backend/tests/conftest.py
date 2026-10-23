@@ -1,9 +1,10 @@
 """Shared test set-up.
 
-No test may reach a real Supabase, whatever is in a developer's backend/.env: a suite whose
-results depend on the machine it runs on (and that creates real accounts) is worse than no
-suite. So every test starts with made-up settings and a network call that fails loudly.
-Tests that need Supabase install a fake one (`fake_supabase` in test_signup.py).
+No test may reach a real Supabase or a real Zernio, whatever is in a developer's
+backend/.env: a suite whose results depend on the machine it runs on (and that creates real
+accounts, or reads a real business's numbers) is worse than no suite. So every test starts
+with made-up settings and network calls that fail loudly. Tests that need one install a
+fake (`fake_supabase` in test_signup.py, `fake_zernio` in test_insights_*.py).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import pytest
 
 import auth
 import config
+from insights import zernio_analytics
 
 
 @pytest.fixture(autouse=True)
@@ -24,3 +26,13 @@ def no_real_supabase(monkeypatch):
         raise AssertionError(f"a test tried to call the real auth service: {url}")
 
     monkeypatch.setattr(auth, "_send", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_zernio_insights(monkeypatch):
+    monkeypatch.setattr(config, "ZERNIO_API_KEY", "sk_test")
+
+    def refuse(method, url, **kwargs):
+        raise AssertionError(f"a test tried to call the real Zernio: {method} {url}")
+
+    monkeypatch.setattr(zernio_analytics, "_send", refuse)
