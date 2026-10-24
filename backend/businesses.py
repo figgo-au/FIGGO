@@ -4,7 +4,7 @@ Everything FIGGO stores for a customer belongs to a business, not to a person, s
 can share it later. For now each person belongs to exactly one business: after their first
 login, the /setup page asks what it is called and what kind of business it is.
 
-The only code that reads or writes the businesses and business_members tables
+The only code that reads or writes figgo.businesses and figgo.business_members
 (migrations/001). Tests replace for_user and create with a fake.
 """
 
@@ -38,8 +38,8 @@ def for_user(user_id: str) -> dict | None:
     have set one up."""
     with db.connection() as conn:
         return conn.execute(
-            "SELECT b.id::text AS id, b.name, b.category FROM businesses b"
-            " JOIN business_members m ON m.business_id = b.id WHERE m.user_id = %s",
+            "SELECT b.id::text AS id, b.name, b.category FROM figgo.businesses b"
+            " JOIN figgo.business_members m ON m.business_id = b.id WHERE m.user_id = %s",
             (user_id,)).fetchone()
 
 
@@ -50,9 +50,9 @@ def create(user_id: str, name: str, category: str) -> dict:
         # One transaction: a business with no owner must never be left behind.
         with db.connection() as conn, conn.transaction():
             business = conn.execute(
-                "INSERT INTO businesses (name, category) VALUES (%s, %s)"
+                "INSERT INTO figgo.businesses (name, category) VALUES (%s, %s)"
                 " RETURNING id::text AS id, name, category", (name, category)).fetchone()
-            conn.execute("INSERT INTO business_members (business_id, user_id) VALUES (%s, %s)",
+            conn.execute("INSERT INTO figgo.business_members (business_id, user_id) VALUES (%s, %s)",
                          (business["id"], user_id))
     except psycopg.errors.UniqueViolation as exc:
         # business_members allows one business per person (UNIQUE user_id). Also catches

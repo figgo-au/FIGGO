@@ -1,7 +1,14 @@
-"""The database: Postgres, at Supabase (the figgo-dev project while developing).
+"""The database: Postgres, at Supabase.
 
-Reached with DATABASE_URL. The tables are made by the files in migrations/, run in name
-order, each one once. To run any that are new:
+Reached with DATABASE_URL. The database is SHARED with the live prototype (CareTide, on
+the old branch), whose 27 tables live in the "public" schema: its own businesses,
+channel_connections, listings, schema_migrations... So every FIGGO table lives in the
+"figgo" schema and is always named with it (figgo.businesses). Nothing here may read or
+write the prototype's tables; tests/test_migrations.py checks that every table named in
+our SQL is figgo's.
+
+The tables are made by the files in migrations/, run in name order, each one once. To run
+any that are new:
 
     cd backend && .venv/Scripts/python -m db          (Windows; Mac: .venv/bin/python)
 
@@ -66,17 +73,20 @@ def migrate() -> list[str]:
     ran: list[str] = []
     with connection() as conn, conn.transaction():
         # One at a time: two laptops migrating together must not both run the same file.
-        conn.execute("SELECT pg_advisory_xact_lock(7240901)")
-        conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations ("
+        # (A different lock number from the prototype's 7240901, so neither waits on the other.)
+        conn.execute("SELECT pg_advisory_xact_lock(7240911)")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS figgo")
+        # Our own record of what has run. The prototype keeps its own in public.
+        conn.execute("CREATE TABLE IF NOT EXISTS figgo.schema_migrations ("
                      " name text PRIMARY KEY,"
                      " applied_at timestamptz NOT NULL DEFAULT now())")
-        done = {row["name"] for row in conn.execute("SELECT name FROM schema_migrations")}
+        done = {row["name"] for row in conn.execute("SELECT name FROM figgo.schema_migrations")}
         for path in sorted(MIGRATIONS.glob("*.sql")):
             if path.name in done:
                 continue
             log.info("applying migration %s", path.name)
             conn.execute(path.read_text(encoding="utf-8"))
-            conn.execute("INSERT INTO schema_migrations (name) VALUES (%s)", (path.name,))
+            conn.execute("INSERT INTO figgo.schema_migrations (name) VALUES (%s)", (path.name,))
             ran.append(path.name)
     return ran
 

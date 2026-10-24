@@ -77,8 +77,11 @@ works, and the sign-up page says accounts are not set up.
 
 ### Database
 
-The tables live in the **development** project's database (`figgo-dev`; ask Kalam for its
-connection string, and put it in `DATABASE_URL`). Never the live database. The files in
+We have one Supabase project, shared with the live prototype (CareTide, on the `old`
+branch), so `DATABASE_URL` is its database. The prototype's tables are in the `public`
+schema; **every FIGGO table is in the `figgo` schema** and is always written with it
+(`figgo.businesses`). Never touch `public`: it is live data. A test
+(`tests/test_migrations.py`) fails if our SQL names a table outside `figgo`. The files in
 `backend/migrations/` make the tables; run any that are new with:
 
 ```bash
