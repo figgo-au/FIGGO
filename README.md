@@ -13,8 +13,9 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 | `frontend/` | The web app, in React and TypeScript, built with [Vite](https://vite.dev/) and styled with [Tailwind CSS](https://tailwindcss.com/). |
 
 Today the app has a home page (which checks that the server is up), sign-up, log in and
-out, and business set-up (after the first login, name the business and say what kind it
-is: `/setup`). Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
+out, business set-up (after the first login, name the business and say what kind it is:
+`/setup`), and a Connections page for linking the business's Instagram
+(`/settings/connections`). Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 
 ## What you need installed
@@ -88,6 +89,14 @@ cd backend
 It runs each file once and remembers which it has run, so it is safe to run again after
 pulling. Run it whenever a pull brings a new file into `backend/migrations/`. Without
 `DATABASE_URL`, business set-up says it isn't available on this server.
+
+### Trying Instagram linking
+
+Log in and set up your business first: linked accounts belong to the business. Linking
+also needs `DATABASE_URL` (above) and `ZERNIO_API_KEY` from a **development** Zernio
+account, never the live prototype's. Then open http://localhost:5173/settings/connections
+and press **Link Instagram**. Use a test Instagram account switched to Professional
+(Business or Creator), never @caretide123.
 
 ### Front end
 
@@ -173,6 +182,13 @@ Delete `frontend/node_modules` and run `npm ci` again.
 **The sign-up page says "Accounts are not set up on this server yet."** `backend/.env` is
 missing or has no Supabase settings (see Settings above). Restart the backend after
 editing it.
+
+**The Connections page says "Log in first." or "Set up your business first."** Log in
+at `/login`, then name your business at `/setup`. Linked accounts belong to the business.
+
+**The Connections page says "Linking Instagram isn't set up on this server yet."** A
+setting is missing. The backend's terminal names which (`ZERNIO_API_KEY`, `DATABASE_URL`
+or `APP_URL`).
 
 **The confirmation email never arrives, or the page says there have been too many
 attempts.** Check spam first. Supabase's built-in email sender is for trying things out
