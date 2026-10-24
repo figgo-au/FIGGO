@@ -28,6 +28,12 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 # a secret that grants access. Never put the service-role key here.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 
+# --- Database ---------------------------------------------------------------------------
+# Postgres at Supabase (db.py). Use the DEVELOPMENT project's (figgo-dev), never the live
+# one's. A secret: it holds the database password. Unset: features that store things say
+# they aren't set up.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in

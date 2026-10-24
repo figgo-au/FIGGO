@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 import auth
+import businesses
 import config
+import db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -210,6 +212,57 @@ def logout(request: Request, response: Response) -> dict:
     return {"ok": True}
 
 
+# --- Your business (Business set-up) ----------------------------------------------------
+
+NOT_SET_UP = "Set up your business first."
+
+
+class BusinessIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    category: Literal[tuple(businesses.CATEGORIES)]          # one of the keys, nothing else
+
+
+def _database_ready() -> None:
+    if not db.is_configured():
+        log.error("business set-up needs DATABASE_URL")
+        raise HTTPException(503, "Business set-up isn't available on this server yet.")
+
+
+@app.get("/api/business")
+def my_business(user: User) -> dict:
+    """The logged-in person's business: {id, name, category}. 404 before they have set one
+    up; the page then sends them to /setup."""
+    _database_ready()
+    business = businesses.for_user(user["id"])
+    if business is None:
+        raise HTTPException(404, NOT_SET_UP)
+    return business
+
+
+@app.post("/api/business", status_code=201)
+def set_up_business(body: BusinessIn, user: User) -> dict:
+    """Name the business and say what kind it is. Once only: a person has one business."""
+    _database_ready()
+    try:
+        return businesses.create(user["id"], body.name, body.category)
+    except businesses.AlreadySetUp as exc:
+        raise HTTPException(409, "Your business is already set up.") from exc
+
+
+def current_business(user: User) -> str:
+    """The id of the business making this request. Features that store things for a
+    business (linked accounts, products) ask for this; it replaces FIGG-4's stand-in. 409
+    when the person hasn't set their business up yet."""
+    _database_ready()
+    business = businesses.for_user(user["id"])
+    if business is None:
+        raise HTTPException(409, NOT_SET_UP)
+    return business["id"]
+
+
+Business = Annotated[str, Depends(current_business)]
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -223,6 +276,7 @@ def _app_built() -> bool:
 @app.get("/")
 @app.get("/signup")
 @app.get("/login")
+@app.get("/setup")
 def page():
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
