@@ -91,7 +91,20 @@ def migrate() -> list[str]:
     return ran
 
 
+def close() -> None:
+    """Close the pool's connections. The migrate command does this before it exits; the
+    server never needs to."""
+    global _pool
+    with _pool_lock:
+        if _pool is not None:
+            _pool.close()
+            _pool = None
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    names = migrate()
+    try:
+        names = migrate()
+    finally:
+        close()
     print(f"Applied: {', '.join(names)}" if names else "Nothing to apply: the database is up to date.")
