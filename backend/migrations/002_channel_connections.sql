@@ -5,11 +5,13 @@
 -- Carried over from the old branch's migrations/011 (channel_connections), with only the
 -- columns linking needs. Later features add theirs in their own migrations.
 --
+-- In the figgo schema, like every FIGGO table (see db.py): the prototype has its own
+-- channel_connections in public, with other columns.
 -- No IF NOT EXISTS, on purpose: if a table of this name is already there (the prototype's,
 -- with other columns), this fails loudly instead of silently keeping the wrong one.
 
-CREATE TABLE channel_connections (
-    business_id        uuid        NOT NULL REFERENCES businesses (id) ON DELETE CASCADE,
+CREATE TABLE figgo.channel_connections (
+    business_id        uuid        NOT NULL REFERENCES figgo.businesses (id) ON DELETE CASCADE,
     platform           text        NOT NULL,      -- instagram
     status             text        NOT NULL
         CHECK (status IN ('not_linked', 'pending', 'connected', 'error', 'disconnected')),
@@ -24,4 +26,4 @@ CREATE TABLE channel_connections (
 
 -- Row-level security on, with no policies: Supabase's public API can neither read nor
 -- write this table. Only our server can, through DATABASE_URL.
-ALTER TABLE channel_connections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE figgo.channel_connections ENABLE ROW LEVEL SECURITY;

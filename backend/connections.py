@@ -10,7 +10,7 @@ How linking works:
    anyone can type an address.
 4. disconnect: unlink the account at Zernio, then mark the row "disconnected".
 
-One row per business and platform in channel_connections (migrations/001). Its status:
+One row per business and platform in figgo.channel_connections (migrations/002). Its status:
 - not_linked    nothing linked yet (also what a business with no row is shown)
 - pending       sent to Instagram, not back yet (or they closed the tab there)
 - connected     linked: FIGGO can post to it
@@ -47,7 +47,7 @@ NEW = {"status": "not_linked", "zernio_profile_id": None, "zernio_account_id": N
 
 
 # --- Storage ------------------------------------------------------------------------------
-# The only code that reads or writes channel_connections. Tests replace these two with a
+# The only code that reads or writes figgo.channel_connections. Tests replace these two with a
 # fake table.
 
 def _load(business_id: str) -> dict | None:
@@ -55,7 +55,7 @@ def _load(business_id: str) -> dict | None:
     with db.connection() as conn:
         return conn.execute(
             "SELECT status, zernio_profile_id, zernio_account_id, handle, last_error"
-            " FROM channel_connections WHERE business_id = %s AND platform = 'instagram'",
+            " FROM figgo.channel_connections WHERE business_id = %s AND platform = 'instagram'",
             (business_id,)).fetchone()
 
 
@@ -63,7 +63,7 @@ def _save(business_id: str, row: dict) -> dict:
     """Write this business's Instagram row (creating it the first time). Returns it."""
     with db.connection() as conn:
         return conn.execute(
-            "INSERT INTO channel_connections (business_id, platform, status, zernio_profile_id,"
+            "INSERT INTO figgo.channel_connections (business_id, platform, status, zernio_profile_id,"
             " zernio_account_id, handle, last_error)"
             " VALUES (%(business_id)s, 'instagram', %(status)s, %(zernio_profile_id)s,"
             " %(zernio_account_id)s, %(handle)s, %(last_error)s)"
