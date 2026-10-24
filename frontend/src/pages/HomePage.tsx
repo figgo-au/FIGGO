@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
+import { myBusiness, type Business } from '@/lib/businessSetup'
 import { fetchHealth } from '@/lib/health'
 
 // Who is logged in, from GET /api/auth/me (401 when nobody is).
@@ -11,11 +12,16 @@ type Me = { email: string; name: string }
 function Account() {
   const navigate = useNavigate()
   const [me, setMe] = useState<Me | null | undefined>(undefined)   // undefined: still asking
+  // null: logged in but not set up yet. undefined: not known (or no database here).
+  const [business, setBusiness] = useState<Business | null | undefined>(undefined)
 
   useEffect(() => {
     const controller = new AbortController()
     api<Me>('/api/auth/me', { signal: controller.signal })
-      .then(setMe)
+      .then(person => {
+        setMe(person)
+        return myBusiness(controller.signal).then(setBusiness).catch(() => undefined)
+      })
       .catch(() => { if (!controller.signal.aborted) setMe(null) })
     return () => controller.abort()
   }, [])
@@ -36,7 +42,11 @@ function Account() {
   }
   return (
     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted px-4 py-3">
-      <p className="text-sm">Logged in as <strong>{me.name || me.email}</strong></p>
+      <p className="text-sm">
+        Logged in as <strong>{me.name || me.email}</strong>
+        {business && <> · {business.name}</>}
+        {business === null && <> · <Link to="/setup" className="font-medium text-brand underline-offset-4 hover:underline">Set up your business</Link></>}
+      </p>
       <button type="button" onClick={() => void logOut()}
         className={buttonVariants({ variant: 'outline', className: 'h-9 px-3' })}>
         Log out

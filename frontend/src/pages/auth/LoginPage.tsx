@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
 import { ApiError, api } from '@/lib/api'
+import { myBusiness } from '@/lib/businessSetup'
 import { validateLogin, type LoginField, type LoginValues } from '@/lib/loginForm'
 import { AuthFrame, FormError, textLink } from './AuthFrame'
 
@@ -44,7 +45,9 @@ export function LoginPage() {
       await api('/api/auth/login', {
         method: 'POST', json: { email: values.email.trim(), password: values.password },
       })
-      navigate('/', { replace: true })
+      // First login: name the business. If the server can't say, the home page will.
+      const business = await myBusiness().catch(() => undefined)
+      navigate(business === null ? '/setup' : '/', { replace: true })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)

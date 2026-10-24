@@ -12,8 +12,9 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 | `backend/` | The server, in Python with [FastAPI](https://fastapi.tiangolo.com/). It answers the API under `/api` and serves the built front end. |
 | `frontend/` | The web app, in React and TypeScript, built with [Vite](https://vite.dev/) and styled with [Tailwind CSS](https://tailwindcss.com/). |
 
-Today the app has a home page (which checks that the server is up) and a sign-up page.
-Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
+Today the app has a home page (which checks that the server is up), sign-up, log in and
+out, and business set-up (after the first login, name the business and say what kind it
+is: `/setup`). Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 
 ## What you need installed
@@ -72,6 +73,21 @@ cp .env.example .env
 Supabase project's address and its public (anon) key: ask Kalam. Never use the live
 project's: its email links go to the live app. Without these settings everything else
 works, and the sign-up page says accounts are not set up.
+
+### Database
+
+The tables live in the **development** project's database (`figgo-dev`; ask Kalam for its
+connection string, and put it in `DATABASE_URL`). Never the live database. The files in
+`backend/migrations/` make the tables; run any that are new with:
+
+```bash
+cd backend
+.venv/Scripts/python -m db                            # Mac: .venv/bin/python
+```
+
+It runs each file once and remembers which it has run, so it is safe to run again after
+pulling. Run it whenever a pull brings a new file into `backend/migrations/`. Without
+`DATABASE_URL`, business set-up says it isn't available on this server.
 
 ### Front end
 
