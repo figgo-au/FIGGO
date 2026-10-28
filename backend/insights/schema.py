@@ -1,0 +1,147 @@
+"""The dashboard's answer format: what the screens receive (FIGG-25).
+
+Written as Pydantic models, so the code is the written-down format: FastAPI publishes it at
+/docs once the routes exist. The routes wait for business set-up on main (which business is
+this person, which accounts it linked); these models and builders don't need it.
+
+    GET /api/insights             -> DashboardOut: every platform's card, and enquiries
+    GET /api/insights/{platform}  -> PlatformDetailOut: one card plus its posts
+
+What the browser gets, and what it never gets:
+- Each platform has its own card, always both, in a fixed order; nothing is combined
+  across platforms. The card's "platform" is the source of every number on it.
+- Unknown numbers are null ("—"), never 0.
+- Older numbers carry the time they were fetched and why they couldn't be updated.
+- No linked-account ids and no Zernio wording: those stay on the server.
+- Enquiries are one dashboard-level entry, "not available yet" (Kalam, 29 Oct).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from insights.performance import PLATFORMS, PostPerformance
+from insights.snapshot import Shown
+from insights.summary import ACCOUNT_METRICS, GROUPS
+
+PERIOD_DAYS = 30
+
+Platform = Literal["instagram", "facebook"]
+CardState = Literal["fetching", "not_connected", "unavailable", "no_posts", "counting", "ready"]
+GroupName = Literal["all", "figgo", "elsewhere"]
+Counts = dict[str, int | None]
+
+FETCHING_MESSAGE = "We're fetching your numbers for the first time. Check back shortly."
+ENQUIRIES_MESSAGE = "Enquiries will show here once FIGGO can record them."
+
+
+class PeriodOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    from_: date = Field(alias="from")
+    to: date
+
+
+class GroupOut(BaseModel):
+    posts_ready: int                # settled posts, counted in the totals
+    posts_counting: int             # posts still inside the platform's reporting delay
+    totals: Counts                  # empty when no post in the group has settled
+
+
+class AccountOut(BaseModel):
+    scope: Literal["whole_account"] = "whole_account"   # not split by where posts were made
+    figures: Counts
+    up_to: date | None              # the figures cover days up to this one
+
+
+class PostOut(BaseModel):
+    post_id: str
+    published_at: datetime | None
+    url: str | None
+    media_type: str | None
+    caption: str | None             # the first 100 characters, to recognise the post
+    origin: Literal["figgo", "elsewhere"]
+    state: Literal["counting", "ready"]
+    metrics: Counts                 # empty while counting
+    last_updated: datetime | None
+
+
+class PlatformCardOut(BaseModel):
+    platform: Platform
+    state: CardState
+    message: str | None
+    groups: dict[GroupName, GroupOut]
+    account: AccountOut
+    last_updated: datetime | None   # the oldest update among the numbers shown
+    delayed: bool                   # some numbers may still change
+    truncated: bool                 # only the latest posts are included
+    fetched_at: datetime | None     # when these numbers were fetched
+    stale_since: datetime | None    # set when older numbers are shown because a fetch failed
+    stale_reason: str | None
+    notes: list[str]
+
+
+class PlatformDetailOut(PlatformCardOut):
+    posts: list[PostOut]
+
+
+class EnquiriesOut(BaseModel):
+    state: Literal["not_available"]
+    message: str
+
+
+class DashboardOut(BaseModel):
+    period: PeriodOut
+    platforms: list[PlatformCardOut]
+    enquiries: EnquiriesOut
+
+
+def default_period(today: date) -> tuple[date, date]:
+    """The last 30 days, today included (the ticket has no date filter)."""
+    return today - timedelta(days=PERIOD_DAYS - 1), today
+
+
+def card_out(platform: str, shown: Shown | None) -> PlatformCardOut:
+    """One platform's card. `shown` is None when nothing has been fetched for it yet."""
+    if shown is None:
+        return PlatformCardOut(
+            platform=platform, state="fetching", message=FETCHING_MESSAGE,
+            groups={g: GroupOut(posts_ready=0, posts_counting=0, totals={}) for g in GROUPS},
+            account=AccountOut(figures={name: None for name in ACCOUNT_METRICS[platform]}, up_to=None),
+            last_updated=None, delayed=False, truncated=False, fetched_at=None,
+            stale_since=None, stale_reason=None, notes=[])
+    card = shown.card
+    return PlatformCardOut(
+        platform=card.platform, state=card.state, message=card.message,
+        groups={name: GroupOut(posts_ready=g.posts_ready, posts_counting=g.posts_counting,
+                               totals=dict(g.totals))
+                for name, g in card.groups.items()},
+        account=AccountOut(figures=dict(card.account), up_to=card.account_until),
+        last_updated=card.last_updated, delayed=card.delayed, truncated=card.truncated,
+        fetched_at=shown.fetched_at, stale_since=shown.stale_since, stale_reason=shown.stale_reason,
+        notes=list(card.notes))
+
+
+def detail_out(platform: str, shown: Shown | None) -> PlatformDetailOut:
+    posts = [] if shown is None else [_post_out(p) for p in shown.card.posts]
+    return PlatformDetailOut(**card_out(platform, shown).model_dump(), posts=posts)
+
+
+def dashboard_out(since: date, until: date, shown_by_platform: dict[str, Shown | None]) -> DashboardOut:
+    return DashboardOut(
+        period=PeriodOut(from_=since, to=until),
+        platforms=[card_out(p, shown_by_platform.get(p)) for p in PLATFORMS],
+        enquiries=EnquiriesOut(state="not_available", message=ENQUIRIES_MESSAGE))
+
+
+def _post_out(p: PostPerformance) -> PostOut:
+    # account_id is left out on purpose: it stays on the server.
+    return PostOut(post_id=p.post_id, published_at=p.published_at, url=p.url,
+                   media_type=p.media_type, caption=p.caption, origin=p.origin, state=p.state,
+                   metrics=dict(p.metrics), last_updated=p.last_updated)
+
+
+__all__ = ["DashboardOut", "PlatformCardOut", "PlatformDetailOut", "default_period",
+           "card_out", "detail_out", "dashboard_out"]
