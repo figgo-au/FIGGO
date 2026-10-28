@@ -77,15 +77,15 @@ def test_instagram_card_adds_up_only_settled_posts(use):
     use(IG_LIST, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     assert card.state == "ready"
-    assert (card.posts_ready, card.posts_counting) == (4, 1)
-    assert card.totals["views"] == 6 + 7 + 4 + 2         # the 45-hour-old post is left out
-    assert card.totals["likes"] == 0                     # settled zeros are real zeros
+    assert (card.groups["all"].posts_ready, card.groups["all"].posts_counting) == (4, 1)
+    assert card.groups["all"].totals["views"] == 6 + 7 + 4 + 2         # the 45-hour-old post is left out
+    assert card.groups["all"].totals["likes"] == 0                     # settled zeros are real zeros
 
 
 def test_reach_is_never_added_up_across_posts(use):
     use(IG_LIST, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert "reach" not in card.totals
+    assert "reach" not in card.groups["all"].totals
     assert card.account == {"reach": 3, "views": 74}     # the account's own figure
 
 
@@ -101,15 +101,15 @@ def test_a_total_is_unknown_if_any_settled_post_is_unknown(use):
     reply["posts"][2]["platforms"][0]["analytics"]["comments"] = None
     use(reply, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.totals["comments"] is None               # "—", not a smaller number
-    assert card.totals["views"] == 19                    # the others are unaffected
+    assert card.groups["all"].totals["comments"] is None               # "—", not a smaller number
+    assert card.groups["all"].totals["views"] == 19                    # the others are unaffected
 
 
 def test_facebook_card_from_docs_shaped_replies(use):
     use(FB_LIST, FB_PAGE_BODY)
     card = s.summarise("facebook", {FB_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert (card.posts_ready, card.posts_counting) == (1, 1)   # 11-hour-old post still counting
-    assert card.totals == {"views": 40, "likes": 5, "comments": 2, "shares": 1, "clicks": 3}
+    assert (card.groups["all"].posts_ready, card.groups["all"].posts_counting) == (1, 1)   # 11-hour-old post still counting
+    assert card.groups["all"].totals == {"views": 40, "likes": 5, "comments": 2, "shares": 1, "clicks": 3}
     assert card.account == {"views": 120, "engagements": 11}
 
 
@@ -133,7 +133,7 @@ def test_only_new_posts_is_counting_with_no_totals(use):
     reply["posts"] = reply["posts"][:1]                  # just the 45-hour-old post
     use(reply, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.state == "counting" and card.totals == {}
+    assert card.state == "counting" and card.groups["all"].totals == {}
 
 
 def test_without_a_key_the_card_says_not_set_up(monkeypatch):
@@ -151,7 +151,7 @@ def test_a_failing_platform_gets_a_plain_message_and_no_numbers(use, kind):
     use(z.InsightsError(kind, "Zernio said: internal detail xyz"), IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     assert card.state == "unavailable"
-    assert card.totals == {} and card.posts == []
+    assert card.groups["all"].totals == {} and card.posts == []
     assert card.message == s.UNAVAILABLE_MESSAGES[kind]
     assert "xyz" not in card.message                     # Zernio's wording stays in the logs
 
@@ -167,15 +167,85 @@ def test_instagram_down_does_not_hide_facebook(monkeypatch):
     ig = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     fb = s.summarise("facebook", {FB_ACCOUNT}, SINCE, UNTIL, NOW)
     assert ig.state == "unavailable"
-    assert fb.state == "ready" and fb.totals["views"] == 40
+    assert fb.state == "ready" and fb.groups["all"].totals["views"] == 40
 
 
 def test_account_figures_failing_still_shows_the_posts(use):
     use(IG_LIST, z.InsightsError("unavailable", "down"))
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.state == "ready" and card.totals["views"] == 19
+    assert card.state == "ready" and card.groups["all"].totals["views"] == 19
     assert card.account == {"reach": None, "views": None}
     assert any("Account-wide" in n for n in card.notes)
+
+
+# --- made through FIGGO / made elsewhere (Kalam, 29 Oct) -----------------------------------------------
+# Each platform keeps its own card; inside it, per-post numbers come in three groups. In the
+# Instagram test copy, post 0 is still counting and posts 1-4 have views 6, 7, 4 and 2.
+
+def made_elsewhere(reply: dict, *indexes: int) -> dict:
+    """A copy of `reply` in which the given posts were made by hand (no Zernio post)."""
+    out = copy.deepcopy(reply)
+    for i in indexes:
+        out["posts"][i].pop("latePostId", None)
+    return out
+
+
+def test_a_card_has_the_three_groups(use):
+    use(IG_LIST, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert list(card.groups) == ["all", "figgo", "elsewhere"]
+
+
+def test_all_posts_made_through_figgo_leave_elsewhere_empty(use):
+    use(IG_LIST, IG_ACCOUNT_BODY)                        # every live-app post has a Zernio post
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.groups["figgo"] == card.groups["all"]
+    elsewhere = card.groups["elsewhere"]
+    assert (elsewhere.posts_ready, elsewhere.posts_counting, elsewhere.totals) == (0, 0, {})
+
+
+def test_mixed_posts_are_counted_in_their_own_group_and_add_up(use):
+    use(made_elsewhere(IG_LIST, 3, 4), IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    figgo, elsewhere, every = (card.groups[g] for g in ("figgo", "elsewhere", "all"))
+    assert (figgo.posts_ready, figgo.posts_counting) == (2, 1)
+    assert (elsewhere.posts_ready, elsewhere.posts_counting) == (2, 0)
+    assert figgo.totals["views"] == 6 + 7
+    assert elsewhere.totals["views"] == 4 + 2
+    for name, total in every.totals.items():
+        assert figgo.totals[name] + elsewhere.totals[name] == total
+
+
+def test_a_counting_post_made_elsewhere_has_no_numbers_in_its_group(use):
+    use(made_elsewhere(IG_LIST, 0), IG_ACCOUNT_BODY)     # post 0 is the 45-hour-old one
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    elsewhere = card.groups["elsewhere"]
+    assert (elsewhere.posts_ready, elsewhere.posts_counting, elsewhere.totals) == (0, 1, {})
+    assert card.groups["figgo"].totals["views"] == 19
+
+
+def test_an_unknown_number_makes_only_its_own_groups_total_unknown(use):
+    reply = made_elsewhere(IG_LIST, 3, 4)
+    reply["posts"][2]["platforms"][0]["analytics"]["comments"] = None   # a FIGGO post
+    use(reply, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.groups["figgo"].totals["comments"] is None
+    assert card.groups["all"].totals["comments"] is None
+    assert card.groups["elsewhere"].totals["comments"] == 0
+
+
+def test_reach_is_not_added_up_in_any_group(use):
+    use(made_elsewhere(IG_LIST, 3, 4), IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert all("reach" not in group.totals for group in card.groups.values())
+    assert card.account == {"reach": 3, "views": 74}     # the whole account, shown once
+
+
+def test_only_posts_made_elsewhere_still_make_a_ready_card(use):
+    use(made_elsewhere(IG_LIST, 0, 1, 2, 3, 4), IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.state == "ready"
+    assert card.groups["figgo"].totals == {} and card.groups["elsewhere"].totals["views"] == 19
 
 
 # --- account-wide figures: settled days only (Kalam, 29 Oct: option A) -------------------------------------
@@ -212,7 +282,7 @@ def test_a_period_with_no_settled_day_asks_nothing_and_shows_no_account_figures(
     assert card.account == {"views": None, "engagements": None}   # "—", never 0
     assert card.account_until is None
     assert any("still being counted" in n for n in card.notes)
-    assert card.totals["views"] == 40                  # the settled posts still show
+    assert card.groups["all"].totals["views"] == 40                  # the settled posts still show
 
 
 def test_zernios_standing_delay_notice_alone_does_not_mark_the_card_delayed(use):
@@ -223,7 +293,7 @@ def test_zernios_standing_delay_notice_alone_does_not_mark_the_card_delayed(use)
     reply["overview"]["dataStaleness"]["staleAccountCount"] = 0
     use(reply, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.posts_counting == 0
+    assert card.groups["all"].posts_counting == 0
     assert card.delayed is False
 
 
@@ -248,8 +318,8 @@ def test_every_page_is_read(use):
     page2["pagination"] = {"page": 2, "limit": 3, "total": 5, "pages": 2}
     use([page1, page2], IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.posts_ready + card.posts_counting == 5
-    assert card.totals["views"] == 19
+    assert card.groups["all"].posts_ready + card.groups["all"].posts_counting == 5
+    assert card.groups["all"].totals["views"] == 19
 
 
 def test_a_post_that_shifts_onto_the_next_page_is_counted_once(use):
@@ -262,8 +332,8 @@ def test_a_post_that_shifts_onto_the_next_page_is_counted_once(use):
     page2["pagination"] = {"page": 2, "limit": 3, "total": 6, "pages": 2}
     use([page1, page2], IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
-    assert card.posts_ready + card.posts_counting == 5
-    assert card.totals["views"] == 19
+    assert card.groups["all"].posts_ready + card.groups["all"].posts_counting == 5
+    assert card.groups["all"].totals["views"] == 19
 
 
 def test_a_busy_account_stops_after_four_pages_and_says_so(use):

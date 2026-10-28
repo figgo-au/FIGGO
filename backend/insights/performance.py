@@ -9,6 +9,9 @@ all zeros while marked "synced"), and 0 for numbers that don't apply to the kind
 - Only numbers that apply to the platform are kept. "Impressions" is dropped: Instagram
   replaced it with "views", and Zernio copies one into the other (equal on every post).
 - A value that isn't a whole, non-negative number is unknown (None), never 0.
+
+Each post also says where it was made: "figgo" (through FIGGO) or "elsewhere" (straight on
+the platform, by hand), so the dashboard can show the two apart (Kalam, 29 Oct).
 """
 
 from __future__ import annotations
@@ -29,6 +32,18 @@ METRICS = {
 
 PLATFORMS = tuple(METRICS)
 
+ORIGINS = ("figgo", "elsewhere")
+
+
+def origin_of(item: dict) -> str:
+    """Where a post was made. Zernio gives a post it published a "latePostId" (its own post
+    record; checked 29 Oct: all 15 live-app posts have one that opens the same post, the 2
+    made by hand on Facebook have none). "isExternal" can't tell them apart: it is true on
+    every post. Only FIGGO publishes through our Zernio account, so made through Zernio means
+    made through FIGGO. Later this becomes "in FIGGO's own published-post records", once
+    publishing keeps them."""
+    return "figgo" if item.get("latePostId") else "elsewhere"
+
 
 @dataclass(frozen=True)
 class PostPerformance:
@@ -39,8 +54,24 @@ class PostPerformance:
     url: str | None
     media_type: str | None
     state: str                                  # "counting" or "ready"
+    origin: str                                 # "figgo" or "elsewhere"
     metrics: dict[str, int | None] = field(default_factory=dict)
     last_updated: datetime | None = None
+    caption: str | None = None                  # the start of the post's text, to recognise it
+
+
+CAPTION_LENGTH = 100
+
+
+def short_caption(value) -> str | None:
+    """The first 100 characters of a post's text, on one line: enough for the owner to tell
+    posts apart, without keeping whole captions."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if not text:
+        return None
+    return text if len(text) <= CAPTION_LENGTH else text[:CAPTION_LENGTH - 1].rstrip() + "…"
 
 
 def parse_time(value) -> datetime | None:
@@ -93,7 +124,9 @@ def from_zernio(item: dict, platform: str, account_ids: set[str], now: datetime)
             url=entry.get("platformPostUrl") or item.get("platformPostUrl"),
             media_type=item.get("mediaType"),
             state="counting" if counting else "ready",
+            origin=origin_of(item),
             metrics=metrics,
             last_updated=parse_time(raw.get("lastUpdated")),
+            caption=short_caption(item.get("content")),
         ))
     return out

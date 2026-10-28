@@ -111,6 +111,76 @@ def test_an_entry_that_failed_to_publish_is_ignored():
     assert from_zernio(item, "instagram", {IG_ACCOUNT}, now=at("2026-10-24T00:30:00")) == []
 
 
+# --- where the post was made (Kalam, 29 Oct) ------------------------------------------------------
+# Checked against the real Zernio 29 Oct: "isExternal" is true on every post, so it can't tell
+# them apart. "latePostId" can: all 15 posts the live app published have one that opens the
+# same post; the 2 posts made by hand on the FIGGO Facebook Page have none.
+
+NOW_SETTLED = at("2026-10-24T00:30:00")
+
+
+def test_a_post_made_through_zernio_is_made_through_figgo():
+    [perf] = from_zernio(SINGLE, "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert SINGLE["isExternal"] is True              # the flag that does NOT tell them apart
+    assert perf.origin == "figgo"
+
+
+def test_every_post_in_a_list_reply_gets_its_origin():
+    post = LIST["posts"][0]
+    account = post["platforms"][0]["accountId"]
+    [perf] = from_zernio(post, "instagram", {account}, now=NOW_SETTLED)
+    assert perf.origin == "figgo"
+
+
+@pytest.mark.parametrize("late_post_id", ["<removed>", None, ""])
+def test_a_post_without_a_zernio_post_is_made_elsewhere(late_post_id):
+    item = json.loads(json.dumps(SINGLE))
+    if late_post_id == "<removed>":
+        del item["latePostId"]
+    else:
+        item["latePostId"] = late_post_id
+    [perf] = from_zernio(item, "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert perf.origin == "elsewhere"
+
+
+def test_origin_does_not_change_the_numbers():
+    item = json.loads(json.dumps(SINGLE))
+    del item["latePostId"]
+    [figgo] = from_zernio(SINGLE, "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    [elsewhere] = from_zernio(item, "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert figgo.metrics == elsewhere.metrics and figgo.state == elsewhere.state
+
+
+# --- a short caption, so the owner can tell posts apart (detail page, scenario 6) ----------------
+
+def with_content(content) -> dict:
+    item = json.loads(json.dumps(SINGLE))
+    item["content"] = content
+    return item
+
+
+def test_a_long_caption_is_cut_to_100_characters():
+    [perf] = from_zernio(with_content("Spring sale " * 20), "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert len(perf.caption) == 100 and perf.caption.endswith("…")
+    assert perf.caption.startswith("Spring sale Spring sale")
+
+
+def test_line_breaks_and_extra_spaces_are_collapsed():
+    [perf] = from_zernio(with_content("  New stock\n\n in today  "), "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert perf.caption == "New stock in today"
+
+
+def test_a_short_caption_is_kept_whole():
+    [perf] = from_zernio(with_content("x" * 100), "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert perf.caption == "x" * 100
+
+
+@pytest.mark.parametrize("content", [None, "", "   ", 42, ["not", "text"]])
+def test_no_readable_caption_is_none(content):
+    [perf] = from_zernio(with_content(content), "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
+    assert perf.caption is None
+
+
 # --- odd shapes --------------------------------------------------------------------------------
 
 def test_without_a_publish_time_the_numbers_are_shown_as_given():

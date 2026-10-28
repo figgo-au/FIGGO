@@ -13,6 +13,10 @@ Totals add up only settled posts ("ready"), and a total is None ("—") if any s
 number is unknown. Reach is never added up across posts: the same person reached by three
 posts would count three times. It comes from the account's own figures instead.
 
+Per-post numbers come in three groups (Kalam, 29 Oct): posts made through FIGGO, posts made
+elsewhere, and all of them; the same rules apply inside each. Account-wide figures are not
+split: the platforms report them only for the whole account.
+
 Account-wide figures follow the same rule as posts: they are asked for only up to the last
 whole day the platform has finished counting (Kalam, 29 Oct). The real Page insights showed
 why: 0 views and 0 engagements on a day whose posts already had likes and comments.
@@ -24,7 +28,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from insights import zernio_analytics as zernio
-from insights.performance import METRICS, REPORTING_DELAY, PostPerformance, from_zernio, parse_time
+from insights.performance import (METRICS, ORIGINS, REPORTING_DELAY, PostPerformance, from_zernio,
+                                  parse_time)
 
 PAGE_SIZE = 50
 # At most this many pages per account (200 posts): bounds the calls one summary makes, so a
@@ -52,16 +57,25 @@ UNAVAILABLE_MESSAGES = {
 }
 
 
+STATES = ("not_connected", "unavailable", "no_posts", "counting", "ready")
+GROUPS = ("all", *ORIGINS)                 # "all", "figgo", "elsewhere"
+
+
+@dataclass
+class PostGroup:
+    posts_ready: int = 0
+    posts_counting: int = 0
+    totals: dict[str, int | None] = field(default_factory=dict)   # empty: no settled post
+
+
 @dataclass
 class PlatformSummary:
     platform: str
     state: str
     message: str | None = None
-    totals: dict[str, int | None] = field(default_factory=dict)
+    groups: dict[str, PostGroup] = field(default_factory=lambda: {g: PostGroup() for g in GROUPS})
     account: dict[str, int | None] = field(default_factory=dict)
     account_until: date | None = None      # the account figures cover days up to this one
-    posts_ready: int = 0
-    posts_counting: int = 0
     last_updated: datetime | None = None
     delayed: bool = False
     truncated: bool = False
@@ -165,10 +179,17 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
         summary.account = {name: None for name in ACCOUNT_METRICS[platform]}
         summary.notes.append("Account-wide figures are still being counted.")
 
+    for name in GROUPS:
+        members = [p for p in summary.posts if name == "all" or p.origin == name]
+        ready_in_group = [p for p in members if p.state == "ready"]
+        summary.groups[name] = PostGroup(
+            posts_ready=len(ready_in_group),
+            posts_counting=len(members) - len(ready_in_group),
+            totals=_totals(platform, ready_in_group) if ready_in_group else {},
+        )
+
     ready = [p for p in summary.posts if p.state == "ready"]
-    summary.posts_ready = len(ready)
-    summary.posts_counting = len(summary.posts) - len(ready)
-    if summary.posts_counting:
+    if summary.groups["all"].posts_counting:
         summary.delayed = True
     if not summary.posts:
         summary.state = "no_posts"
@@ -176,11 +197,10 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
         summary.state = "counting"
     else:
         summary.state = "ready"
-        summary.totals = _totals(platform, ready)
         updated = [p.last_updated for p in ready if p.last_updated]
         # The oldest update among the numbers shown: honest about how fresh the card is.
         summary.last_updated = min(updated) if updated else None
     return summary
 
 
-__all__ = ["PlatformSummary", "summarise", "parse_time"]
+__all__ = ["GROUPS", "STATES", "PlatformSummary", "PostGroup", "summarise", "parse_time"]
