@@ -12,23 +12,27 @@ ticket's scenarios 5 and 7). A summary always says what state it is in, never pr
 Totals add up only settled posts ("ready"), and a total is None ("—") if any settled post's
 number is unknown. Reach is never added up across posts: the same person reached by three
 posts would count three times. It comes from the account's own figures instead.
+
+Account-wide figures follow the same rule as posts: they are asked for only up to the last
+whole day the platform has finished counting (Kalam, 29 Oct). The real Page insights showed
+why: 0 views and 0 engagements on a day whose posts already had likes and comments.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from insights import zernio_analytics as zernio
-from insights.performance import METRICS, PostPerformance, from_zernio, parse_time
+from insights.performance import METRICS, REPORTING_DELAY, PostPerformance, from_zernio, parse_time
 
 PAGE_SIZE = 50
 # At most this many pages per account (200 posts): bounds the calls one summary makes, so a
 # busy account can't run us into Zernio's rate limit. If there are more, we say so.
 MAX_PAGES = 4
 
-# Account-wide numbers, by our name -> the platform's name in Zernio's reply. Facebook's
-# names are from Zernio's docs (not yet seen from the real service).
+# Account-wide numbers, by our name -> the platform's name in Zernio's reply. Both seen in
+# real replies (Instagram 24 Oct, Facebook 29 Oct).
 ACCOUNT_METRICS = {
     "instagram": {"reach": "reach", "views": "views"},
     "facebook": {"views": "page_media_view", "engagements": "page_post_engagements"},
@@ -55,6 +59,7 @@ class PlatformSummary:
     message: str | None = None
     totals: dict[str, int | None] = field(default_factory=dict)
     account: dict[str, int | None] = field(default_factory=dict)
+    account_until: date | None = None      # the account figures cover days up to this one
     posts_ready: int = 0
     posts_counting: int = 0
     last_updated: datetime | None = None
@@ -74,6 +79,13 @@ def _totals(platform: str, ready: list[PostPerformance]) -> dict[str, int | None
         values = [p.metrics.get(name) for p in ready]
         totals[name] = None if not values or any(v is None for v in values) else sum(values)
     return totals
+
+
+def last_settled_day(platform: str, now: datetime) -> date:
+    """The last whole day the platform has finished counting: the day before the one the
+    reporting delay reaches back into. Days are UTC dates; which time zone Zernio's dates
+    use is not yet verified."""
+    return (now.astimezone(timezone.utc) - REPORTING_DELAY[platform]).date() - timedelta(days=1)
 
 
 def _account_numbers(platform: str, body: dict) -> dict[str, int | None]:
@@ -96,6 +108,7 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
 
     failures: list[str] = []
     seen: set[tuple[str, str]] = set()
+    account_until = min(until, last_settled_day(platform, now))
     for account_id in sorted(account_ids):
         try:
             page = 1
@@ -127,12 +140,15 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
             failures.append(exc.kind)
             continue
 
+        if account_until < since:
+            continue                       # no settled day in the period yet: handled below
         try:
-            account_body = (zernio.instagram_account(account_id, since, until) if platform == "instagram"
-                            else zernio.facebook_page(account_id, since, until))
+            # Zernio's "dataDelay" notice comes on every reply, so it isn't a sign of delay:
+            # these days are settled.
+            account_body = (zernio.instagram_account(account_id, since, account_until) if platform == "instagram"
+                            else zernio.facebook_page(account_id, since, account_until))
             summary.account = _account_numbers(platform, account_body)
-            if account_body.get("dataDelay"):
-                summary.delayed = True
+            summary.account_until = account_until
         except zernio.InsightsError:
             # The posts still show; only the account-wide figures are missing.
             summary.account = {name: None for name in ACCOUNT_METRICS[platform]}
@@ -145,6 +161,9 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
         return summary
     if failures:
         summary.notes.append("Some linked accounts couldn't be read just now.")
+    if account_until < since:
+        summary.account = {name: None for name in ACCOUNT_METRICS[platform]}
+        summary.notes.append("Account-wide figures are still being counted.")
 
     ready = [p for p in summary.posts if p.state == "ready"]
     summary.posts_ready = len(ready)

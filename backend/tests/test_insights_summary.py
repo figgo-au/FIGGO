@@ -56,7 +56,7 @@ class FakeZernio:
         return self._answer(self.posts_reply, page)
 
     def account(self, account_id, since, until):
-        self.calls.append(("account", account_id))
+        self.calls.append(("account", account_id, since, until))
         return self._answer(self.account_reply)
 
 
@@ -176,6 +176,55 @@ def test_account_figures_failing_still_shows_the_posts(use):
     assert card.state == "ready" and card.totals["views"] == 19
     assert card.account == {"reach": None, "views": None}
     assert any("Account-wide" in n for n in card.notes)
+
+
+# --- account-wide figures: settled days only (Kalam, 29 Oct: option A) -------------------------------------
+# Real Page insights on 29 Oct said 0 views and 0 engagements while the posts already had
+# 2 likes and 2 comments: a day still being counted reads as 0. So account-wide figures are
+# asked for only up to the last whole day the platform has finished counting.
+
+@pytest.mark.parametrize("platform, posts, body, account, last_settled", [
+    # NOW is 23 Oct 20:00 UTC. Instagram: 48 h back is 21 Oct 20:00, so 20 Oct is the last whole day.
+    ("instagram", IG_LIST, IG_ACCOUNT_BODY, IG_ACCOUNT, date(2026, 10, 20)),
+    # Facebook: 24 h back is 22 Oct 20:00, so 21 Oct is the last whole day.
+    ("facebook", FB_LIST, FB_PAGE_BODY, FB_ACCOUNT, date(2026, 10, 21)),
+])
+def test_account_figures_stop_at_the_last_day_the_platform_has_finished(use, platform, posts, body,
+                                                                         account, last_settled):
+    fake = use(posts, body)
+    card = s.summarise(platform, {account}, SINCE, UNTIL, NOW)
+    assert [c for c in fake.calls if c[0] == "account"] == [("account", account, SINCE, last_settled)]
+    assert card.account_until == last_settled          # so the card can say "up to 21 Oct"
+
+
+def test_an_earlier_end_than_the_settled_day_is_kept(use):
+    fake = use(IG_LIST, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, date(2026, 10, 10), NOW)
+    assert [c[3] for c in fake.calls if c[0] == "account"] == [date(2026, 10, 10)]
+    assert card.account_until == date(2026, 10, 10)
+
+
+def test_a_period_with_no_settled_day_asks_nothing_and_shows_no_account_figures(use):
+    # A period that starts yesterday: no day in it is settled on Facebook yet.
+    fake = use(FB_LIST, FB_PAGE_BODY)
+    card = s.summarise("facebook", {FB_ACCOUNT}, date(2026, 10, 22), UNTIL, NOW)
+    assert not [c for c in fake.calls if c[0] == "account"]
+    assert card.account == {"views": None, "engagements": None}   # "—", never 0
+    assert card.account_until is None
+    assert any("still being counted" in n for n in card.notes)
+    assert card.totals["views"] == 40                  # the settled posts still show
+
+
+def test_zernios_standing_delay_notice_alone_does_not_mark_the_card_delayed(use):
+    # Every account reply says "may be delayed up to 48 hours", but we only asked for settled
+    # days. With every post settled and nothing stale, the card is not delayed.
+    reply = copy.deepcopy(IG_LIST)
+    reply["posts"] = reply["posts"][1:]                # drop the 45-hour-old post
+    reply["overview"]["dataStaleness"]["staleAccountCount"] = 0
+    use(reply, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.posts_counting == 0
+    assert card.delayed is False
 
 
 # --- only this business's accounts -----------------------------------------------------------------------
