@@ -11,18 +11,20 @@ pages and passes /api requests through to this one (frontend/vite.config.ts).
 from __future__ import annotations
 
 import logging
+import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 import auth
 import businesses
 import config
 import connections
 import db
+import products
 import zernio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -320,6 +322,78 @@ def instagram_disconnect(business_id: Business) -> dict:
     except zernio.ZernioError as exc:
         log.error("disconnecting Instagram failed: %s", exc)
         raise HTTPException(502, connections.UNREACHABLE) from exc
+
+
+# --- Products (FIGG-11) -----------------------------------------------------------------
+
+def _text(max_length: int, *, required: bool = False):
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1 if required else 0,
+                                            max_length=max_length)]
+
+
+class CustomField(BaseModel):
+    label: _text(60, required=True)
+    value: _text(300)
+
+
+class ProductIn(BaseModel):
+    """A product as the Add product form sends it. The page checks the same rules first."""
+    name: _text(200, required=True)
+    category: _text(100, required=True)                 # the kind of product
+    description: _text(2000) | None = None
+    price_text: _text(60) | None = None                 # kept exactly as typed
+    target_audience: _text(300) | None = None
+    features: list[_text(200, required=True)] = Field(default_factory=list, max_length=15)
+    availability: Literal[products.AVAILABILITY] | None = None
+    custom_fields: list[CustomField] = Field(default_factory=list, max_length=20)
+
+    @field_validator("description", "price_text", "target_audience", "availability", mode="before")
+    @classmethod
+    def _blank_is_not_given(cls, value):
+        # An empty box on the form means "not given", not "the empty text".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _drop_blank_features(cls, value):
+        return [f for f in value if not (isinstance(f, str) and not f.strip())] if isinstance(value, list) else value
+
+    @field_validator("custom_fields")
+    @classmethod
+    def _drop_unfilled_fields(cls, value: list[CustomField]) -> list[CustomField]:
+        # The form suggests fields for the business's kind; one left empty wasn't filled in.
+        return [f for f in value if f.value]
+
+
+NO_SUCH_PRODUCT = "That product doesn't exist, or isn't yours."
+
+
+@app.get("/api/products")
+def list_products(business_id: Business) -> dict:
+    """The business's products, newest first."""
+    return {"products": products.list_for(business_id)}
+
+
+@app.post("/api/products", status_code=201)
+def add_product(body: ProductIn, business_id: Business) -> dict:
+    return products.create(business_id, body.model_dump())
+
+
+@app.get("/api/products/{product_id}")
+def view_product(product_id: uuid.UUID, business_id: Business) -> dict:
+    product = products.get(business_id, str(product_id))
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return product
+
+
+@app.put("/api/products/{product_id}")
+def edit_product(product_id: uuid.UUID, body: ProductIn, business_id: Business) -> dict:
+    """Replace the product's details with the form's."""
+    product = products.update(business_id, str(product_id), body.model_dump())
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return product
 
 
 # --- Pages ------------------------------------------------------------------------------
