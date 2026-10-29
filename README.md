@@ -93,6 +93,19 @@ It runs each file once and remembers which it has run, so it is safe to run agai
 pulling. Run it whenever a pull brings a new file into `backend/migrations/`. Without
 `DATABASE_URL`, business set-up says it isn't available on this server.
 
+### Files (product photos)
+
+Photos go in FIGGO's own private bucket in the same Supabase project, `figgo-files` (the
+prototype's buckets are never touched). The server needs the project's secret key,
+`SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. Create the bucket once (safe to run again):
+
+```bash
+cd backend
+.venv/Scripts/python -m storage                       # Mac: .venv/bin/python
+```
+
+Without the key, the product page says photos aren't set up.
+
 ### Trying Instagram linking
 
 Log in and set up your business first: linked accounts belong to the business. Linking

@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import { AppLayout } from '@/components/AppLayout'
+import { ProductPhotos } from '@/components/ProductPhotos'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { api } from '@/lib/api'
 import { availabilityLabel, type Product } from '@/lib/products'
@@ -17,6 +18,8 @@ export function ProductPage() {
 
 function ProductDetails({ id }: { id: string }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  // Photos chosen on the Add product form that couldn't be added (see ProductFormPage).
+  const photoProblems = (useLocation().state as { photoProblems?: string[] } | null)?.photoProblems
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,6 +61,8 @@ function ProductDetails({ id }: { id: string }) {
           {availability && <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{availability}</span>}
         </p>
       </div>
+
+      <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
 
       <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
         <h2 className="font-medium">About it</h2>

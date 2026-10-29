@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 import app as app_module
 import businesses
 import config
+import photos
 import products
 
 WREN = "8c1d6f3e-1a2b-4c3d-9e8f-000000000001"           # a business id
@@ -65,6 +66,8 @@ def table(monkeypatch) -> dict:
 
     for name, fake in (("create", create), ("get", get), ("update", update), ("list_for", list_for)):
         monkeypatch.setattr(products, name, fake)
+    # No photos here: test_photos.py tests them.
+    monkeypatch.setattr(photos, "list_for", lambda business_id, product_ids: {})
     return rows
 
 

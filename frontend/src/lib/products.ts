@@ -2,6 +2,7 @@
 // details suggested for each kind of business. The server checks the same rules again
 // (backend/app.py, ProductIn).
 
+import { api } from './api'
 import type { Category } from './businessSetup'
 
 export const AVAILABILITY = [
@@ -125,4 +126,28 @@ export function productPayload(v: ProductValues) {
 
 export function availabilityLabel(value: Availability | null): string | null {
   return AVAILABILITY.find(a => a.value === value)?.label ?? null
+}
+
+// --- Photos ---------------------------------------------------------------------------------
+// The server checks all of this again, and shrinks each photo and removes the location
+// phones hide in it (backend/photos.py).
+
+export const MAX_PHOTOS = 5
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
+// Why this file can't be added, or null if it can.
+export function photoProblem(file: { name: string; type: string; size: number }): string | null {
+  if (!PHOTO_TYPES.includes(file.type)) return `${file.name}: use a JPG, PNG or WebP photo.`
+  if (file.size > MAX_PHOTO_BYTES) return `${file.name} is over 10 MB. Try a smaller one.`
+  return null
+}
+
+export const photoUrl = (productId: string, photoId: string) => `/api/products/${productId}/photos/${photoId}`
+
+export function uploadPhoto(productId: string, file: File): Promise<Photo> {
+  // The file itself is the request's body; the server reads its type from Content-Type.
+  return api<Photo>(`/api/products/${productId}/photos`, {
+    method: 'POST', body: file, headers: { 'Content-Type': file.type },
+  })
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  SUGGESTED_FIELDS, availabilityLabel, emptyProduct, productPayload, productValues,
-  validateProduct, type Product,
+  MAX_PHOTO_BYTES, SUGGESTED_FIELDS, availabilityLabel, emptyProduct, photoProblem,
+  productPayload, productValues, validateProduct, type Product,
 } from './products'
 import { CATEGORIES } from './businessSetup'
 
@@ -78,5 +78,19 @@ describe('availabilityLabel', () => {
   it('names each choice, and nothing when not given', () => {
     expect(availabilityLabel('made_to_order')).toBe('Made to order')
     expect(availabilityLabel(null)).toBeNull()
+  })
+})
+
+describe('photoProblem', () => {
+  it('takes JPG, PNG and WebP photos up to 10 MB', () => {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+      expect(photoProblem({ name: 'a', type, size: MAX_PHOTO_BYTES })).toBeNull()
+    }
+  })
+
+  it('says why it refuses one', () => {
+    expect(photoProblem({ name: 'menu.pdf', type: 'application/pdf', size: 10 })).toMatch(/JPG, PNG or WebP/)
+    expect(photoProblem({ name: 'iphone.heic', type: 'image/heic', size: 10 })).toMatch(/JPG, PNG or WebP/)
+    expect(photoProblem({ name: 'big.jpg', type: 'image/jpeg', size: MAX_PHOTO_BYTES + 1 })).toMatch(/over 10 MB/)
   })
 })

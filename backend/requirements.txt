@@ -9,6 +9,7 @@
 #   python-dotenv    reads settings from backend/.env
 #   psycopg          talks to the database (Postgres, at Supabase). [binary] brings its own
 #                    copy of Postgres's client library; [pool] keeps connections open
+#   pillow           reads product photos, shrinks them and strips their hidden data
 # Everything else is what those need. To upgrade, change the version, install into a fresh
 # .venv, run the tests, and update the whole list from `pip freeze`.
 # Versions match the old branch's tested environment (17 Oct 2026).
@@ -19,6 +20,7 @@ httpx==0.28.1
 email-validator==2.3.0
 python-dotenv==1.2.3
 psycopg[binary,pool]==3.3.6
+pillow==13.0.0
 
 annotated-doc==0.0.5
 annotated-types==0.8.0

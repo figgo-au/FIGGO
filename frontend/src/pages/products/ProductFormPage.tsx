@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { ImagePlus, Plus, X } from 'lucide-react'
 import { AppLayout } from '@/components/AppLayout'
 import { FormField, selectClass, textareaClass } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
@@ -10,8 +10,8 @@ import { ApiError, api } from '@/lib/api'
 import type { Business } from '@/lib/businessSetup'
 import { describedBy } from '@/lib/forms'
 import {
-  AVAILABILITY, LIMITS, emptyProduct, productPayload, productValues, validateProduct,
-  type CustomField, type Product, type ProductValues,
+  AVAILABILITY, LIMITS, MAX_PHOTOS, PHOTO_TYPES, emptyProduct, photoProblem, productPayload,
+  productValues, uploadPhoto, validateProduct, type CustomField, type Product, type ProductValues,
 } from '@/lib/products'
 
 // Add product (/products/new) and Edit product (/products/:id/edit): one form. Fixed fields
@@ -29,7 +29,13 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<false | 'saving' | 'photos'>(false)
+  // Photos chosen on Add product, uploaded once the product exists. (On Edit, photos are
+  // added and removed on the product's page.)
+  const [files, setFiles] = useState<File[]>([])
+  const [fileProblems, setFileProblems] = useState<string[]>([])
+  const previews = useMemo(() => files.map(file => URL.createObjectURL(file)), [files])
+  useEffect(() => () => previews.forEach(url => URL.revokeObjectURL(url)), [previews])
 
   useEffect(() => {
     if (!productId) return
@@ -61,17 +67,39 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
       document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
-    setBusy(true)
+    setBusy('saving')
     try {
       const saved = await api<Product>(productId ? `/api/products/${productId}` : '/api/products', {
         method: productId ? 'PUT' : 'POST', json: productPayload(values),
       })
-      navigate(`/products/${saved.id}`)
+      // The product is saved; a photo that fails is reported on its page, to try again there.
+      const photoProblems: string[] = []
+      if (files.length) setBusy('photos')
+      for (const file of files) {
+        try {
+          await uploadPhoto(saved.id, file)
+        } catch (error) {
+          photoProblems.push(`${file.name}: ${error instanceof Error ? error.message : 'it couldn’t be added.'}`)
+        }
+      }
+      navigate(`/products/${saved.id}`, { state: photoProblems.length ? { photoProblems } : undefined })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)
       setBusy(false)
     }
+  }
+
+  function choose(list: FileList | null) {
+    const kept = [...files]
+    const problems: string[] = []
+    for (const file of Array.from(list ?? [])) {
+      const problem = kept.length >= MAX_PHOTOS ? `Up to ${MAX_PHOTOS} photos: ${file.name} wasn’t added.` : photoProblem(file)
+      if (problem) problems.push(problem)
+      else kept.push(file)
+    }
+    setFiles(kept)
+    setFileProblems(problems)
   }
 
   const features = values.features
@@ -159,9 +187,37 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
         )}
       </Section>
 
+      {!productId && (
+        <Section title="Photos (optional)" note={`One or two clear photos are enough (up to ${MAX_PHOTOS}). They’re shown as they are: we only make them smaller and remove the location your phone saves inside them.`}>
+          {files.length > 0 && (
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+              {files.map((file, i) => (
+                <li key={previews[i]} className="relative overflow-hidden rounded-lg border bg-muted">
+                  <img src={previews[i]} alt={file.name} className="aspect-square w-full object-cover" />
+                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}
+                    className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-background/90 hover:bg-background">
+                    <X aria-hidden className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {fileProblems.length > 0 && (
+            <ul role="alert" className="space-y-1 text-sm text-destructive">{fileProblems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+          )}
+          {files.length < MAX_PHOTOS && (
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm font-medium hover:bg-muted has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+              <ImagePlus aria-hidden className="size-4" />{files.length ? 'Choose more photos' : 'Choose photos'}
+              <input type="file" multiple accept={PHOTO_TYPES.join(',')} className="sr-only"
+                onChange={e => { choose(e.target.files); e.target.value = '' }} />
+            </label>
+          )}
+        </Section>
+      )}
+
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={busy} className="h-10 px-5">
-          {busy ? 'Saving…' : productId ? 'Save changes' : 'Add product'}
+        <Button type="submit" disabled={!!busy} className="h-10 px-5">
+          {busy === 'saving' ? 'Saving…' : busy === 'photos' ? 'Adding photos…' : productId ? 'Save changes' : 'Add product'}
         </Button>
         <Link to={productId ? `/products/${productId}` : '/products'}
           className="inline-flex h-10 items-center rounded-lg px-3 text-sm text-muted-foreground hover:text-foreground">

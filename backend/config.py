@@ -19,19 +19,23 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
-# --- Accounts (Supabase) ----------------------------------------------------------------
-# Supabase holds accounts and passwords. Use the development project while developing;
-# the live project's settings only send email links back to the live app.
+# --- Supabase: accounts, database, file storage -----------------------------------------
+# One Supabase project, shared with the live prototype (README, "Database"). Accounts and
+# passwords live there; so do FIGGO's tables (figgo schema) and its files (its own bucket).
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 # The project's public "anon" (or "publishable") key. It identifies the project; it is not
 # a secret that grants access. Never put the service-role key here.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+# The project's SECRET ("service role") key: full access to the project's file storage,
+# used only by the server, only for FIGGO's own bucket (storage.py). Never sent to a page.
+# Unset: product photos say they aren't set up.
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 # --- Database ---------------------------------------------------------------------------
-# Postgres at Supabase (db.py). Use the DEVELOPMENT project's (figgo-dev), never the live
-# one's. A secret: it holds the database password. Unset: features that store things say
-# they aren't set up.
+# Postgres at Supabase (db.py), shared with the live prototype: FIGGO's tables are in the
+# figgo schema, never public. A secret: it holds the database password. Unset: features
+# that store things say they aren't set up.
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 # --- Linking social accounts (Zernio) ---------------------------------------------------

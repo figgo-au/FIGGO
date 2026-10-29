@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 
@@ -24,7 +25,9 @@ import businesses
 import config
 import connections
 import db
+import photos
 import products
+import storage
 import zernio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -368,15 +371,21 @@ class ProductIn(BaseModel):
 NO_SUCH_PRODUCT = "That product doesn't exist, or isn't yours."
 
 
+def _with_photos(business_id: str, items: list[dict]) -> list[dict]:
+    """Each product with its photos ({id, width, height}, the cover first)."""
+    found = photos.list_for(business_id, [p["id"] for p in items])
+    return [{**p, "photos": found.get(p["id"], [])} for p in items]
+
+
 @app.get("/api/products")
 def list_products(business_id: Business) -> dict:
     """The business's products, newest first."""
-    return {"products": products.list_for(business_id)}
+    return {"products": _with_photos(business_id, products.list_for(business_id))}
 
 
 @app.post("/api/products", status_code=201)
 def add_product(body: ProductIn, business_id: Business) -> dict:
-    return products.create(business_id, body.model_dump())
+    return {**products.create(business_id, body.model_dump()), "photos": []}
 
 
 @app.get("/api/products/{product_id}")
@@ -384,16 +393,111 @@ def view_product(product_id: uuid.UUID, business_id: Business) -> dict:
     product = products.get(business_id, str(product_id))
     if product is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
-    return product
+    return _with_photos(business_id, [product])[0]
 
 
 @app.put("/api/products/{product_id}")
 def edit_product(product_id: uuid.UUID, body: ProductIn, business_id: Business) -> dict:
-    """Replace the product's details with the form's."""
+    """Replace the product's details with the form's. Photos are added and removed apart."""
     product = products.update(business_id, str(product_id), body.model_dump())
     if product is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
-    return product
+    return _with_photos(business_id, [product])[0]
+
+
+# --- Product photos (FIGG-11) -----------------------------------------------------------
+# The page sends the file itself as the request body, with its type (image/jpeg...).
+
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
+PHOTOS_UNAVAILABLE = "Photos aren't set up on this server yet."
+PHOTO_STORE_FAILED = "We couldn't save that photo just now. Please try again in a minute."
+
+
+def _photos_ready() -> None:
+    if not storage.is_configured():
+        log.error("product photos need SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
+        raise HTTPException(503, PHOTOS_UNAVAILABLE)
+
+
+async def _read_upload(request: Request) -> bytes:
+    """The request's body, refused as soon as it is over the limit (never read in full)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > photos.MAX_BYTES:
+        raise HTTPException(413, photos.TOO_BIG)
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > photos.MAX_BYTES:
+            raise HTTPException(413, photos.TOO_BIG)
+    return bytes(data)
+
+
+@app.post("/api/products/{product_id}/photos", status_code=201)
+async def add_photo(product_id: uuid.UUID, request: Request, business_id: Business) -> dict:
+    """Add one photo to the product: {id, width, height}."""
+    _photos_ready()
+    if request.headers.get("content-type", "").split(";")[0].strip() not in PHOTO_TYPES:
+        raise HTTPException(415, photos.NOT_A_PHOTO)
+    data = await _read_upload(request)
+    # The rest talks to the database and storage, which wait: off the server's main loop.
+    return await run_in_threadpool(_store_photo, business_id, str(product_id), data)
+
+
+def _store_photo(business_id: str, product_id: str, data: bytes) -> dict:
+    if products.get(business_id, product_id) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    if photos.count(business_id, product_id) >= photos.MAX_PER_PRODUCT:
+        raise HTTPException(409, photos.TOO_MANY)
+    try:
+        jpeg, width, height = photos.prepare(data)
+    except photos.PhotoRefused as exc:
+        raise HTTPException(415, str(exc)) from exc
+    photo_id = str(uuid.uuid4())
+    path = f"{business_id}/{product_id}/{photo_id}.jpg"
+    try:
+        storage.upload(path, jpeg, "image/jpeg")
+    except storage.StorageError as exc:
+        log.error("storing a product photo failed: %s", exc)
+        raise HTTPException(502, PHOTO_STORE_FAILED) from exc
+    try:
+        return photos.add(business_id, product_id, photo_id, path, width, height)
+    except Exception:
+        # The record didn't save, so the file would be lost track of: remove it.
+        _remove_file(path)
+        raise
+
+
+def _remove_file(path: str) -> None:
+    try:
+        storage.remove(path)
+    except storage.StorageError as exc:
+        log.warning("couldn't remove the file %s from storage: %s", path, exc)
+
+
+@app.get("/api/products/{product_id}/photos/{photo_id}")
+def photo_file(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Business) -> Response:
+    """The photo itself, only for its own business."""
+    _photos_ready()
+    photo = photos.get(business_id, str(product_id), str(photo_id))
+    if photo is None:
+        raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
+    try:
+        data = storage.download(photo["storage_path"])
+    except storage.StorageError as exc:
+        log.error("reading a product photo failed: %s", exc)
+        raise HTTPException(502, "We couldn't load that photo just now.") from exc
+    # A photo never changes (a new one gets a new id), so the browser may keep it a day.
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/api/products/{product_id}/photos/{photo_id}")
+def remove_photo(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Business) -> dict:
+    _photos_ready()
+    path = photos.delete(business_id, str(product_id), str(photo_id))
+    if path is None:
+        raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
+    _remove_file(path)
+    return {"ok": True}
 
 
 # --- Pages ------------------------------------------------------------------------------
