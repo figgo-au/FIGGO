@@ -411,7 +411,11 @@ def _app_built() -> bool:
 @app.get("/login")
 @app.get("/setup")
 @app.get("/settings/connections")
-def page():
+@app.get("/products")
+@app.get("/products/new")
+@app.get("/products/{product_id}")
+@app.get("/products/{product_id}/edit")
+def page(product_id: str | None = None):
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
                                  "in frontend/, or use the Vite dev server (see README).")

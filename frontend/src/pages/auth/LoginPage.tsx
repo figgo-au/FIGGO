@@ -47,7 +47,7 @@ export function LoginPage() {
       })
       // First login: name the business. If the server can't say, the home page will.
       const business = await myBusiness().catch(() => undefined)
-      navigate(business === null ? '/setup' : '/', { replace: true })
+      navigate(business === null ? '/setup' : '/products', { replace: true })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)

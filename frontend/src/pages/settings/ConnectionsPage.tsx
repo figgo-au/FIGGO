@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { CircleCheck, Link2, LoaderCircle, Unlink } from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
+import { AppLayout } from '@/components/AppLayout'
 import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
@@ -23,6 +22,10 @@ function describe(error: unknown): string {
 }
 
 export function ConnectionsPage() {
+  return <AppLayout>{() => <Connections />}</AppLayout>
+}
+
+function Connections() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   // A failed button press. A failed Instagram sign-in comes from the server instead.
@@ -73,10 +76,8 @@ export function ConnectionsPage() {
   }
 
   return (
-    <main className="flex min-h-svh justify-center bg-background px-4 py-12">
-      <div className="w-full max-w-md">
-        <Link to="/" className="inline-block rounded-md" aria-label={`${brand.name} home`}><Logo /></Link>
-        <h1 className="mt-8 text-2xl font-semibold tracking-[-0.02em]">Connections</h1>
+    <div className="mx-auto max-w-md">
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">Connections</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           The accounts {brand.name} posts to. You sign in on Instagram’s own page: we never see
           your password.
@@ -93,8 +94,7 @@ export function ConnectionsPage() {
               onLink={() => void link()} onDisconnect={() => void disconnect(load.instagram.handle)} />
           )}
         </section>
-      </div>
-    </main>
+    </div>
   )
 }
 
