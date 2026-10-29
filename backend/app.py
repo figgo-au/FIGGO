@@ -25,6 +25,7 @@ import businesses
 import config
 import connections
 import db
+import enhance
 import photos
 import products
 import storage
@@ -498,6 +499,78 @@ def remove_photo(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Busine
         raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
     _remove_file(path)
     return {"ok": True}
+
+
+# --- AI listing copy (FIGG-11) ----------------------------------------------------------
+# "Enhance with AI" asks for a draft, which is never saved by itself; the owner reviews and
+# edits it, then saves it with PUT .../listing.
+
+ENHANCE_FAILED = {
+    "not_configured": (503, "AI enhancement isn't set up on this server yet."),
+    "unavailable": (502, "The AI couldn't write this just now. Please try again in a minute."),
+    "declined": (422, "The AI declined to write this listing. Try rewording the details, "
+                      "or write the listing yourself."),
+    "unsafe": (422, "The AI kept adding things you didn't tell us, so we didn't show its "
+                    "draft. Add more details and try again, or write the listing yourself."),
+}
+
+
+class EnhanceIn(BaseModel):
+    go_ahead: bool = False           # "Write it anyway": use what there is
+
+
+@app.post("/api/products/{product_id}/enhance")
+def enhance_product(product_id: uuid.UUID, body: EnhanceIn, business_id: Business, user: User) -> dict:
+    """A draft listing from the owner's own details (and photos):
+    {enough, missing: [{field, question}], draft: {tagline, description, highlights} | null}."""
+    product = products.get(business_id, str(product_id))
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    business = businesses.for_user(user["id"])
+    business = {**business, "category_label": businesses.CATEGORIES.get(business["category"], "")}
+    try:
+        return enhance.enhance(product, business, _photos_for_ai(business_id, product["id"]),
+                               go_ahead=body.go_ahead)
+    except enhance.EnhanceError as exc:
+        status, message = ENHANCE_FAILED[exc.kind]
+        raise HTTPException(status, message) from exc
+
+
+def _photos_for_ai(business_id: str, product_id: str) -> list[bytes]:
+    """The product's first photos, for the AI to look at. Without them it writes from the
+    words alone, so a storage problem never blocks a listing."""
+    if not storage.is_configured():
+        return []
+    found = []
+    for photo in photos.list_for(business_id, [product_id]).get(product_id, [])[:enhance.MAX_PHOTOS_SENT]:
+        record = photos.get(business_id, product_id, photo["id"])
+        try:
+            found.append(storage.download(record["storage_path"]))
+        except (storage.StorageError, TypeError) as exc:
+            log.warning("left a photo out of the AI request: %s", exc)
+    return found
+
+
+class ListingIn(BaseModel):
+    """The listing copy as the owner saves it, after reviewing and editing the AI's draft."""
+    tagline: _text(120)
+    description: _text(3000)
+    highlights: list[_text(200, required=True)] = Field(default_factory=list, max_length=8)
+
+    @field_validator("highlights", mode="before")
+    @classmethod
+    def _drop_blank_highlights(cls, value):
+        return [h for h in value if not (isinstance(h, str) and not h.strip())] if isinstance(value, list) else value
+
+
+@app.put("/api/products/{product_id}/listing")
+def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) -> dict:
+    """Save the reviewed listing copy. The owner's words are theirs: no checks on them
+    beyond length."""
+    product = products.save_listing(business_id, str(product_id), body.model_dump())
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return _with_photos(business_id, [product])[0]
 
 
 # --- Pages ------------------------------------------------------------------------------

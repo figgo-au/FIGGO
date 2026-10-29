@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import { AppLayout } from '@/components/AppLayout'
+import { ProductListing } from '@/components/ProductListing'
 import { ProductPhotos } from '@/components/ProductPhotos'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { api } from '@/lib/api'
@@ -63,6 +64,8 @@ function ProductDetails({ id }: { id: string }) {
       </div>
 
       <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
+
+      <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
 
       <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
         <h2 className="font-medium">About it</h2>

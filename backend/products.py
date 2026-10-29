@@ -4,9 +4,9 @@ A business lists what it sells here. The same fields suit every kind of business
 differs by kind lives in custom_fields (the form suggests the usual ones). Later a product
 is enhanced by AI, given a design and posted (FIGG-12, FIGG-13).
 
-The only code that reads or writes figgo.products (migrations/003). Every query is filtered
+The only code that reads or writes figgo.products (migrations/003 and 005). Every query is filtered
 by the business, so one business can never see or change another's products. Tests replace
-the four functions below with a fake table.
+the five functions below with a fake table.
 """
 
 from __future__ import annotations
@@ -19,7 +19,8 @@ AVAILABILITY = ("in_stock", "out_of_stock", "made_to_order", "seasonal")
 
 # What a product looks like to the rest of the app.
 _COLUMNS = ("id::text AS id, name, category, description, price_text, target_audience,"
-            " features, availability, custom_fields, created_at, updated_at")
+            " features, availability, custom_fields, ai_tagline, ai_description, ai_highlights,"
+            " ai_enhanced_at, created_at, updated_at")
 
 
 def list_for(business_id: str) -> list[dict]:
@@ -60,6 +61,19 @@ def update(business_id: str, product_id: str, fields: dict) -> dict | None:
             " updated_at = now()"
             " WHERE business_id = %(business_id)s AND id = %(id)s"
             f" RETURNING {_COLUMNS}", {**_params(business_id, fields), "id": product_id}).fetchone()
+
+
+def save_listing(business_id: str, product_id: str, listing: dict) -> dict | None:
+    """Save the listing copy the owner reviewed (tagline, description, highlights). The
+    owner's own fields are untouched. None if the business has no such product."""
+    with db.connection() as conn:
+        return conn.execute(
+            "UPDATE figgo.products SET ai_tagline = %(tagline)s, ai_description = %(description)s,"
+            " ai_highlights = %(highlights)s, ai_enhanced_at = now(), updated_at = now()"
+            " WHERE business_id = %(business_id)s AND id = %(id)s"
+            f" RETURNING {_COLUMNS}",
+            {**listing, "highlights": Jsonb(listing["highlights"]), "business_id": business_id,
+             "id": product_id}).fetchone()
 
 
 def _params(business_id: str, fields: dict) -> dict:

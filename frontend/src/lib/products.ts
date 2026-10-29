@@ -28,6 +28,11 @@ export type Product = {
   availability: Availability | null
   custom_fields: CustomField[]
   photos?: Photo[]
+  // The listing copy the owner saved (AI-drafted, then reviewed and edited).
+  ai_tagline?: string | null
+  ai_description?: string | null
+  ai_highlights?: string[]
+  ai_enhanced_at?: string | null
   created_at: string
   updated_at: string
 }

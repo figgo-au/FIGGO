@@ -32,6 +32,11 @@ SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 # Unset: product photos say they aren't set up.
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
+# --- AI (Claude) --------------------------------------------------------------------------
+# Anthropic's API key, for the AI that polishes product listings (enhance.py). A SECRET: it
+# spends money. Unset: "Enhance with AI" says it isn't set up.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+
 # --- Database ---------------------------------------------------------------------------
 # Postgres at Supabase (db.py), shared with the live prototype: FIGGO's tables are in the
 # figgo schema, never public. A secret: it holds the database password. Unset: features
