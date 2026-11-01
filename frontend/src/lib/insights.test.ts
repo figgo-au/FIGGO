@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from './api'
 import {
-  DASH, accountHeading, accountRows, cardStatus, delayedNote, formatCount, formatDay, formatPeriod,
-  formatWhen, freshnessLine, groupLine, postView, showsAccount, showsGroups, totalRows,
+  DASH, accountHeading, accountRows, cardStatus, delayedNote, describeLoadError, formatCount,
+  formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, parseDashboard, postView,
+  showsAccount, showsGroups, totalRows,
   type Group, type PlatformCard, type Post,
 } from './insights'
 
@@ -230,5 +232,45 @@ describe('one post', () => {
   it('shows a missing number as a dash', () => {
     const view = postView('facebook', { ...post, metrics: { ...post.metrics, shares: null } })
     expect(view.rows.find(r => r.key === 'shares')?.value).toBe(DASH)
+  })
+})
+
+describe('loading the dashboard', () => {
+  const dashboard = () => ({
+    period: { from: '2026-10-03', to: '2026-11-01' },
+    platforms: [facebookCard({ platform: 'instagram', state: 'not_connected' }), facebookCard()],
+    enquiries: { state: 'not_available', message: 'Enquiries will show here once FIGGO can record them.' },
+  })
+
+  it('accepts the server\'s answer as it is', () => {
+    const body = dashboard()
+    expect(parseDashboard(body)).toBe(body)
+  })
+
+  it.each([
+    ['nothing', null],
+    ['a web page', '<!doctype html>'],
+    ['no period', { ...dashboard(), period: undefined }],
+    ['an unknown platform', { ...dashboard(), platforms: [facebookCard({ platform: 'tiktok' as never })] }],
+    ['a platform named like a built-in', { ...dashboard(), platforms: [facebookCard({ platform: 'toString' as never })] }],
+    ['an unknown card state', { ...dashboard(), platforms: [facebookCard({ state: 'great' as never })] }],
+    ['a card missing a group', { ...dashboard(), platforms: [facebookCard({ groups: { all: empty } as never })] }],
+    ['no enquiries entry', { ...dashboard(), enquiries: undefined }],
+  ])('refuses %s rather than showing half a dashboard', (_, body) => {
+    expect(() => parseDashboard(body)).toThrow('not with insights we can read')
+  })
+
+  it('says when no accounts are set up, in the server\'s words', () => {
+    const problem = describeLoadError(new ApiError("Insights aren't connected to any accounts on this server yet.", 503, null))
+    expect(problem).toEqual({ kind: 'not_set_up', message: "Insights aren't connected to any accounts on this server yet." })
+  })
+
+  it('treats any other server error as the server being down', () => {
+    expect(describeLoadError(new ApiError('Something went wrong on our side. Please try again.', 500, null)).kind).toBe('down')
+  })
+
+  it('says when the server is unreachable or too slow', () => {
+    expect(describeLoadError(new TypeError('Failed to fetch')).message).toBe('Could not reach the server. Is the backend running?')
+    expect(describeLoadError(new DOMException('timed out', 'TimeoutError')).message).toBe('The server did not answer within 45 seconds.')
   })
 })

@@ -36,6 +36,11 @@ SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 # (Same setting as FIGG-4's zernio.py, so the two merge as one.)
 ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
 
+# DEMO ONLY, until business set-up is on main (insights/demo.py): the Zernio account ids the
+# insights dashboard shows, as "instagram:<id>,facebook:<id>". Unset: no insights. Removed
+# once the dashboard takes the accounts from the signed-in person's business.
+INSIGHTS_DEMO_ACCOUNTS = os.getenv("INSIGHTS_DEMO_ACCOUNTS", "")
+
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in

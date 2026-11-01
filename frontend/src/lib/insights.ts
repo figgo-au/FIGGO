@@ -7,6 +7,8 @@
 // - A post still inside the platform's reporting delay shows "still being counted", no numbers.
 // - Older numbers always say when they were fetched and why they couldn't be updated.
 
+import { ApiError, api } from '@/lib/api'
+
 export type Platform = 'instagram' | 'facebook'
 export type CardState = 'fetching' | 'not_connected' | 'unavailable' | 'no_posts' | 'counting' | 'ready'
 export type GroupName = 'all' | 'figgo' | 'elsewhere'
@@ -221,4 +223,51 @@ export function postView(platform: Platform, post: Post, timeZone?: string): Pos
     rows: counting ? [] : rows(POST_METRICS[platform], post.metrics, PLATFORM_LABELS[platform]),
     url: post.url,
   }
+}
+
+// --- Loading ------------------------------------------------------------------------------
+
+// The first load asks Zernio for both platforms and can take several seconds; the server
+// gives up on Zernio itself, so this only catches a server that never answers.
+const TIMEOUT_MS = 45_000
+
+const CARD_STATES: CardState[] = ['fetching', 'not_connected', 'unavailable', 'no_posts', 'counting', 'ready']
+
+// Check the shape rather than trusting it: a wrong server or a proxy can answer 200 too, and
+// a card the screen can't read must fail loudly, not show half its numbers.
+export function parseDashboard(body: unknown): Dashboard {
+  const d = body as Partial<Dashboard> | null
+  const ok = !!d && typeof d === 'object'
+    && typeof d.period?.from === 'string' && typeof d.period?.to === 'string'
+    && Array.isArray(d.platforms)
+    && d.platforms.every(c => !!c && Object.hasOwn(PLATFORM_LABEL, c.platform) &&CARD_STATES.includes(c.state)
+      && GROUPS.every(g => !!c.groups?.[g]) && !!c.account && Array.isArray(c.notes))
+    && typeof d.enquiries?.message === 'string'
+  if (!ok) throw new Error('The server answered, but not with insights we can read.')
+  return d as Dashboard
+}
+
+export async function fetchDashboard(signal?: AbortSignal): Promise<Dashboard> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
+  const body = await api<unknown>('/api/insights', {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
+  return parseDashboard(body)
+}
+
+// Why the page has no numbers, in words for the person looking at it. "not_set_up" is the
+// server saying no accounts are named (503); anything else is the server or the network.
+export type LoadProblem = { kind: 'not_set_up' | 'down'; message: string }
+
+export function describeLoadError(error: unknown): LoadProblem {
+  if (error instanceof ApiError) {
+    return { kind: error.status === 503 ? 'not_set_up' : 'down', message: error.message }
+  }
+  if (error instanceof DOMException && error.name === 'TimeoutError') {
+    return { kind: 'down', message: `The server did not answer within ${TIMEOUT_MS / 1000} seconds.` }
+  }
+  if (error instanceof TypeError) {
+    return { kind: 'down', message: 'Could not reach the server. Is the backend running?' }
+  }
+  return { kind: 'down', message: error instanceof Error ? error.message : 'Something went wrong.' }
 }

@@ -13,7 +13,7 @@ import pytest
 
 import auth
 import config
-from insights import zernio_analytics
+from insights import demo, zernio_analytics
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +31,10 @@ def no_real_supabase(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_real_zernio_insights(monkeypatch):
     monkeypatch.setattr(config, "ZERNIO_API_KEY", "sk_test")
+    # The demo dashboard's accounts: none unless a test names them, and nothing kept in
+    # memory from an earlier test.
+    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", "")
+    demo.forget()
 
     def refuse(method, url, **kwargs):
         raise AssertionError(f"a test tried to call the real Zernio: {method} {url}")

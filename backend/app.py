@@ -11,6 +11,7 @@ pages and passes /api requests through to this one (frontend/vite.config.ts).
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
@@ -19,6 +20,8 @@ from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 import auth
+from insights import demo, schema
+from insights.performance import PLATFORMS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -102,6 +105,43 @@ def signup(body: SignupIn) -> dict:
     return {"confirm_email": True, "message": CHECK_EMAIL}
 
 
+# --- Insights (FIGG-25) -----------------------------------------------------------------
+# DEMO ONLY: the accounts come from a setting, not the signed-in person's business, and
+# there is no login on main yet, so these answer anyone who can reach this server. Run it on
+# your own machine only (uvicorn listens on 127.0.0.1 unless told otherwise). Once business
+# set-up is on main, the accounts come from the business and these sit behind login.
+
+def _now() -> datetime:
+    """The time now. A function so tests can set the clock."""
+    return datetime.now(timezone.utc)
+
+
+def _demo_accounts() -> dict[str, set[str]]:
+    try:
+        return demo.accounts()
+    except demo.NotSetUp as exc:
+        log.warning("insights: %s", exc)
+        raise HTTPException(503, "Insights aren't connected to any accounts on this server yet.") from exc
+
+
+@app.get("/api/insights")
+def insights_dashboard() -> schema.DashboardOut:
+    """Every platform's card for the last 30 days, and enquiries."""
+    accounts = _demo_accounts()
+    now = _now()
+    since, until = schema.default_period(now.date())
+    return schema.dashboard_out(since, until, {p: demo.shown(p, accounts[p], now) for p in PLATFORMS})
+
+
+@app.get("/api/insights/{platform}")
+def insights_platform(platform: str) -> schema.PlatformDetailOut:
+    """One platform's card and its posts."""
+    if platform not in PLATFORMS:
+        raise HTTPException(404, "not found")
+    accounts = _demo_accounts()
+    return schema.detail_out(platform, demo.shown(platform, accounts[platform], _now()))
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -114,6 +154,9 @@ def _app_built() -> bool:
 # still a 404 and not a web page. Each page the front end gains is added here.
 @app.get("/")
 @app.get("/signup")
+@app.get("/insights")
+@app.get("/insights/instagram")
+@app.get("/insights/facebook")
 def page():
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
