@@ -221,9 +221,47 @@ export function postView(platform: Platform, post: Post, timeZone?: string): Pos
     origin: GROUP_LABEL[post.origin],
     status: counting ? 'Still being counted' : null,
     rows: counting ? [] : rows(POST_METRICS[platform], post.metrics, PLATFORM_LABELS[platform]),
-    url: post.url,
+    url: safeLink(post.url),
   }
 }
+
+// A post's address comes from the platform through Zernio, so it is not trusted: only a web
+// address becomes a link. Anything else ("javascript:...", which would run when clicked)
+// gets no link at all.
+export function safeLink(url: string | null): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+export const isPlatform = (value: string | undefined): value is Platform =>
+  value !== undefined && Object.hasOwn(PLATFORM_LABEL, value)
+
+// The posts in one group, newest first; a post with no date goes last.
+export function postsIn(posts: Post[], group: GroupName): Post[] {
+  const time = (p: Post) => (p.published_at ? new Date(p.published_at).getTime() : Number.NaN)
+  return posts
+    .filter(p => group === 'all' || p.origin === group)
+    .sort((a, b) => {
+      const ta = time(a), tb = time(b)
+      if (Number.isNaN(ta)) return Number.isNaN(tb) ? 0 : 1
+      return Number.isNaN(tb) ? -1 : tb - ta
+    })
+}
+
+export function noPostsLine(platform: Platform, group: GroupName): string {
+  const name = PLATFORM_LABEL[platform]
+  if (group === 'figgo') return `No ${name} posts made through FIGGO in this period.`
+  if (group === 'elsewhere') return `No ${name} posts made elsewhere in this period.`
+  return `No ${name} posts in this period.`
+}
+
+// A card has posts to list once some were found, counted or not.
+export const hasPosts = (card: PlatformCard) => card.state === 'ready' || card.state === 'counting'
 
 // --- Loading ------------------------------------------------------------------------------
 
@@ -235,24 +273,45 @@ const CARD_STATES: CardState[] = ['fetching', 'not_connected', 'unavailable', 'n
 
 // Check the shape rather than trusting it: a wrong server or a proxy can answer 200 too, and
 // a card the screen can't read must fail loudly, not show half its numbers.
+const UNREADABLE = 'The server answered, but not with insights we can read.'
+
+function isCard(c: Partial<PlatformCard> | null | undefined): c is PlatformCard {
+  return !!c && typeof c === 'object' && isPlatform(c.platform) && CARD_STATES.includes(c.state as CardState)
+    && GROUPS.every(g => !!c.groups?.[g]) && !!c.account && Array.isArray(c.notes)
+}
+
 export function parseDashboard(body: unknown): Dashboard {
   const d = body as Partial<Dashboard> | null
   const ok = !!d && typeof d === 'object'
     && typeof d.period?.from === 'string' && typeof d.period?.to === 'string'
-    && Array.isArray(d.platforms)
-    && d.platforms.every(c => !!c && Object.hasOwn(PLATFORM_LABEL, c.platform) &&CARD_STATES.includes(c.state)
-      && GROUPS.every(g => !!c.groups?.[g]) && !!c.account && Array.isArray(c.notes))
+    && Array.isArray(d.platforms) && d.platforms.every(isCard)
     && typeof d.enquiries?.message === 'string'
-  if (!ok) throw new Error('The server answered, but not with insights we can read.')
+  if (!ok) throw new Error(UNREADABLE)
   return d as Dashboard
 }
 
-export async function fetchDashboard(signal?: AbortSignal): Promise<Dashboard> {
+// One platform's card and posts; it must be the platform asked for.
+export function parsePlatformDetail(body: unknown, platform: Platform): PlatformDetail {
+  const d = body as Partial<PlatformDetail> | null
+  const posts = d?.posts
+  const ok = isCard(d) && d.platform === platform && Array.isArray(posts)
+    && posts.every(p => !!p && typeof p.post_id === 'string' && (p.origin === 'figgo' || p.origin === 'elsewhere')
+      && (p.state === 'counting' || p.state === 'ready') && !!p.metrics && typeof p.metrics === 'object')
+  if (!ok) throw new Error(UNREADABLE)
+  return d as PlatformDetail
+}
+
+function withTimeout(signal?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const body = await api<unknown>('/api/insights', {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  })
-  return parseDashboard(body)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+export async function fetchDashboard(signal?: AbortSignal): Promise<Dashboard> {
+  return parseDashboard(await api<unknown>('/api/insights', { signal: withTimeout(signal) }))
+}
+
+export async function fetchPlatform(platform: Platform, signal?: AbortSignal): Promise<PlatformDetail> {
+  return parsePlatformDetail(await api<unknown>(`/api/insights/${platform}`, { signal: withTimeout(signal) }), platform)
 }
 
 // Why the page has no numbers, in words for the person looking at it. "not_set_up" is the

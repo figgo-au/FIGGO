@@ -1,9 +1,11 @@
 import { useId, useState } from 'react'
-import { Clock, Info, TriangleAlert } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Clock, Info, TriangleAlert } from 'lucide-react'
+import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import {
-  GROUPS, GROUP_LABEL, PLATFORM_LABEL, accountHeading, accountRows, cardStatus, delayedNote,
-  freshnessLine, groupLine, showsAccount, showsGroups, totalRows,
+  PLATFORM_LABEL, accountHeading, accountRows, cardStatus, delayedNote, freshnessLine,
+  groupLine, hasPosts, showsAccount, showsGroups, totalRows,
   type GroupName, type PlatformCard as Card, type Row,
 } from '@/lib/insights'
 import { cn } from '@/lib/utils'
@@ -44,19 +46,7 @@ export function PlatformCard({ card }: { card: Card }) {
 
       {showsGroups(card) && (
         <div className="mt-6">
-          <div role="group" aria-label={`Which ${name} posts`}
-            className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1 sm:rounded-full">
-            {GROUPS.map(g => (
-              <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)}
-                className={cn(
-                  'rounded-xl px-2 py-2 text-[13px] leading-tight font-medium transition-colors sm:rounded-full sm:px-3 sm:text-sm sm:whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                  group === g ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                )}>
-                {GROUP_LABEL[g]}
-              </button>
-            ))}
-          </div>
+          <GroupSwitch value={group} onChange={setGroup} label={`Which ${name} posts`} />
           <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">{groupLine(card.groups[group])}</p>
           {totals.length > 0 && <Tiles rows={totals} />}
         </div>
@@ -84,6 +74,13 @@ export function PlatformCard({ card }: { card: Card }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {hasPosts(card) && (
+        <Link to={`/insights/${card.platform}`}
+          className="mt-6 inline-flex items-center gap-2 self-start rounded-full border border-primary/25 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          See {name} posts <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
       )}
     </section>
   )

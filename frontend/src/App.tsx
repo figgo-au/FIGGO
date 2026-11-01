@@ -3,6 +3,7 @@ import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
 import { InsightsPage } from '@/pages/insights/InsightsPage'
+import { PlatformPostsPage } from '@/pages/insights/PlatformPostsPage'
 
 // Every page of the app. Each one is also listed in backend/app.py, so the server hands
 // out the app when someone opens that address directly.
@@ -13,6 +14,7 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/insights" element={<InsightsPage />} />
+        <Route path="/insights/:platform" element={<PlatformPostsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
 import {
   DASH, accountHeading, accountRows, cardStatus, delayedNote, describeLoadError, formatCount,
-  formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, parseDashboard, postView,
-  showsAccount, showsGroups, totalRows,
+  formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, hasPosts, isPlatform, noPostsLine,
+  parseDashboard, parsePlatformDetail, postView, postsIn, safeLink, showsAccount, showsGroups, totalRows,
   type Group, type PlatformCard, type Post,
 } from './insights'
 
@@ -272,5 +272,83 @@ describe('loading the dashboard', () => {
   it('says when the server is unreachable or too slow', () => {
     expect(describeLoadError(new TypeError('Failed to fetch')).message).toBe('Could not reach the server. Is the backend running?')
     expect(describeLoadError(new DOMException('timed out', 'TimeoutError')).message).toBe('The server did not answer within 45 seconds.')
+  })
+})
+
+describe('the posts page', () => {
+  const post = (id: string, published_at: string | null, origin: Post['origin'] = 'elsewhere'): Post => ({
+    post_id: id, published_at, url: null, media_type: 'image', caption: null, origin,
+    state: 'ready', metrics: { views: 1 }, last_updated: null,
+  })
+  const posts = [
+    post('old', '2026-10-20T01:00:00Z', 'figgo'),
+    post('undated', null),
+    post('new', '2026-10-28T21:18:49Z'),
+    post('mid', '2026-10-25T09:00:00Z', 'figgo'),
+  ]
+
+  it('lists posts newest first, undated last', () => {
+    expect(postsIn(posts, 'all').map(p => p.post_id)).toEqual(['new', 'mid', 'old', 'undated'])
+  })
+
+  it('lists only the chosen group', () => {
+    expect(postsIn(posts, 'figgo').map(p => p.post_id)).toEqual(['mid', 'old'])
+    expect(postsIn(posts, 'elsewhere').map(p => p.post_id)).toEqual(['new', 'undated'])
+  })
+
+  it('does not reorder the list it was given', () => {
+    // Its own list, out of order: the shared one may already be sorted by the tests above.
+    const given = [post('a', '2026-10-01T00:00:00Z'), post('b', '2026-10-09T00:00:00Z'), post('c', '2026-10-05T00:00:00Z')]
+    postsIn(given, 'all')
+    expect(given.map(p => p.post_id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('says which group has no posts', () => {
+    expect(noPostsLine('facebook', 'figgo')).toBe('No Facebook posts made through FIGGO in this period.')
+    expect(noPostsLine('instagram', 'elsewhere')).toBe('No Instagram posts made elsewhere in this period.')
+    expect(noPostsLine('facebook', 'all')).toBe('No Facebook posts in this period.')
+  })
+
+  it('offers the posts once some were found, counted or not', () => {
+    expect(hasPosts(facebookCard())).toBe(true)
+    expect(hasPosts(facebookCard({ state: 'counting' }))).toBe(true)
+    for (const state of ['fetching', 'not_connected', 'unavailable', 'no_posts'] as const) {
+      expect(hasPosts(facebookCard({ state }))).toBe(false)
+    }
+  })
+
+  it('knows its platforms and nothing else', () => {
+    expect(isPlatform('facebook') && isPlatform('instagram')).toBe(true)
+    expect(isPlatform('tiktok') || isPlatform('toString') || isPlatform(undefined)).toBe(false)
+  })
+
+  it('links only to web addresses', () => {
+    expect(safeLink('https://www.facebook.com/EXAMPLE/posts/1')).toBe('https://www.facebook.com/EXAMPLE/posts/1')
+    expect(safeLink('http://instagram.com/p/x')).toBe('http://instagram.com/p/x')
+    expect(safeLink('javascript:alert(1)')).toBeNull()
+    expect(safeLink(' JavaScript:alert(1)')).toBeNull()
+    expect(safeLink('data:text/html,<script>alert(1)</script>')).toBeNull()
+    expect(safeLink('/relative/path')).toBeNull()
+    expect(safeLink(null)).toBeNull()
+  })
+
+  it("gives a post's view no link when its address isn't a web address", () => {
+    expect(postView('facebook', { ...post('x', null), url: 'javascript:alert(1)' }).url).toBeNull()
+  })
+
+  const detail = () => ({ ...facebookCard(), posts: [post('p1', '2026-10-28T21:18:49Z')] })
+
+  it("accepts one platform's answer as it is", () => {
+    const body = detail()
+    expect(parsePlatformDetail(body, 'facebook')).toBe(body)
+  })
+
+  it.each([
+    ['another platform than the one asked for', 'instagram' as const, detail()],
+    ['no posts list', 'facebook' as const, { ...facebookCard() }],
+    ['a post with an unknown origin', 'facebook' as const, { ...detail(), posts: [{ ...post('p', null), origin: 'mars' }] }],
+    ['a post with no numbers object', 'facebook' as const, { ...detail(), posts: [{ ...post('p', null), metrics: null }] }],
+  ])('refuses %s', (_, platform, body) => {
+    expect(() => parsePlatformDetail(body, platform)).toThrow('not with insights we can read')
   })
 })
