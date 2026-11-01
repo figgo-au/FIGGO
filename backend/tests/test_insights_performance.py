@@ -76,6 +76,35 @@ def test_facebook_has_clicks_but_no_saves():
     assert "saves" not in perf.metrics
 
 
+def facebook_entry(**analytics) -> tuple[dict, str]:
+    item = json.loads(json.dumps(load("facebook_posts_list")["posts"][1]))
+    item["platforms"][0]["analytics"].update(analytics)
+    return item, item["platforms"][0]["accountId"]
+
+
+def test_facebook_views_come_from_zernios_impressions():
+    # Real settled Facebook posts (1 Nov): "views" is 0 on every post, while "impressions"
+    # (16, 10, 7) adds up to exactly the Page's own views (33). Reading "views" showed a false 0.
+    item, account = facebook_entry(views=0, impressions=16)
+    [perf] = from_zernio(item, "facebook", {account}, now=at("2026-10-24T00:00:00"))
+    assert perf.metrics["views"] == 16
+    assert "impressions" not in perf.metrics        # shown once, as views
+
+
+def test_facebook_views_are_unknown_when_impressions_are_missing():
+    item, account = facebook_entry(views=5)
+    del item["platforms"][0]["analytics"]["impressions"]
+    [perf] = from_zernio(item, "facebook", {account}, now=at("2026-10-24T00:00:00"))
+    assert perf.metrics["views"] is None            # never Zernio's empty "views" field instead
+
+
+def test_instagram_views_still_come_from_views():
+    item = json.loads(json.dumps(SINGLE))
+    item["platformAnalytics"][0]["analytics"].update(views=9, impressions=4)
+    [perf] = from_zernio(item, "instagram", {IG_ACCOUNT}, now=at("2026-10-24T00:30:00"))
+    assert perf.metrics["views"] == 9
+
+
 @pytest.mark.parametrize("bad", ["12", True, False, -3, 2.5, None, {"x": 1}])
 def test_a_value_that_isnt_a_count_is_unknown_not_zero(bad):
     item = json.loads(json.dumps(SINGLE))
@@ -179,6 +208,38 @@ def test_a_short_caption_is_kept_whole():
 def test_no_readable_caption_is_none(content):
     [perf] = from_zernio(with_content(content), "instagram", {IG_ACCOUNT}, now=NOW_SETTLED)
     assert perf.caption is None
+
+
+# --- real Facebook replies (captured 1 Nov: the FIGGO Page's 3 posts, made by hand on 28 Oct) ----
+
+FB_SINGLE = load("facebook_post_single_captured")   # the third post: a caption, Kalam's "haha"
+FB_REAL = load("facebook_posts_list_captured")
+FB_REAL_ACCOUNT = FB_SINGLE["platformAnalytics"][0]["accountId"]
+FB_SETTLED = at("2026-11-01T09:00:00")
+
+
+def test_a_real_facebook_post_shows_its_real_numbers():
+    [perf] = from_zernio(FB_SINGLE, "facebook", {FB_REAL_ACCOUNT}, now=FB_SETTLED)
+    assert perf.state == "ready"
+    assert perf.metrics == {"views": 7, "reach": 3, "likes": 2, "comments": 0, "shares": 0, "clicks": 0}
+
+
+def test_on_facebook_likes_count_every_reaction():
+    # Kalam, 1 Nov: on Facebook this post has 1 like and 1 "haha"; Zernio's "likes" is 2.
+    [perf] = from_zernio(FB_SINGLE, "facebook", {FB_REAL_ACCOUNT}, now=FB_SETTLED)
+    assert perf.metrics["likes"] == 2
+
+
+def test_real_facebook_posts_made_by_hand_are_made_elsewhere_and_keep_no_caption():
+    perfs = [p for item in FB_REAL["posts"]
+             for p in from_zernio(item, "facebook", {FB_REAL_ACCOUNT}, now=FB_SETTLED)]
+    assert [p.origin for p in perfs] == ["elsewhere"] * 3          # latePostId is null on all three
+    assert [p.caption is None for p in perfs] == [False, True, True]   # two were posted without text
+
+
+def test_a_real_facebook_post_on_its_first_day_is_counting():
+    [perf] = from_zernio(FB_SINGLE, "facebook", {FB_REAL_ACCOUNT}, now=at("2026-10-29T21:00:00"))
+    assert perf.state == "counting" and perf.metrics == {}         # 23 h 41 min after publishing
 
 
 # --- odd shapes --------------------------------------------------------------------------------

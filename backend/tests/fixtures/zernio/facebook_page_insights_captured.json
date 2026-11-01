@@ -1,0 +1,29 @@
+{
+  "_fixture_note": "Captured from the real Zernio API on 2026-11-01 (read-only, the FIGGO test Facebook Page; its 3 posts were made by hand on 28 Oct and had settled); ids, text, usernames and links replaced. Numbers, dates and structure are real.",
+  "success": true,
+  "accountId": "bbbbbbbbbbbbbbbbbbbbbbb3",
+  "platform": "facebook",
+  "dateRange": {
+    "since": "2026-10-02",
+    "until": "2026-11-01"
+  },
+  "metricType": "total_value",
+  "metrics": {
+    "page_media_view": {
+      "total": 33
+    },
+    "page_post_engagements": {
+      "total": 12
+    },
+    "page_follows": {
+      "total": 2
+    },
+    "followers_gained": {
+      "total": 1
+    },
+    "followers_lost": {
+      "total": 0
+    }
+  },
+  "dataDelay": "Meta page insights may be delayed up to 24 hours. Metrics reflect the current (post-November 2025) Graph API names. Monetization earnings are approximate and Meta restates them after the fact."
+}

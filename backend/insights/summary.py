@@ -43,8 +43,9 @@ ACCOUNT_METRICS = {
     "facebook": {"views": "page_media_view", "engagements": "page_post_engagements"},
 }
 
-# What people read when a platform's numbers can't be shown. Zernio's own wording stays in
-# the logs.
+# What people read when a platform's numbers can't be fetched. Zernio's own wording stays in
+# the logs. Each says only what went wrong: the same sentence also explains why older numbers
+# are being shown (snapshot.what_to_show), so none may say what is or isn't on screen.
 UNAVAILABLE_MESSAGES = {
     "not_configured": "Insights aren't set up on this server yet.",
     "unauthorized": "We couldn't sign in to our insights service. We're looking into it.",
@@ -52,7 +53,7 @@ UNAVAILABLE_MESSAGES = {
     "rate_limited": "Too many requests just now. These numbers will update shortly.",
     "pending": "These numbers are still being fetched.",
     "failed": "The platform didn't return numbers for these posts.",
-    "unavailable": "We couldn't reach our insights service. Showing nothing rather than old or wrong numbers.",
+    "unavailable": "We couldn't reach our insights service just now.",
     "bad_reply": "We received numbers we couldn't read, so we're not showing them.",
 }
 

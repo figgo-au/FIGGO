@@ -7,7 +7,9 @@ all zeros while marked "synced"), and 0 for numbers that don't apply to the kind
 - Inside the platform's reporting delay, a post is "counting": no numbers are shown.
 - After it, a 0 is a real 0, shown with the time Zernio last updated it.
 - Only numbers that apply to the platform are kept. "Impressions" is dropped: Instagram
-  replaced it with "views", and Zernio copies one into the other (equal on every post).
+  replaced it with "views", and Zernio copies one into the other (equal on every post). On
+  Facebook it is the other way round: Zernio's "views" is always 0 and the real views come
+  as "impressions", so that is what Facebook's views are read from (ZERNIO_FIELD).
 - A value that isn't a whole, non-negative number is unknown (None), never 0.
 
 Each post also says where it was made: "figgo" (through FIGGO) or "elsewhere" (straight on
@@ -31,6 +33,11 @@ METRICS = {
 }
 
 PLATFORMS = tuple(METRICS)
+
+# Where Zernio puts a number when its field name isn't ours. Facebook posts: "views" is 0 on
+# every post, and the real views arrive as "impressions" (checked 1 Nov on the 3 settled FIGGO
+# Page posts: their impressions, 16 + 10 + 7, add up to exactly the Page's views, 33).
+ZERNIO_FIELD = {"facebook": {"views": "impressions"}}
 
 ORIGINS = ("figgo", "elsewhere")
 
@@ -115,7 +122,8 @@ def from_zernio(item: dict, platform: str, account_ids: set[str], now: datetime)
             continue                               # not live on the platform: nothing to count
         raw = entry.get("analytics") if isinstance(entry.get("analytics"), dict) else {}
         counting = published_at is not None and now - published_at < REPORTING_DELAY[platform]
-        metrics = {} if counting else {name: _count(raw.get(name)) for name in METRICS[platform]}
+        fields = ZERNIO_FIELD.get(platform, {})
+        metrics = {} if counting else {name: _count(raw.get(fields.get(name, name))) for name in METRICS[platform]}
         out.append(PostPerformance(
             post_id=str(item.get("postId") or item.get("_id") or ""),
             platform=platform,

@@ -113,6 +113,25 @@ def test_facebook_card_from_docs_shaped_replies(use):
     assert card.account == {"views": 120, "engagements": 11}
 
 
+FB_REAL, FB_REAL_PAGE = load("facebook_posts_list_captured"), load("facebook_page_insights_captured")
+FB_REAL_ACCOUNT = FB_REAL["posts"][0]["platforms"][0]["accountId"]
+
+
+def test_facebook_card_from_real_replies(use):
+    # Captured 1 Nov from the FIGGO Page: 3 posts made by hand on 28 Oct, all settled.
+    use(FB_REAL, FB_REAL_PAGE)
+    card = s.summarise("facebook", {FB_REAL_ACCOUNT}, date(2026, 10, 3), date(2026, 11, 1),
+                       datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc))
+    every = card.groups["all"]
+    assert card.state == "ready" and (every.posts_ready, every.posts_counting) == (3, 0)
+    assert every.totals == {"views": 33, "likes": 7, "comments": 3, "shares": 0, "clicks": 1}
+    assert card.groups["elsewhere"] == every and card.groups["figgo"].totals == {}
+    assert card.account == {"views": 33, "engagements": 12}
+    # The posts' views add up to exactly the Page's own views: the check that impressions are
+    # Facebook's real per-post views (the Page had no other posts in the period).
+    assert every.totals["views"] == card.account["views"]
+
+
 # --- states other than "ready" ---------------------------------------------------------------------
 
 def test_no_linked_account_is_not_connected_and_asks_nothing(use):
