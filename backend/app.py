@@ -11,18 +11,24 @@ pages and passes /api requests through to this one (frontend/vite.config.ts).
 from __future__ import annotations
 
 import logging
+import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 import auth
 import businesses
 import config
 import connections
 import db
+import enhance
+import photos
+import products
+import storage
 import zernio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -322,6 +328,251 @@ def instagram_disconnect(business_id: Business) -> dict:
         raise HTTPException(502, connections.UNREACHABLE) from exc
 
 
+# --- Products (FIGG-11) -----------------------------------------------------------------
+
+def _text(max_length: int, *, required: bool = False):
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1 if required else 0,
+                                            max_length=max_length)]
+
+
+class CustomField(BaseModel):
+    label: _text(60, required=True)
+    value: _text(300)
+
+
+class ProductIn(BaseModel):
+    """A product as the Add product form sends it. The page checks the same rules first."""
+    name: _text(200, required=True)
+    category: _text(100, required=True)                 # the kind of product
+    description: _text(2000) | None = None
+    price_text: _text(60) | None = None                 # kept exactly as typed
+    target_audience: _text(300) | None = None
+    features: list[_text(200, required=True)] = Field(default_factory=list, max_length=15)
+    availability: Literal[products.AVAILABILITY] | None = None
+    custom_fields: list[CustomField] = Field(default_factory=list, max_length=20)
+
+    @field_validator("description", "price_text", "target_audience", "availability", mode="before")
+    @classmethod
+    def _blank_is_not_given(cls, value):
+        # An empty box on the form means "not given", not "the empty text".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _drop_blank_features(cls, value):
+        return [f for f in value if not (isinstance(f, str) and not f.strip())] if isinstance(value, list) else value
+
+    @field_validator("custom_fields")
+    @classmethod
+    def _drop_unfilled_fields(cls, value: list[CustomField]) -> list[CustomField]:
+        # The form suggests fields for the business's kind; one left empty wasn't filled in.
+        return [f for f in value if f.value]
+
+
+NO_SUCH_PRODUCT = "That product doesn't exist, or isn't yours."
+
+
+def _with_photos(business_id: str, items: list[dict]) -> list[dict]:
+    """Each product with its photos ({id, width, height}, the cover first)."""
+    found = photos.list_for(business_id, [p["id"] for p in items])
+    return [{**p, "photos": found.get(p["id"], [])} for p in items]
+
+
+@app.get("/api/products")
+def list_products(business_id: Business) -> dict:
+    """The business's products, newest first."""
+    return {"products": _with_photos(business_id, products.list_for(business_id))}
+
+
+@app.post("/api/products", status_code=201)
+def add_product(body: ProductIn, business_id: Business) -> dict:
+    return {**products.create(business_id, body.model_dump()), "photos": []}
+
+
+@app.get("/api/products/{product_id}")
+def view_product(product_id: uuid.UUID, business_id: Business) -> dict:
+    product = products.get(business_id, str(product_id))
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return _with_photos(business_id, [product])[0]
+
+
+@app.put("/api/products/{product_id}")
+def edit_product(product_id: uuid.UUID, body: ProductIn, business_id: Business) -> dict:
+    """Replace the product's details with the form's. Photos are added and removed apart."""
+    product = products.update(business_id, str(product_id), body.model_dump())
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return _with_photos(business_id, [product])[0]
+
+
+# --- Product photos (FIGG-11) -----------------------------------------------------------
+# The page sends the file itself as the request body, with its type (image/jpeg...).
+
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
+PHOTOS_UNAVAILABLE = "Photos aren't set up on this server yet."
+PHOTO_STORE_FAILED = "We couldn't save that photo just now. Please try again in a minute."
+
+
+def _photos_ready() -> None:
+    if not storage.is_configured():
+        log.error("product photos need SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
+        raise HTTPException(503, PHOTOS_UNAVAILABLE)
+
+
+async def _read_upload(request: Request) -> bytes:
+    """The request's body, refused as soon as it is over the limit (never read in full)."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > photos.MAX_BYTES:
+        raise HTTPException(413, photos.TOO_BIG)
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > photos.MAX_BYTES:
+            raise HTTPException(413, photos.TOO_BIG)
+    return bytes(data)
+
+
+@app.post("/api/products/{product_id}/photos", status_code=201)
+async def add_photo(product_id: uuid.UUID, request: Request, business_id: Business) -> dict:
+    """Add one photo to the product: {id, width, height}."""
+    _photos_ready()
+    if request.headers.get("content-type", "").split(";")[0].strip() not in PHOTO_TYPES:
+        raise HTTPException(415, photos.NOT_A_PHOTO)
+    data = await _read_upload(request)
+    # The rest talks to the database and storage, which wait: off the server's main loop.
+    return await run_in_threadpool(_store_photo, business_id, str(product_id), data)
+
+
+def _store_photo(business_id: str, product_id: str, data: bytes) -> dict:
+    if products.get(business_id, product_id) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    if photos.count(business_id, product_id) >= photos.MAX_PER_PRODUCT:
+        raise HTTPException(409, photos.TOO_MANY)
+    try:
+        jpeg, width, height = photos.prepare(data)
+    except photos.PhotoRefused as exc:
+        raise HTTPException(415, str(exc)) from exc
+    photo_id = str(uuid.uuid4())
+    path = f"{business_id}/{product_id}/{photo_id}.jpg"
+    try:
+        storage.upload(path, jpeg, "image/jpeg")
+    except storage.StorageError as exc:
+        log.error("storing a product photo failed: %s", exc)
+        raise HTTPException(502, PHOTO_STORE_FAILED) from exc
+    try:
+        return photos.add(business_id, product_id, photo_id, path, width, height)
+    except Exception:
+        # The record didn't save, so the file would be lost track of: remove it.
+        _remove_file(path)
+        raise
+
+
+def _remove_file(path: str) -> None:
+    try:
+        storage.remove(path)
+    except storage.StorageError as exc:
+        log.warning("couldn't remove the file %s from storage: %s", path, exc)
+
+
+@app.get("/api/products/{product_id}/photos/{photo_id}")
+def photo_file(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Business) -> Response:
+    """The photo itself, only for its own business."""
+    _photos_ready()
+    photo = photos.get(business_id, str(product_id), str(photo_id))
+    if photo is None:
+        raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
+    try:
+        data = storage.download(photo["storage_path"])
+    except storage.StorageError as exc:
+        log.error("reading a product photo failed: %s", exc)
+        raise HTTPException(502, "We couldn't load that photo just now.") from exc
+    # A photo never changes (a new one gets a new id), so the browser may keep it a day.
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/api/products/{product_id}/photos/{photo_id}")
+def remove_photo(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Business) -> dict:
+    _photos_ready()
+    path = photos.delete(business_id, str(product_id), str(photo_id))
+    if path is None:
+        raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
+    _remove_file(path)
+    return {"ok": True}
+
+
+# --- AI listing copy (FIGG-11) ----------------------------------------------------------
+# "Enhance with AI" asks for a draft, which is never saved by itself; the owner reviews and
+# edits it, then saves it with PUT .../listing.
+
+ENHANCE_FAILED = {
+    "not_configured": (503, "AI enhancement isn't set up on this server yet."),
+    "unavailable": (502, "The AI couldn't write this just now. Please try again in a minute."),
+    "declined": (422, "The AI declined to write this listing. Try rewording the details, "
+                      "or write the listing yourself."),
+    "unsafe": (422, "The AI kept adding things you didn't tell us, so we didn't show its "
+                    "draft. Add more details and try again, or write the listing yourself."),
+}
+
+
+class EnhanceIn(BaseModel):
+    go_ahead: bool = False           # "Write it anyway": use what there is
+
+
+@app.post("/api/products/{product_id}/enhance")
+def enhance_product(product_id: uuid.UUID, body: EnhanceIn, business_id: Business, user: User) -> dict:
+    """A draft listing from the owner's own details (and photos):
+    {enough, missing: [{field, question}], draft: {tagline, description, highlights} | null}."""
+    product = products.get(business_id, str(product_id))
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    business = businesses.for_user(user["id"])
+    business = {**business, "category_label": businesses.CATEGORIES.get(business["category"], "")}
+    try:
+        return enhance.enhance(product, business, _photos_for_ai(business_id, product["id"]),
+                               go_ahead=body.go_ahead)
+    except enhance.EnhanceError as exc:
+        status, message = ENHANCE_FAILED[exc.kind]
+        raise HTTPException(status, message) from exc
+
+
+def _photos_for_ai(business_id: str, product_id: str) -> list[bytes]:
+    """The product's first photos, for the AI to look at. Without them it writes from the
+    words alone, so a storage problem never blocks a listing."""
+    if not storage.is_configured():
+        return []
+    found = []
+    for photo in photos.list_for(business_id, [product_id]).get(product_id, [])[:enhance.MAX_PHOTOS_SENT]:
+        record = photos.get(business_id, product_id, photo["id"])
+        try:
+            found.append(storage.download(record["storage_path"]))
+        except (storage.StorageError, TypeError) as exc:
+            log.warning("left a photo out of the AI request: %s", exc)
+    return found
+
+
+class ListingIn(BaseModel):
+    """The listing copy as the owner saves it, after reviewing and editing the AI's draft."""
+    tagline: _text(120)
+    description: _text(3000)
+    highlights: list[_text(200, required=True)] = Field(default_factory=list, max_length=8)
+
+    @field_validator("highlights", mode="before")
+    @classmethod
+    def _drop_blank_highlights(cls, value):
+        return [h for h in value if not (isinstance(h, str) and not h.strip())] if isinstance(value, list) else value
+
+
+@app.put("/api/products/{product_id}/listing")
+def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) -> dict:
+    """Save the reviewed listing copy. The owner's words are theirs: no checks on them
+    beyond length."""
+    product = products.save_listing(business_id, str(product_id), body.model_dump())
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return _with_photos(business_id, [product])[0]
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -337,7 +588,11 @@ def _app_built() -> bool:
 @app.get("/login")
 @app.get("/setup")
 @app.get("/settings/connections")
-def page():
+@app.get("/products")
+@app.get("/products/new")
+@app.get("/products/{product_id}")
+@app.get("/products/{product_id}/edit")
+def page(product_id: str | None = None):
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
                                  "in frontend/, or use the Vite dev server (see README).")

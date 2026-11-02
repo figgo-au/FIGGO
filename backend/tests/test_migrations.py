@@ -13,7 +13,8 @@ import pytest
 BACKEND = Path(__file__).resolve().parent.parent
 MIGRATIONS = sorted((BACKEND / "migrations").glob("*.sql"))
 # The Python modules that hold SQL. A new one is added here.
-SQL_MODULES = [BACKEND / "db.py", BACKEND / "businesses.py", BACKEND / "connections.py"]
+SQL_MODULES = [BACKEND / "db.py", BACKEND / "businesses.py", BACKEND / "connections.py",
+               BACKEND / "products.py", BACKEND / "photos.py"]
 
 # A table named after one of these words (SQL keywords are written in capitals here).
 TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE(?: IF NOT EXISTS)?)\s+([a-z_][\w.]*)")

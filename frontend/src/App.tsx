@@ -4,6 +4,9 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
+import { ProductFormPage } from '@/pages/products/ProductFormPage'
+import { ProductPage } from '@/pages/products/ProductPage'
+import { ProductsPage } from '@/pages/products/ProductsPage'
 import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
 
 // Every page of the app. Each one is also listed in backend/app.py, so the server hands
@@ -16,6 +19,10 @@ export default function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/setup" element={<SetupPage />} />
+        <Route path="/products" element={<ProductsPage />} />
+        <Route path="/products/new" element={<ProductFormPage />} />
+        <Route path="/products/:id" element={<ProductPage />} />
+        <Route path="/products/:id/edit" element={<ProductFormPage />} />
         <Route path="/settings/connections" element={<ConnectionsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

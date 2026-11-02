@@ -14,8 +14,10 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 
 Today the app has a home page (which checks that the server is up), sign-up, log in and
 out, business set-up (after the first login, name the business and say what kind it is:
-`/setup`), and a Connections page for linking the business's Instagram
-(`/settings/connections`). Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
+`/setup`), a Connections page for linking the business's Instagram
+(`/settings/connections`), and the Products tab (`/products`): add a product with photos,
+and let the AI write its listing, which the owner reviews and saves. Accounts are held by
+[Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 
 ## What you need installed
@@ -92,6 +94,19 @@ cd backend
 It runs each file once and remembers which it has run, so it is safe to run again after
 pulling. Run it whenever a pull brings a new file into `backend/migrations/`. Without
 `DATABASE_URL`, business set-up says it isn't available on this server.
+
+### Files (product photos)
+
+Photos go in FIGGO's own private bucket in the same Supabase project, `figgo-files` (the
+prototype's buckets are never touched). The server needs the project's secret key,
+`SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. Create the bucket once (safe to run again):
+
+```bash
+cd backend
+.venv/Scripts/python -m storage                       # Mac: .venv/bin/python
+```
+
+Without the key, the product page says photos aren't set up.
 
 ### Trying Instagram linking
 
