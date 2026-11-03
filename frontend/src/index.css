@@ -1,5 +1,10 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
+/* Sadaf's theme (below): Poppins for headings, Inter for text. A browser downloads a font
+   file only when a page uses it, so the pages still on Geist don't load these. */
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource-variable/inter";
 
 /*
   Design tokens. Every colour in the app comes from here, so a component never names a
@@ -40,6 +45,14 @@
   --color-night: var(--night);
   --color-night-ink: var(--night-ink);
   --color-night-muted: var(--night-muted);
+
+  /* Sadaf's theme only (.theme-figgo below). */
+  --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --color-leaf: var(--leaf);
+  --color-leaf-ink: var(--leaf-ink);
+  --color-leaf-soft: var(--leaf-soft);
+  --color-fig: var(--fig);
+  --color-fig-soft: var(--fig-soft);
 }
 
 :root {
@@ -77,6 +90,46 @@
   --night-muted: var(--p-night-muted);
 }
 
+/*
+  Sadaf's FIGGO theme, from her brand sheet (1 Nov 2026): deep green, leaf, fig, blush and
+  cream; Poppins headings, Inter text. On the insights and landing pages only for now
+  (Kalam, 1 and 4 Nov): each page wraps itself in this class. In the whole-app redesign
+  these values replace the :root ones above and the class goes away.
+
+  Leaf green is too light for small text on cream (2.6:1 contrast, under the 4.5 needed), so
+  text uses leaf-ink and leaf itself is for shapes only.
+*/
+.theme-figgo {
+  --figgo-green: #0e4d3c;
+  --figgo-leaf: #78a77a;
+  --figgo-fig: #8a3b6a;
+  --figgo-blush: #e8d5db;
+  --figgo-cream: #faf8f4;
+
+  --background: var(--figgo-cream);
+  --foreground: #12261f;
+  --card: #ffffff;
+  --primary: var(--figgo-green);
+  --primary-foreground: #ffffff;
+  --brand: var(--figgo-green);
+  --brand-foreground: #ffffff;
+  --secondary: #f1eee7;
+  --secondary-foreground: var(--foreground);
+  --muted: #f1eee7;
+  --muted-foreground: #56645d;
+  --border: #e7e2d8;
+  --input: #dcd6ca;
+  --ring: var(--figgo-green);
+
+  --leaf: var(--figgo-leaf);
+  --leaf-ink: #3f6e45;
+  --leaf-soft: #e6efe4;
+  --fig: var(--figgo-fig);
+  --fig-soft: var(--figgo-blush);
+
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
 /* The brand panel's soft glows drift slowly. */
 @keyframes drift {
   0%, 100% { transform: translate(0, 0) scale(1) }
@@ -84,6 +137,39 @@
   66% { transform: translate(-5%, 3%) scale(0.95) }
 }
 .glow-blob { animation: drift 18s ease-in-out infinite; }
+
+/*
+  The landing page's movement, after the old branch's landing page: sections rise into view
+  as they are scrolled to (.reveal, switched on by useReveal), preview cards float, and the
+  strip of business types scrolls by itself. All of it stops under "reduce motion" below.
+*/
+@keyframes float {
+  0%, 100% { transform: translateY(0) }
+  50% { transform: translateY(-10px) }
+}
+@keyframes marquee {
+  from { transform: translateX(0) }
+  to { transform: translateX(-50%) }
+}
+.float { animation: float 6s ease-in-out infinite; }
+.float-slow { animation: float 8s ease-in-out infinite; }
+.marquee { animation: marquee 40s linear infinite; }
+
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 700ms ease-out, transform 700ms ease-out;
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Shown straight away rather than faded in, and nothing keeps moving. */
+  .reveal { opacity: 1; transform: none; }
+  .float, .float-slow, .marquee { animation: none !important; }
+}
 
 /* Respect the operating system's "reduce motion" setting. */
 @media (prefers-reduced-motion: reduce) {
