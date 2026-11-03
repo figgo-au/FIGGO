@@ -32,18 +32,28 @@ If one is missing, the tool tells you which.
 
 ## 2. Once: get the tool
 
-1. On GitHub, on this branch (`kalam/testing-guide`), click **Code > Download ZIP**.
-2. **Before unzipping:** right-click the ZIP, choose **Properties**, tick **Unblock** and click
-   **OK**. Windows marks downloaded files, and would otherwise warn every time you run them.
-3. Unzip it into any folder, for example `C:\Users\<you>\FIGGO-tool`. Keep the two files
-   together.
+Open a terminal (PowerShell) and run:
 
-If Windows still shows "Windows protected your PC" when you double-click, choose
-**More info > Run anyway**. The tool only does what's described here.
+```
+cd $HOME
+git clone --branch kalam/testing-guide --single-branch https://github.com/mohd-kalam121/FIGGO.git FIGGO-tool
+```
+
+That makes **`C:\Users\<you>\FIGGO-tool`** with just this branch's three files. GitHub may ask
+you to sign in the first time.
+
+**Don't switch your existing FIGGO folder to this branch.** This branch has only these three
+files, so all the app's files would disappear from that folder until you switched back. Keep
+the tool in its own `FIGGO-tool` folder.
+
+**Without Git commands:** on GitHub, on this branch, click **Code > Download ZIP**. Right-click
+the ZIP, choose **Properties**, tick **Unblock**, click **OK**, then unzip it into any folder.
+(Windows marks downloaded files and would otherwise warn each time; if it still shows
+"Windows protected your PC", choose **More info > Run anyway**.)
 
 ## 3. First run
 
-Double-click **`test-branch.cmd`**. It lists the branches on GitHub and asks which one to test.
+In `FIGGO-tool`, double-click **`test-branch.cmd`**. It lists the branches on GitHub and asks which one to test.
 Type the name exactly, for example `kalam/landing-page`, and press Enter.
 
 The first time it:
@@ -138,6 +148,13 @@ Deleting all of `FIGGO-test` is also fine: the next run starts afresh (keep `set
 
 ## Getting a newer version of this tool
 
-Download the ZIP again from this branch and replace the two files, then double-click
-`test-branch.cmd` once: that also updates the copy the shortcuts use. Your settings and
-shortcuts in `FIGGO-test` stay as they are.
+When Kalam says the tool has changed:
+
+```
+cd $HOME\FIGGO-tool
+git pull
+```
+
+Then double-click `test-branch.cmd` once: that also updates the copy the shortcuts use. Your
+settings and shortcuts in `FIGGO-test` stay as they are. (If you used the ZIP instead,
+download it again and replace the two files.)
