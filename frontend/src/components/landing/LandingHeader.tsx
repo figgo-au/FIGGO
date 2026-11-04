@@ -49,7 +49,7 @@ export function LandingHeader() {
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link to="/" aria-label={`${brand.name} home`} className="rounded-md">
-          <Logo size="large" className="font-display text-primary" />
+          <Logo size="large" />
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">

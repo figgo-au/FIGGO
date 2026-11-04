@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Check, Inbox, PenLine, Plus } from 'lucide-react'
 import { FacebookMark, InstagramMark } from '@/components/landing/SocialMarks'
+import { brand } from '@/config/brand'
 
 // Floating "app preview" cards beside the headline, after Sadaf's samples. Decoration: the
 // headline says what FIGGO does, so these are hidden from screen readers. They show what
@@ -8,10 +9,11 @@ import { FacebookMark, InstagramMark } from '@/components/landing/SocialMarks'
 export function HeroPreview() {
   return (
     <div aria-hidden="true" className="relative mx-auto h-120 w-full max-w-md select-none">
-      {/* Soft fig and leaf shapes behind the cards. */}
+      {/* Soft fig and leaf shapes behind the cards, and FIGGO's fig floating above them. */}
       <div className="absolute top-6 right-0 size-72 rounded-full bg-fig-soft/80 blur-2xl" />
       <div className="absolute bottom-0 left-2 size-64 rounded-full bg-leaf-soft blur-2xl" />
-      <FigShape className="float-slow absolute top-0 right-4 w-32 opacity-90 sm:w-36" />
+      <img src={brand.logo.mark.src} width={brand.logo.mark.width} height={brand.logo.mark.height} alt=""
+        className="float-slow absolute -top-3 right-4 h-auto w-32" />
 
       <Card className="float absolute top-8 left-0 w-60">
         <p className="font-display text-[15px] font-semibold">Your business</p>
@@ -60,20 +62,3 @@ function Card({ className, children }: { className?: string; children: ReactNode
 const ExampleTag = () => (
   <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Example</span>
 )
-
-// A simple fig, in Sadaf's fig and leaf colours. A stand-in until the real logo arrives.
-export function FigShape({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 120 140" className={className}>
-      <path d="M62 30c18-24 42-20 48-18-6 16-22 30-48 18z" fill="var(--figgo-leaf)" />
-      <path d="M60 32c-4-8-10-12-16-13" stroke="var(--figgo-green)" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d="M60 34c-26 6-46 34-46 62 0 26 20 40 46 40s46-14 46-40c0-28-20-56-46-62z" fill="var(--figgo-fig)" />
-      <path d="M60 58c-16 4-28 22-28 40 0 16 12 26 28 26s28-10 28-26c0-18-12-36-28-40z" fill="#f4c7d4" />
-      <g fill="var(--figgo-fig)" opacity="0.55">
-        <circle cx="52" cy="86" r="2.2" /><circle cx="64" cy="80" r="2.2" /><circle cx="70" cy="94" r="2.2" />
-        <circle cx="56" cy="102" r="2.2" /><circle cx="66" cy="108" r="2.2" /><circle cx="48" cy="96" r="2.2" />
-        <circle cx="74" cy="104" r="2.2" /><circle cx="60" cy="92" r="2.2" />
-      </g>
-    </svg>
-  )
-}

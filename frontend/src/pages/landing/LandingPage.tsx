@@ -241,8 +241,9 @@ function Footer() {
     <footer className="border-t border-border/60">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <Logo className="font-display text-primary" />
-          <p className="mt-2 text-sm text-muted-foreground">{brand.tagline} {brand.description}</p>
+          {/* The full logo already says the tagline, so the line under it doesn't repeat it. */}
+          <Logo size="footer" />
+          <p className="mt-3 text-sm text-muted-foreground">{brand.description}</p>
         </div>
         <nav aria-label="Footer" className="flex gap-6 text-sm font-medium text-muted-foreground">
           <Link to="/login" className="rounded-sm hover:text-foreground">Log in</Link>
