@@ -36,7 +36,7 @@ Open a terminal (PowerShell) and run:
 
 ```
 cd $HOME
-git clone --branch kalam/testing-guide --single-branch https://github.com/mohd-kalam121/FIGGO.git FIGGO-tool
+git clone --branch kalam/testing-guide --single-branch https://github.com/figgo-au/FIGGO.git FIGGO-tool
 ```
 
 That makes **`C:\Users\<you>\FIGGO-tool`** with just this branch's three files. GitHub may ask

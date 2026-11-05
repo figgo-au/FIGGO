@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoUrl = "https://github.com/mohd-kalam121/FIGGO.git"
+$RepoUrl = "https://github.com/figgo-au/FIGGO.git"
 # The page to open: an address on this site, like /insights. Anything else (some terminals
 # turn "/insights" into a Windows path before it gets here) is refused, not guessed at.
 $OpenOk = $Open -match "^/[A-Za-z0-9/_.?=&#-]*$"
@@ -71,6 +71,8 @@ if (-not (Test-Path (Join-Path $Main ".git"))) {
     Run "Downloading the repo" { git clone --quiet $RepoUrl $Main }
 } else {
     Say "Getting the latest from GitHub"
+    # The repo moved to the FIGGO organisation on 5 Nov 2026: point older copies at it.
+    Run "Pointing at the FIGGO repo" { git -C $Main remote set-url origin $RepoUrl }
     Run "Fetching from GitHub" { git -C $Main fetch --quiet --prune origin }
 }
 # Our own copy of main, kept current, so the shortcuts below always run main's newest
