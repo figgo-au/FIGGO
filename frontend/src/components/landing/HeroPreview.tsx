@@ -53,7 +53,7 @@ export function HeroPreview() {
 
 function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={`rounded-2xl border bg-card/95 p-4 shadow-[0_1px_2px_rgb(14_77_60/0.05),0_18px_40px_-18px_rgb(14_77_60/0.35)] backdrop-blur ${className ?? ''}`}>
+    <div className={`rounded-2xl border bg-card/95 p-4 shadow-lift backdrop-blur ${className ?? ''}`}>
       {children}
     </div>
   )

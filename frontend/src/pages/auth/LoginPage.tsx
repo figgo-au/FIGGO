@@ -64,8 +64,7 @@ export function LoginPage() {
           <Input id="email" name="email" type="email" autoComplete="email" inputMode="email"
             ref={el => { inputs.current.email = el }}
             value={values.email} onChange={change('email')}
-            aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-error' : undefined}
-            className="h-10" />
+            aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-error' : undefined} />
         </Field>
 
         <Field id="password" label="Password" error={shown('password')}>
@@ -74,11 +73,10 @@ export function LoginPage() {
             shown={passwordShown} onShownChange={setPasswordShown}
             value={values.password} onChange={change('password')}
             aria-invalid={!!shown('password')}
-            aria-describedby={shown('password') ? 'password-error' : undefined}
-            className="h-10" />
+            aria-describedby={shown('password') ? 'password-error' : undefined} />
         </Field>
 
-        <Button type="submit" disabled={busy} className="h-10 w-full">
+        <Button type="submit" size="lg" disabled={busy} className="w-full">
           {busy ? 'Logging in…' : 'Log in'}
         </Button>
       </form>

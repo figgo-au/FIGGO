@@ -1,23 +1,23 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
-/* Sadaf's theme (below): Poppins for headings, Inter for text. A browser downloads a font
-   file only when a page uses it, so the pages still on Geist don't load these. */
 @import "@fontsource/poppins/600.css";
 @import "@fontsource/poppins/700.css";
 @import "@fontsource-variable/inter";
 
 /*
   Design tokens. Every colour in the app comes from here, so a component never names a
-  colour directly: it says "brand" or "muted", and a rebrand changes only this file.
+  colour directly: it says "primary", "muted" or "leaf", and a rebrand changes only this
+  file. The rules for using them (which colour for what, and what each must never be used
+  for) are in frontend/DESIGN.md.
 
-  The palette is "Royal & gold" (chosen 2 Oct 2026, carried over from the old branch): a
-  deep royal blue for actions and links, midnight for the brand panel, a gold accent for
-  small highlights only. The values are the old branch's. Only the tokens in use are here;
-  the rest (dark mode, status colours, charts) come back with the screens that need them.
+  The theme is Sadaf's FIGGO brand sheet (1 Nov 2026): deep green, leaf, fig, blush and
+  cream; Poppins for headings, Inter for everything else. It was on the landing and insights
+  pages only (.theme-figgo); from 7 Nov it is the whole app's (Kalam), and the old
+  "Royal & gold" palette is gone.
 */
 
 @theme inline {
-  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -32,74 +32,33 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
-  --color-ok: var(--ok);
-
-  --color-brand: var(--brand);
-  --color-brand-foreground: var(--brand-foreground);
-  --color-brand-soft: var(--brand-soft);
-  --color-brand-bright: var(--brand-bright);
-  --color-pop: var(--pop);
-
   --color-error-soft: var(--error-soft);
 
-  --color-night: var(--night);
-  --color-night-ink: var(--night-ink);
-  --color-night-muted: var(--night-muted);
-
-  /* Sadaf's theme only (.theme-figgo below). */
-  --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
   --color-leaf: var(--leaf);
   --color-leaf-ink: var(--leaf-ink);
   --color-leaf-soft: var(--leaf-soft);
   --color-fig: var(--fig);
   --color-fig-soft: var(--fig-soft);
+
+  /* Old names, kept only because screens built before 7 Nov use them: brand is primary,
+     ok is leaf-ink. New code uses primary and leaf-ink; remove these once nothing does. */
+  --color-brand: var(--primary);
+  --color-brand-foreground: var(--primary-foreground);
+  --color-ok: var(--leaf-ink);
 }
 
-:root {
-  --p-brand: oklch(0.46 0.19 266);
-  --p-brand-bright: oklch(0.66 0.16 262);
-  --p-hue: 266;
-  --p-pop: oklch(0.82 0.13 85);
-  --p-night: oklch(0.19 0.06 268);
-  --p-night-muted: oklch(0.74 0.035 268);
-
-  --brand: var(--p-brand);
-  --brand-foreground: oklch(0.99 0 0);
-  --brand-soft: oklch(0.96 0.03 var(--p-hue));
-  --brand-bright: var(--p-brand-bright);
-  --pop: var(--p-pop);
-
-  --background: oklch(0.985 0.003 var(--p-hue));
-  --foreground: oklch(0.21 0.02 var(--p-hue));
-  --card: oklch(1 0 0);
-  --primary: var(--brand);
-  --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.96 0.006 var(--p-hue));
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.96 0.006 var(--p-hue));
-  --muted-foreground: oklch(0.50 0.02 var(--p-hue));
-  --border: oklch(0.915 0.008 var(--p-hue));
-  --input: oklch(0.89 0.01 var(--p-hue));
-  --ring: var(--brand);
-  --destructive: oklch(0.56 0.20 27);
-  --error-soft: oklch(0.95 0.03 27);
-  --ok: oklch(0.50 0.11 155);
-
-  --night: var(--p-night);
-  --night-ink: oklch(0.97 0.005 var(--p-hue));
-  --night-muted: var(--p-night-muted);
+/* Shadows tinted with the deep green, so cards sit on the cream instead of looking grey. */
+@theme {
+  --shadow-soft: 0 1px 2px rgb(14 77 60 / 0.05), 0 12px 32px -18px rgb(14 77 60 / 0.25);
+  --shadow-lift: 0 1px 2px rgb(14 77 60 / 0.05), 0 18px 40px -18px rgb(14 77 60 / 0.35);
 }
 
 /*
-  Sadaf's FIGGO theme, from her brand sheet (1 Nov 2026): deep green, leaf, fig, blush and
-  cream; Poppins headings, Inter text. On the insights and landing pages only for now
-  (Kalam, 1 and 4 Nov): each page wraps itself in this class. In the whole-app redesign
-  these values replace the :root ones above and the class goes away.
-
-  Leaf green is too light for small text on cream (2.6:1 contrast, under the 4.5 needed), so
-  text uses leaf-ink and leaf itself is for shapes only.
+  Contrast, checked 7 Nov (4.5:1 is the minimum for text): text 15:1, muted text 5.9:1 on
+  cream, leaf-ink 5.6:1, fig 6.8:1, white on green 9.8:1, white at 70% on green 5.7:1. Leaf
+  itself is 2.6:1 on cream and 3.6:1 on green: shapes and icons only, never text.
 */
-.theme-figgo {
+:root {
   --figgo-green: #0e4d3c;
   --figgo-leaf: #78a77a;
   --figgo-fig: #8a3b6a;
@@ -111,8 +70,6 @@
   --card: #ffffff;
   --primary: var(--figgo-green);
   --primary-foreground: #ffffff;
-  --brand: var(--figgo-green);
-  --brand-foreground: #ffffff;
   --secondary: #f1eee7;
   --secondary-foreground: var(--foreground);
   --muted: #f1eee7;
@@ -120,17 +77,53 @@
   --border: #e7e2d8;
   --input: #dcd6ca;
   --ring: var(--figgo-green);
+  --destructive: #b42318;
+  --error-soft: #fbe9e7;
 
   --leaf: var(--figgo-leaf);
   --leaf-ink: #3f6e45;
   --leaf-soft: #e6efe4;
   --fig: var(--figgo-fig);
   --fig-soft: var(--figgo-blush);
-
-  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
-/* The brand panel's soft glows drift slowly. */
+/*
+  The dark theme (Kalam, 7 Nov): charcoal, not green (Kalam: a green-tinted dark "doesn't
+  feel like a dark mode"). Neutral warm greys for the page, cards and lines; cream-white
+  text; green and fig only as accents, lightened so they stay readable; the main buttons
+  become light leaf with dark text. It applies where the "dark" class is on <html>: the app
+  behind login sets it from the person's choice (lib/theme.ts); the landing, sign-up and
+  log-in pages stay light. Contrast, checked 7 Nov: text 15.8:1, muted text 7.6:1,
+  leaf-ink 10.1:1, fig 9.1:1, button text 10.1:1 (all on the page colour).
+*/
+@custom-variant dark (&:where(.dark, .dark *));
+
+.dark {
+  --background: #131313;
+  --foreground: #ededea;
+  --card: #1c1c1c;
+  --primary: #9ccb9e;
+  --primary-foreground: #131313;
+  --secondary: #262626;
+  --secondary-foreground: var(--foreground);
+  --muted: #262626;
+  --muted-foreground: #a6a6a1;
+  --border: #2e2e2e;
+  --input: #3a3a3a;
+  --ring: #9ccb9e;
+  --destructive: #f59a8f;
+  --error-soft: #3a1f1d;
+
+  --leaf: #78a77a;
+  --leaf-ink: #9ccb9e;
+  --leaf-soft: #1f2b21;
+  --fig: #e0a3c6;
+  --fig-soft: #33232d;
+
+  color-scheme: dark;
+}
+
+/* Soft glows drift slowly behind the hero and the green panels. */
 @keyframes drift {
   0%, 100% { transform: translate(0, 0) scale(1) }
   33% { transform: translate(6%, -4%) scale(1.08) }
@@ -189,6 +182,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Headings are Poppins wherever they are, so no page has to remember to ask for it. */
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
   }
   /* A hidden element stays hidden even when a rule sets its display (a lesson from the
      old branch, where a hidden screen showed through behind the sign-in box). */

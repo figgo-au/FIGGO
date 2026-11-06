@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { brand } from '@/config/brand'
 import { NAV } from '@/content/landing'
 import { api } from '@/lib/api'
@@ -10,9 +11,8 @@ import { api } from '@/lib/api'
 // back to this page, so it says who they are, as the old home page did.
 type Me = { email: string; name: string }
 
-const pill = 'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-export const solidPill = `${pill} bg-primary text-primary-foreground hover:bg-primary/90`
-export const outlinePill = `${pill} border border-primary/25 bg-card/70 text-primary hover:bg-card`
+const solidPill = buttonVariants()
+const outlinePill = buttonVariants({ variant: 'outline' })
 
 export function LandingHeader() {
   const [open, setOpen] = useState(false)

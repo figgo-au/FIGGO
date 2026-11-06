@@ -5,15 +5,16 @@ import {
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { HeroPreview } from '@/components/landing/HeroPreview'
-import { LandingHeader, outlinePill, solidPill } from '@/components/landing/LandingHeader'
+import { LandingHeader } from '@/components/landing/LandingHeader'
 import { Reveal } from '@/components/landing/Reveal'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { Pill } from '@/components/ui/pill'
 import { brand } from '@/config/brand'
 import {
   BUSINESS_TYPES, CLOSING, FAQ, FEATURES, HERO, STATUS_LABEL, STEPS, TRUST, type FeatureStatus,
 } from '@/content/landing'
-import { cn } from '@/lib/utils'
 
-// The landing page at "/", in Sadaf's theme (index.css, .theme-figgo). The words are in
+// The landing page at "/", in Sadaf's theme (index.css; rules in DESIGN.md). The words are in
 // content/landing.ts; this file only lays them out. Its structure follows the old branch's
 // landing page: hero, who it's for, how it works, features, trust, FAQ, a closing call.
 
@@ -25,7 +26,7 @@ const YEAR = new Date().getFullYear()     // once, when the page loads, not on e
 
 export function LandingPage() {
   return (
-    <div className="theme-figgo min-h-dvh bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <a href="#main" className="sr-only rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
         Skip to content
       </a>
@@ -63,11 +64,11 @@ function Hero() {
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">{HERO.body}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link to={HERO.primary.to} className={cn(solidPill, 'group px-6 py-3 text-base')}>
+            <Link to={HERO.primary.to} className={buttonVariants({ size: 'lg', className: 'group' })}>
               {HERO.primary.label}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
-            <a href={HERO.secondary.href} className={cn(outlinePill, 'px-6 py-3 text-base')}>{HERO.secondary.label}</a>
+            <a href={HERO.secondary.href} className={buttonVariants({ variant: 'outline', size: 'lg' })}>{HERO.secondary.label}</a>
           </div>
         </Reveal>
         <Reveal delay={150}>
@@ -115,7 +116,7 @@ function HowItWorks() {
         <ol className="mt-14 grid gap-6 md:grid-cols-3">
           {STEPS.map((step, i) => (
             <Reveal as="li" key={step.title} delay={i * 120}
-              className="relative rounded-3xl border bg-card p-7 shadow-[0_1px_2px_rgb(14_77_60/0.05),0_12px_32px_-18px_rgb(14_77_60/0.25)]">
+              className="relative rounded-3xl border bg-card p-7 shadow-soft">
               <span className="grid size-11 place-items-center rounded-full bg-primary font-display text-lg font-semibold text-primary-foreground">{i + 1}</span>
               <h3 className="mt-5 font-display text-xl font-semibold">{step.title}</h3>
               <p className="mt-2 leading-relaxed text-muted-foreground">{step.body}</p>
@@ -128,12 +129,7 @@ function HowItWorks() {
 }
 
 function StatusChip({ status }: { status: FeatureStatus }) {
-  return (
-    <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold',
-      status === 'available' ? 'bg-leaf-soft text-leaf-ink' : 'bg-fig-soft/70 text-fig')}>
-      {STATUS_LABEL[status]}
-    </span>
-  )
+  return <Pill tone={status === 'available' ? 'good' : 'attention'}>{STATUS_LABEL[status]}</Pill>
 }
 
 function Features() {
@@ -227,7 +223,7 @@ function Closing() {
           <h2 id="closing-heading" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{CLOSING.title}</h2>
           <p className="mt-3 text-lg text-muted-foreground">{CLOSING.body}</p>
         </div>
-        <Link to={CLOSING.cta.to} className={cn(solidPill, 'group shrink-0 px-7 py-3.5 text-base')}>
+        <Link to={CLOSING.cta.to} className={buttonVariants({ size: 'lg', className: 'group h-13 px-7' })}>
           {CLOSING.cta.label}
           <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
