@@ -1,20 +1,17 @@
 import { brand } from '@/config/brand'
 import { cn } from '@/lib/utils'
 
-// The one place the product's mark is drawn. Swap brand.logoSrc and this follows.
-export function Logo({ className, onDark = false }: { className?: string; onDark?: boolean }) {
-  if (brand.logoSrc) {
-    return <img src={brand.logoSrc} alt={brand.name} className={cn('h-7 w-auto', className)} />
-  }
+const HEIGHT = { default: 'h-7', large: 'h-10', footer: 'h-24' } as const
+
+// The one place the product's logo is drawn; the files and their sizes are in config/brand.
+// The wordmark (fig + FIGGO) is the usual one. The footer uses the full logo, whose tagline
+// is under a tenth of its height: at 96px it is about the size of small capitals, and
+// smaller than that it can't be read, so no other size uses it.
+export function Logo({ className, size = 'default' }:
+  { className?: string; size?: keyof typeof HEIGHT }) {
+  const file = size === 'footer' ? brand.logo.full : brand.logo.wordmark
   return (
-    <span className={cn('inline-flex items-center gap-2 font-semibold tracking-tight', className)}>
-      <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">
-        <rect width="24" height="24" rx="6" className={onDark ? 'fill-night-ink' : 'fill-foreground'} />
-        <path d="M5 14.5c2.2 0 2.2-3 4.5-3s2.3 3 4.5 3 2.3-3 4.5-3"
-          fill="none" strokeWidth="2.2" strokeLinecap="round"
-          className={onDark ? 'stroke-night' : 'stroke-background'} />
-      </svg>
-      <span className="text-[15px]">{brand.name}</span>
-    </span>
+    <img src={file.src} width={file.width} height={file.height} alt={brand.name}
+      className={cn(HEIGHT[size], 'w-auto max-w-full', className)} />
   )
 }
