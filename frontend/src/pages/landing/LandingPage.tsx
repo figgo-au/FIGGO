@@ -216,8 +216,10 @@ function Questions() {
 
 function Closing() {
   return (
-    <section aria-labelledby="closing-heading" className="px-4 pb-20 sm:px-6 sm:pb-28">
-      <Reveal className="relative isolate mx-auto flex max-w-6xl flex-col items-start gap-6 overflow-hidden rounded-4xl bg-fig-soft/60 p-8 sm:p-12 lg:flex-row lg:items-center lg:justify-between">
+    // In the same content column as every other section (max-w-6xl with px-6 inside it), so
+    // the panel's edges line up with the logo, the headings and the footer.
+    <section aria-labelledby="closing-heading" className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-28">
+      <Reveal className="relative isolate flex flex-col items-start gap-6 overflow-hidden rounded-4xl bg-fig-soft/60 p-8 sm:p-12 lg:flex-row lg:items-center lg:justify-between">
         <div aria-hidden="true" className="absolute -right-16 -bottom-24 -z-10 size-72 rounded-full bg-fig/15 blur-2xl" />
         <div className="max-w-xl">
           <h2 id="closing-heading" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{CLOSING.title}</h2>
@@ -236,10 +238,16 @@ function Footer() {
   return (
     <footer className="border-t border-border/60">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div>
-          {/* The full logo already says the tagline, so the line under it doesn't repeat it. */}
+        {/* As wide as the logo, so the line under it can be placed by the logo's width. */}
+        <div className="w-fit">
+          {/* The full logo already says the tagline, so the line under it doesn't repeat it.
+              It starts where the logo's own tagline does: a share of the logo's width, so
+              it stays lined up at any size. */}
           <Logo size="footer" />
-          <p className="mt-3 text-sm text-muted-foreground">{brand.description}</p>
+          <p className="mt-3 text-sm text-muted-foreground"
+            style={{ paddingLeft: `${(brand.logo.full.textInset / brand.logo.full.width) * 100}%` }}>
+            {brand.description}
+          </p>
         </div>
         <nav aria-label="Footer" className="flex gap-6 text-sm font-medium text-muted-foreground">
           <Link to="/login" className="rounded-sm hover:text-foreground">Log in</Link>

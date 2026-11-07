@@ -13,12 +13,14 @@ import markSrc from '@/assets/brand/figgo-mark.png'
 export const brand = {
   name: 'FIGGO',
   tagline: 'Everything, figured out.',
-  description: 'For businesses in Australia that run on enquiries.',
+  description: 'For businesses in Australia.',
   logo: {
     // The fig and the word FIGGO, without the tagline: small sizes (header, account pages).
     wordmark: { src: logoSrc, width: 348, height: 120 },
     // With "EVERYTHING, FIGURED OUT!" underneath: only where it is shown big enough to read.
-    full: { src: logoFullSrc, width: 484, height: 200 },
+    // textInset: how far in (pixels of this file) that line starts, so text set under the
+    // logo can line up with it. Measure it again if the file changes.
+    full: { src: logoFullSrc, width: 484, height: 200, textInset: 40 },
     // The fig on its own: decoration (the landing page hero).
     mark: { src: markSrc, width: 303, height: 360 },
   },

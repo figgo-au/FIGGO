@@ -124,7 +124,7 @@ export const TRUST = [
 export const FAQ: Question[] = [
   {
     q: 'Who is FIGGO for?',
-    a: 'Businesses in Australia that run on enquiries: anyone who wins work when people get in touch, from cafés and salons to trades and real estate.',
+    a: 'Businesses in Australia: anyone who wins work when people get in touch, from cafés and salons to trades and real estate.',
   },
   {
     q: 'Do I need to be good at social media?',

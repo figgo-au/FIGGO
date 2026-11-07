@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
+import { HeroPreview } from '@/components/landing/HeroPreview'
 import { brand } from '@/config/brand'
 
 // The shared frame for every account screen (sign up, log in; password reset as it
-// arrives): the form on the left, and on wide screens the deep-green brand panel on the
-// right, like the landing page's green band, with FIGGO's fig floating in it. Always light:
-// these pages are part of the brand's first impression (DESIGN.md, "Dark theme").
+// arrives): the form on the left, and on wide screens a soft panel on the right with the
+// landing page's picture of FIGGO (the fig and the example cards) and the tagline under it,
+// all on one column. No big green surface (Kalam, 7 Nov: the green panel, like the green
+// sidebar, was too heavy, and the fig floated aligned to nothing). Always light: these pages
+// are part of the brand's first impression (DESIGN.md, "Dark theme").
 
 export function AuthFrame({ title, subtitle, children, footer }:
   { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
@@ -24,15 +27,14 @@ export function AuthFrame({ title, subtitle, children, footer }:
         </main>
       </div>
 
-      <aside className="relative isolate hidden overflow-hidden bg-primary p-12 text-primary-foreground lg:flex lg:flex-col lg:justify-end">
-        <div aria-hidden="true" className="glow-blob pointer-events-none absolute -top-40 -right-32 -z-10 size-140 rounded-full bg-leaf/30 blur-[120px]" />
-        <div aria-hidden="true" className="glow-blob pointer-events-none absolute -bottom-40 -left-20 -z-10 size-105 rounded-full bg-fig/30 blur-[120px]" style={{ animationDelay: '-8s' }} />
-        <img src={brand.logo.mark.src} width={brand.logo.mark.width} height={brand.logo.mark.height} alt=""
-          className="float-slow absolute top-[18%] right-[14%] h-auto w-36 drop-shadow-[0_24px_40px_rgb(0_0_0/0.25)]" />
-        <blockquote className="relative max-w-md">
-          <p className="font-display text-4xl leading-tight font-bold">{brand.tagline}</p>
-          <footer className="mt-5 text-lg text-primary-foreground/80">{brand.description}</footer>
-        </blockquote>
+      <aside className="hidden p-3 lg:block">
+        <div className="flex h-full flex-col items-center justify-center rounded-4xl border bg-secondary/60 px-12 py-10">
+          <div className="w-full max-w-md">
+            <HeroPreview />
+            <p className="mt-10 font-display text-3xl leading-tight font-bold">{brand.tagline}</p>
+            <p className="mt-3 text-lg text-muted-foreground">{brand.description}</p>
+          </div>
+        </div>
       </aside>
     </div>
   )
