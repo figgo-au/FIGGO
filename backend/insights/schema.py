@@ -23,11 +23,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from insights import highlights
 from insights.performance import PLATFORMS, PostPerformance
 from insights.snapshot import Shown
 from insights.summary import ACCOUNT_METRICS, GROUPS
 
-PERIOD_DAYS = 30
+PERIOD_DAYS = 15                 # Kalam, 9 Nov 2026 (was 30): one period for the whole page
 
 Platform = Literal["instagram", "facebook"]
 CardState = Literal["fetching", "not_connected", "unavailable", "no_posts", "counting", "ready"]
@@ -62,10 +63,33 @@ class PostOut(BaseModel):
     url: str | None
     media_type: str | None
     caption: str | None             # the first 100 characters, to recognise the post
+    thumbnail: str | None           # the post's picture (https only); links can expire
     origin: Literal["figgo", "elsewhere"]
     state: Literal["counting", "ready"]
     metrics: Counts                 # empty while counting
     last_updated: datetime | None
+
+
+HighlightKind = Literal["best_post", "post_types", "origins"]
+
+
+class SideOut(BaseModel):
+    name: str                       # a kind of post ("image", "carousel"...) or "figgo"/"elsewhere"
+    posts: int
+    usual: float | None             # median views; null when this side has too few posts
+
+
+class HighlightOut(BaseModel):
+    """One "What's working" fact (insights/highlights.py). The page words it."""
+    kind: HighlightKind
+    enough: bool
+    needed: int                     # more posts needed before it says anything
+    post: PostOut | None = None     # best_post: the post itself, so the page can name it
+    best: int | None = None
+    usual: float | None = None
+    times: float | None = None      # only when the lead is clear
+    sides: list[SideOut] = []
+    winner: str | None = None       # only when the lead is clear
 
 
 class PlatformCardOut(BaseModel):
@@ -74,6 +98,7 @@ class PlatformCardOut(BaseModel):
     message: str | None
     groups: dict[GroupName, GroupOut]
     account: AccountOut
+    highlights: list[HighlightOut]  # "What's working"; empty when there are no numbers
     last_updated: datetime | None   # the oldest update among the numbers shown
     delayed: bool                   # some numbers may still change
     truncated: bool                 # only the latest posts are included
@@ -99,7 +124,7 @@ class DashboardOut(BaseModel):
 
 
 def default_period(today: date) -> tuple[date, date]:
-    """The last 30 days, today included (the ticket has no date filter)."""
+    """The last 15 days, today included (the ticket has no date filter)."""
     return today - timedelta(days=PERIOD_DAYS - 1), today
 
 
@@ -110,7 +135,7 @@ def card_out(platform: str, shown: Shown | None) -> PlatformCardOut:
             platform=platform, state="fetching", message=FETCHING_MESSAGE,
             groups={g: GroupOut(posts_ready=0, posts_counting=0, totals={}) for g in GROUPS},
             account=AccountOut(figures={name: None for name in ACCOUNT_METRICS[platform]}, up_to=None),
-            last_updated=None, delayed=False, truncated=False, fetched_at=None,
+            highlights=[], last_updated=None, delayed=False, truncated=False, fetched_at=None,
             stale_since=None, stale_reason=None, notes=[])
     card = shown.card
     return PlatformCardOut(
@@ -119,6 +144,7 @@ def card_out(platform: str, shown: Shown | None) -> PlatformCardOut:
                                totals=dict(g.totals))
                 for name, g in card.groups.items()},
         account=AccountOut(figures=dict(card.account), up_to=card.account_until),
+        highlights=_highlights_out(card.posts) if card.state in ("ready", "counting") else [],
         last_updated=card.last_updated, delayed=card.delayed, truncated=card.truncated,
         fetched_at=shown.fetched_at, stale_since=shown.stale_since, stale_reason=shown.stale_reason,
         notes=list(card.notes))
@@ -136,11 +162,24 @@ def dashboard_out(since: date, until: date, shown_by_platform: dict[str, Shown |
         enquiries=EnquiriesOut(state="not_available", message=ENQUIRIES_MESSAGE))
 
 
+def _highlights_out(posts: list[PostPerformance]) -> list[HighlightOut]:
+    by_id = {p.post_id: p for p in posts}
+    out = []
+    for f in highlights.facts(posts):
+        best = by_id.get(f.post_id) if f.post_id else None
+        out.append(HighlightOut(
+            kind=f.kind, enough=f.enough, needed=f.needed,
+            post=_post_out(best) if best else None, best=f.best, usual=f.usual, times=f.times,
+            sides=[SideOut(name=s.name, posts=s.posts, usual=s.usual) for s in f.sides],
+            winner=f.winner))
+    return out
+
+
 def _post_out(p: PostPerformance) -> PostOut:
     # account_id is left out on purpose: it stays on the server.
     return PostOut(post_id=p.post_id, published_at=p.published_at, url=p.url,
                    media_type=p.media_type, caption=p.caption, origin=p.origin, state=p.state,
-                   metrics=dict(p.metrics), last_updated=p.last_updated)
+                   metrics=dict(p.metrics), last_updated=p.last_updated, thumbnail=p.thumbnail)
 
 
 __all__ = ["DashboardOut", "PlatformCardOut", "PlatformDetailOut", "default_period",

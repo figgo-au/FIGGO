@@ -2,7 +2,7 @@ import { MessageCircle } from 'lucide-react'
 import { InsightsFrame, Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PlatformCard } from '@/components/insights/PlatformCard'
 import { useInsights } from '@/components/insights/useInsights'
-import { fetchDashboard, formatPeriod } from '@/lib/insights'
+import { fetchDashboard, periodLabel } from '@/lib/insights'
 
 // The insights dashboard (FIGG-25): one card per platform, and enquiries.
 export function InsightsPage() {
@@ -15,7 +15,7 @@ export function InsightsPage() {
         Your posts, <span className="text-leaf-ink">figured</span> <span className="text-fig">out.</span>
       </h1>
       <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
-        {state.kind === 'ready' && <><span className="font-medium text-foreground">Last 30 days, {formatPeriod(state.data.period)}.</span>{' '}</>}
+        {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
         Each platform is counted on its own. A number the platform hasn't reported shows as —, never 0.
       </p>
 

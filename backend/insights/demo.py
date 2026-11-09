@@ -63,7 +63,7 @@ _locks = {p: threading.Lock() for p in PLATFORMS}
 
 def shown(platform: str, account_ids: set[str], now: datetime) -> snapshot.Shown | None:
     """What the dashboard shows for one platform, fetching only when the kept numbers are
-    too old (or for another period: the 30 days move on at midnight UTC)."""
+    too old (or for another period: the 15 days move on at midnight UTC)."""
     period = schema.default_period(now.date())
     with _locks[platform]:
         kept = _kept.get(platform)

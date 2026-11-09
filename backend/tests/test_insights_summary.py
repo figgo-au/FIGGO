@@ -27,6 +27,8 @@ def load(name: str) -> dict:
 
 
 IG_LIST, IG_ACCOUNT_BODY = load("instagram_posts_list"), load("instagram_account_insights")
+# The real captured reply (24 Oct): reach 3, views 74, and 0 people engaged / 0 engagements.
+IG_WHOLE_ACCOUNT = {"reach": 3, "views": 74, "people_engaged": 0, "engagements": 0}
 # The captured reply is page 1 of 3 (15 posts). Most tests want "these are all the posts",
 # so they use a copy that says it is the only page; paging has its own tests below.
 IG_LIST["pagination"] = {"page": 1, "limit": 5, "total": 5, "pages": 1}
@@ -86,7 +88,7 @@ def test_reach_is_never_added_up_across_posts(use):
     use(IG_LIST, IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     assert "reach" not in card.groups["all"].totals
-    assert card.account == {"reach": 3, "views": 74}     # the account's own figure
+    assert card.account == IG_WHOLE_ACCOUNT               # the account's own figure
 
 
 def test_the_card_says_how_fresh_it_is_and_that_it_may_be_delayed(use):
@@ -193,7 +195,7 @@ def test_account_figures_failing_still_shows_the_posts(use):
     use(IG_LIST, z.InsightsError("unavailable", "down"))
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     assert card.state == "ready" and card.groups["all"].totals["views"] == 19
-    assert card.account == {"reach": None, "views": None}
+    assert card.account == {"reach": None, "views": None, "people_engaged": None, "engagements": None}
     assert any("Account-wide" in n for n in card.notes)
 
 
@@ -257,7 +259,30 @@ def test_reach_is_not_added_up_in_any_group(use):
     use(made_elsewhere(IG_LIST, 3, 4), IG_ACCOUNT_BODY)
     card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
     assert all("reach" not in group.totals for group in card.groups.values())
-    assert card.account == {"reach": 3, "views": 74}     # the whole account, shown once
+    assert card.account == IG_WHOLE_ACCOUNT               # the whole account, shown once
+
+
+# --- Instagram's whole-account engagement (9 Nov: for the "Engaged" stage) ------------------------------
+# Zernio's Instagram account reply also carries accounts_engaged (people) and total_interactions
+# (likes, comments, saves, shares...), seen filled in a real reply on 9 Nov. Named like
+# Facebook's figure for the same kind of count: "engagements".
+
+def test_instagram_whole_account_has_people_engaged_and_engagements(use):
+    body = copy.deepcopy(IG_ACCOUNT_BODY)
+    body["metrics"]["accounts_engaged"]["total"] = 1
+    body["metrics"]["total_interactions"]["total"] = 4
+    use(IG_LIST, body)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.account == {"reach": 3, "views": 74, "people_engaged": 1, "engagements": 4}
+
+
+def test_a_missing_or_unreadable_engagement_figure_is_unknown_not_zero(use):
+    body = copy.deepcopy(IG_ACCOUNT_BODY)
+    del body["metrics"]["accounts_engaged"]
+    body["metrics"]["total_interactions"]["total"] = "4"
+    use(IG_LIST, body)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert card.account == {"reach": 3, "views": 74, "people_engaged": None, "engagements": None}
 
 
 def test_only_posts_made_elsewhere_still_make_a_ready_card(use):

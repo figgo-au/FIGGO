@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, ExternalLink, Hourglass, TriangleAlert } from 'lucide
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { InsightsFrame, Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
+import { PostPicture } from '@/components/insights/PostPreview'
 import { useInsights } from '@/components/insights/useInsights'
 import {
   PLATFORM_LABEL, cardStatus, fetchPlatform, freshnessLine, groupLine, isPlatform, noPostsLine,
@@ -89,8 +90,12 @@ function PostRow({ platform, post }: { platform: Platform; post: Post }) {
   const view = postView(platform, post)
   return (
     <li className="rounded-3xl border bg-card p-5 shadow-[0_1px_2px_rgb(14_77_60/0.05),0_12px_32px_-18px_rgb(14_77_60/0.22)] sm:p-6">
+      <div className="flex items-start gap-4">
+      <PostPicture post={post} platform={platform} className="size-20 sm:size-24" />
+      <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <time dateTime={post.published_at ?? undefined} className="font-medium">{view.when}</time>
+        <span className="text-muted-foreground">· {view.kind}</span>
         <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium',
           post.origin === 'figgo' ? 'bg-leaf-soft text-leaf-ink' : 'bg-fig-soft/70 text-fig')}>
           {view.origin}
@@ -101,7 +106,16 @@ function PostRow({ platform, post }: { platform: Platform; post: Post }) {
           </span>
         )}
       </div>
-      <p className={cn('mt-3 line-clamp-2 leading-relaxed', !post.caption && 'text-muted-foreground italic')}>{view.caption}</p>
+      <p className={cn('mt-2 line-clamp-2 leading-relaxed', !post.caption && 'text-muted-foreground italic')}>{view.caption}</p>
+      {view.url && (
+        <a href={view.url} target="_blank" rel="noopener noreferrer"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          View on {PLATFORM_LABEL[platform]} <ExternalLink className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      )}
+      </div>
+      </div>
       {view.rows.length > 0 && (
         <dl className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
           {view.rows.map(row => (
@@ -111,13 +125,6 @@ function PostRow({ platform, post }: { platform: Platform; post: Post }) {
             </div>
           ))}
         </dl>
-      )}
-      {view.url && (
-        <a href={view.url} target="_blank" rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          View on {PLATFORM_LABEL[platform]} <ExternalLink className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
       )}
     </li>
   )

@@ -3,7 +3,8 @@ import { ApiError } from './api'
 import {
   DASH, accountHeading, accountRows, cardStatus, delayedNote, describeLoadError, formatCount,
   formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, hasPosts, isPlatform, noPostsLine,
-  parseDashboard, parsePlatformDetail, postView, postsIn, safeLink, showsAccount, showsGroups, totalRows,
+  parseDashboard, parsePlatformDetail, periodLabel, postAlt, postView, postsIn, safeImage, safeLink, showsAccount, showsGroups,
+  stageRows, totalRows,
   type Group, type PlatformCard, type Post,
 } from './insights'
 
@@ -24,6 +25,7 @@ function facebookCard(overrides: Partial<PlatformCard> = {}): PlatformCard {
       elsewhere: { posts_ready: 3, posts_counting: 0, totals: fbTotals },
     },
     account: { scope: 'whole_account', figures: { views: 33, engagements: 12 }, up_to: '2026-10-30' },
+    highlights: [],
     last_updated: '2026-11-01T06:14:38Z',
     delayed: false,
     truncated: false,
@@ -71,6 +73,13 @@ describe('dates', () => {
 
   it('labels the period', () => {
     expect(formatPeriod({ from: '2026-10-03', to: '2026-11-01' })).toBe('3 Oct – 1 Nov')
+  })
+
+  it('says how many days the period covers, from the period itself', () => {
+    expect(periodLabel({ from: '2026-10-26', to: '2026-11-09' })).toBe('Last 15 days, 26 Oct – 9 Nov')
+    expect(periodLabel({ from: '2026-10-03', to: '2026-11-01' })).toBe('Last 30 days, 3 Oct – 1 Nov')
+    expect(periodLabel({ from: '2026-11-09', to: '2026-11-09' })).toBe('Last 1 day, 9 Nov – 9 Nov')
+    expect(periodLabel({ from: 'soon', to: '2026-11-09' })).toBe('')
   })
 })
 
@@ -120,9 +129,42 @@ describe('a ready card', () => {
     ])
   })
 
-  it('names Instagram reach for what it is', () => {
-    const account = { scope: 'whole_account' as const, figures: { reach: 3, views: 64 }, up_to: '2026-10-29' }
-    expect(accountRows('instagram', account).map(r => r.label)).toEqual(['Accounts reached', 'Views'])
+  it('names Instagram reach for what it is, and shows who engaged', () => {
+    const account = { scope: 'whole_account' as const, figures: { reach: 3, views: 64, people_engaged: 1, engagements: 4 }, up_to: '2026-10-29' }
+    expect(accountRows('instagram', account)).toEqual([
+      { key: 'reach', label: 'Accounts reached', value: '3' },
+      { key: 'views', label: 'Views', value: '64' },
+      { key: 'people_engaged', label: 'People who engaged', value: '1' },
+      { key: 'engagements', label: 'Engagements', value: '4' },
+    ])
+  })
+
+  it('shows an Instagram figure the server did not send as a dash', () => {
+    const account = { scope: 'whole_account' as const, figures: { reach: 3, views: 64 }, up_to: null }
+    expect(accountRows('instagram', account).map(r => r.value)).toEqual(['3', '64', DASH, DASH])
+  })
+
+  it('puts the totals under Seen, Engaged and Interested', () => {
+    expect(stageRows('facebook', facebookCard().groups.all).map(s => [s.label, s.rows.map(r => r.label)])).toEqual([
+      ['Seen', ['Views']],
+      ['Engaged', ['Reactions', 'Comments']],
+      ['Interested', ['Clicks', 'Shares']],
+    ])
+    const ig = { posts_ready: 1, posts_counting: 0, totals: { views: 9, likes: 1, comments: 0, shares: 0, saves: 2 } }
+    expect(stageRows('instagram', ig).find(s => s.key === 'interested')?.rows.map(r => [r.label, r.value]))
+      .toEqual([['Saves', '2'], ['Shares', '0']])
+  })
+
+  it('has no stages for a group with nothing settled', () => {
+    expect(stageRows('facebook', facebookCard().groups.figgo)).toEqual([])
+  })
+
+  it('puts every total under exactly one stage', () => {
+    for (const platform of ['instagram', 'facebook'] as const) {
+      const group = { posts_ready: 1, posts_counting: 0, totals: { views: 1, likes: 1, comments: 1, shares: 1, saves: 1, clicks: 1 } }
+      const staged = stageRows(platform, group).flatMap(s => s.rows.map(r => r.key)).sort()
+      expect(staged).toEqual(totalRows(platform, group).map(r => r.key).sort())
+    }
   })
 
   it('says when the numbers were fetched', () => {
@@ -195,6 +237,34 @@ describe('cards without numbers', () => {
   })
 })
 
+describe('the picture of a post', () => {
+  it('shows only an https picture', () => {
+    expect(safeImage('https://media.zernio.com/a.jpg')).toBe('https://media.zernio.com/a.jpg')
+    for (const bad of ['http://x.test/a.jpg', 'javascript:alert(1)', 'data:image/png;base64,AAAA', '/a.jpg', 'not a link', '', null, undefined]) {
+      expect(safeImage(bad)).toBeNull()
+    }
+  })
+
+  const base: Post = { post_id: 'p', published_at: '2026-11-01T20:00:00Z', url: null, media_type: 'carousel', caption: null,
+    thumbnail: null, origin: 'figgo', state: 'ready', metrics: {}, last_updated: null }
+
+  it('describes the picture in words, with the day where the viewer is', () => {
+    expect(postAlt('instagram', base, 'Australia/Sydney')).toBe('Instagram carousel from 2 Nov')
+    expect(postAlt('facebook', { ...base, media_type: null, published_at: null })).toBe('Facebook post')
+  })
+
+  it('names the kind of post', () => {
+    expect(postView('instagram', { ...base, media_type: 'image' }).kind).toBe('Photo')
+    expect(postView('instagram', base).kind).toBe('Carousel')
+    expect(postView('instagram', { ...base, media_type: null }).kind).toBe('Post')
+  })
+
+  it('gives the post view its picture, or none when the address is not safe', () => {
+    expect(postView('instagram', { ...base, thumbnail: 'https://x.test/a.jpg' }).picture).toBe('https://x.test/a.jpg')
+    expect(postView('instagram', { ...base, thumbnail: 'javascript:alert(1)' }).picture).toBeNull()
+  })
+})
+
 describe('one post', () => {
   const post: Post = {
     post_id: 'p1',
@@ -202,6 +272,7 @@ describe('one post', () => {
     url: 'https://www.facebook.com/EXAMPLE/posts/1',
     media_type: 'image',
     caption: 'Automating a bad process just makes a bad process happen faster.',
+    thumbnail: 'https://media.zernio.com/EXAMPLE.jpg',
     origin: 'elsewhere',
     state: 'ready',
     metrics: { views: 7, reach: 3, likes: 2, comments: 0, shares: 0, clicks: 0 },
@@ -256,6 +327,7 @@ describe('loading the dashboard', () => {
     ['an unknown card state', { ...dashboard(), platforms: [facebookCard({ state: 'great' as never })] }],
     ['a card missing a group', { ...dashboard(), platforms: [facebookCard({ groups: { all: empty } as never })] }],
     ['no enquiries entry', { ...dashboard(), enquiries: undefined }],
+    ['a card with no highlights list', { ...dashboard(), platforms: [facebookCard({ highlights: undefined as never })] }],
   ])('refuses %s rather than showing half a dashboard', (_, body) => {
     expect(() => parseDashboard(body)).toThrow('not with insights we can read')
   })
@@ -277,7 +349,7 @@ describe('loading the dashboard', () => {
 
 describe('the posts page', () => {
   const post = (id: string, published_at: string | null, origin: Post['origin'] = 'elsewhere'): Post => ({
-    post_id: id, published_at, url: null, media_type: 'image', caption: null, origin,
+    post_id: id, published_at, url: null, media_type: 'image', caption: null, thumbnail: null, origin,
     state: 'ready', metrics: { views: 1 }, last_updated: null,
   })
   const posts = [

@@ -65,6 +65,25 @@ class PostPerformance:
     metrics: dict[str, int | None] = field(default_factory=dict)
     last_updated: datetime | None = None
     caption: str | None = None                  # the start of the post's text, to recognise it
+    thumbnail: str | None = None                # the post's picture (https only), to recognise it
+
+
+def _https(value) -> str | None:
+    return value if isinstance(value, str) and value.startswith("https://") else None
+
+
+def picture_of(item: dict) -> str | None:
+    """The post's picture, so the owner can see which post it is (Kalam, 9 Nov). Zernio's
+    "thumbnailUrl", else the first media item's thumbnail, else that item's own address if it
+    is a picture (a video's address can't be shown as one). The address comes from outside, so
+    only https is kept. Platform links expire after 2-3 days (checked 9 Nov): the page shows a
+    plain tile when a picture won't load."""
+    found = _https(item.get("thumbnailUrl"))
+    if found:
+        return found
+    media = item.get("mediaItems")
+    first = media[0] if isinstance(media, list) and media and isinstance(media[0], dict) else {}
+    return _https(first.get("thumbnail")) or (_https(first.get("url")) if first.get("type") == "image" else None)
 
 
 CAPTION_LENGTH = 100
@@ -136,5 +155,6 @@ def from_zernio(item: dict, platform: str, account_ids: set[str], now: datetime)
             metrics=metrics,
             last_updated=parse_time(raw.get("lastUpdated")),
             caption=short_caption(item.get("content")),
+            thumbnail=picture_of(item),
         ))
     return out

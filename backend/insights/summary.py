@@ -37,9 +37,12 @@ PAGE_SIZE = 50
 MAX_PAGES = 4
 
 # Account-wide numbers, by our name -> the platform's name in Zernio's reply. Both seen in
-# real replies (Instagram 24 Oct, Facebook 29 Oct).
+# real replies (Instagram 24 Oct, Facebook 29 Oct). "engagements" means the same kind of count
+# on both platforms (likes, comments, shares... added up); "people_engaged" is how many
+# different people did any of that (Instagram only; seen filled in a real reply, 9 Nov).
 ACCOUNT_METRICS = {
-    "instagram": {"reach": "reach", "views": "views"},
+    "instagram": {"reach": "reach", "views": "views",
+                  "people_engaged": "accounts_engaged", "engagements": "total_interactions"},
     "facebook": {"views": "page_media_view", "engagements": "page_post_engagements"},
 }
 

@@ -173,3 +173,25 @@ def test_a_failed_snapshot_is_never_counted_as_good(zernio):
     assert snap.is_good(take())
     zernio.down = True
     assert not snap.is_good(take())
+
+
+# --- the post's picture (9 Nov) --------------------------------------------------------------------------
+
+def test_a_posts_picture_is_saved_and_read_back(zernio):
+    s = take("instagram")
+    assert any(p.thumbnail for p in s.card.posts)
+    assert snap.from_json(json.loads(json.dumps(snap.to_json(s)))) == s
+
+
+def test_a_card_saved_before_pictures_existed_reads_back_with_none(zernio):
+    saved = json.loads(json.dumps(snap.to_json(take("instagram"))))
+    for p in saved["card"]["posts"]:
+        del p["thumbnail"]
+    assert all(p.thumbnail is None for p in snap.from_json(saved).card.posts)
+
+
+def test_a_damaged_picture_address_is_refused(zernio):
+    saved = json.loads(json.dumps(snap.to_json(take("instagram"))))
+    saved["card"]["posts"][0]["thumbnail"] = 7
+    with pytest.raises(ValueError):
+        snap.from_json(saved)

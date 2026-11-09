@@ -254,3 +254,41 @@ def test_without_a_publish_time_the_numbers_are_shown_as_given():
 def test_an_unknown_platform_is_a_programming_error():
     with pytest.raises(ValueError):
         from_zernio(SINGLE, "myspace", {IG_ACCOUNT}, now=at("2026-10-24T00:30:00"))
+
+
+# --- the post's picture, so the owner can see which post it is (Kalam, 9 Nov) -----------------------
+# Zernio gives "thumbnailUrl" and "mediaItems" (each with "url", "thumbnail", "type"). Seen 9 Nov:
+# older posts point at Zernio's own copy (media.zernio.com); newer Instagram posts and Facebook
+# posts point at the platform's servers, and those links expire after 2-3 days. The address is
+# not trusted: only an https address is kept.
+
+def picture_of(**fields):
+    item = {**LIST["posts"][1], **fields}
+    account = item["platforms"][0]["accountId"]
+    [perf] = from_zernio(item, "instagram", {account}, now=at("2026-10-24T00:00:00"))
+    return perf.thumbnail
+
+
+def test_the_picture_is_zernios_thumbnail():
+    assert picture_of(thumbnailUrl="https://media.zernio.com/a.jpg") == "https://media.zernio.com/a.jpg"
+
+
+def test_without_a_thumbnail_the_first_media_items_thumbnail_then_its_picture():
+    assert picture_of(thumbnailUrl=None, mediaItems=[{"type": "image", "url": "https://x.test/full.jpg",
+                                                      "thumbnail": "https://x.test/small.jpg"}]) == "https://x.test/small.jpg"
+    assert picture_of(thumbnailUrl=None, mediaItems=[{"type": "image", "url": "https://x.test/full.jpg"}]) \
+        == "https://x.test/full.jpg"
+
+
+def test_a_videos_own_address_is_never_used_as_a_picture():
+    assert picture_of(thumbnailUrl=None, mediaItems=[{"type": "video", "url": "https://x.test/clip.mp4"}]) is None
+
+
+@pytest.mark.parametrize("address", ["http://x.test/a.jpg", "javascript:alert(1)", "data:image/png;base64,AAAA",
+                                     "//x.test/a.jpg", "", 42, None])
+def test_only_an_https_address_is_kept(address):
+    assert picture_of(thumbnailUrl=address, mediaItems=[]) is None
+
+
+def test_no_picture_at_all_is_none():
+    assert picture_of(thumbnailUrl=None, mediaItems=None) is None

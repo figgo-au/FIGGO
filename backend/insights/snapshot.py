@@ -127,7 +127,7 @@ def _post_out(p: PostPerformance) -> dict:
     return {"post_id": p.post_id, "platform": p.platform, "account_id": p.account_id,
             "published_at": _time_out(p.published_at), "url": p.url, "media_type": p.media_type,
             "state": p.state, "origin": p.origin, "metrics": dict(p.metrics),
-            "last_updated": _time_out(p.last_updated), "caption": p.caption}
+            "last_updated": _time_out(p.last_updated), "caption": p.caption, "thumbnail": p.thumbnail}
 
 
 def _post_in(p: dict, platform: str) -> PostPerformance:
@@ -138,7 +138,8 @@ def _post_in(p: dict, platform: str) -> PostPerformance:
         published_at=_time_in(p["published_at"]), url=_text(p["url"]),
         media_type=_text(p["media_type"]), state=_choice(p["state"], POST_STATES),
         origin=_choice(p["origin"], ORIGINS), metrics=_counts(p["metrics"]),
-        last_updated=_time_in(p["last_updated"]), caption=_text(p["caption"]))
+        last_updated=_time_in(p["last_updated"]), caption=_text(p["caption"]),
+        thumbnail=_text(p.get("thumbnail")))           # cards saved before 9 Nov have none
 
 
 def _time_out(value: datetime | None) -> str | None:

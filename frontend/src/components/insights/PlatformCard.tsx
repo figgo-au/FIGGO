@@ -1,13 +1,15 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Clock, Info, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
+import { PostPreview } from '@/components/insights/PostPreview'
 import {
   PLATFORM_LABEL, accountHeading, accountRows, cardStatus, delayedNote, freshnessLine,
-  groupLine, hasPosts, showsAccount, showsGroups, totalRows,
+  groupLine, hasPosts, showsAccount, showsGroups, stageRows,
   type GroupName, type PlatformCard as Card, type Row,
 } from '@/lib/insights'
+import { whatsWorking } from '@/lib/highlights'
 import { cn } from '@/lib/utils'
 
 // One platform's card. Every rule (what to show, the words, "—" for unknown) comes from
@@ -19,7 +21,8 @@ export function PlatformCard({ card }: { card: Card }) {
   const status = cardStatus(card)
   const freshness = freshnessLine(card)
   const notes = [delayedNote(card), ...card.notes].filter((n): n is string => !!n)
-  const totals = totalRows(card.platform, card.groups[group])
+  const stages = stageRows(card.platform, card.groups[group])
+  const working = whatsWorking(card)
 
   return (
     <section aria-labelledby={headingId}
@@ -48,14 +51,19 @@ export function PlatformCard({ card }: { card: Card }) {
         <div className="mt-6">
           <GroupSwitch value={group} onChange={setGroup} label={`Which ${name} posts`} />
           <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">{groupLine(card.groups[group])}</p>
-          {totals.length > 0 && <Tiles rows={totals} />}
+          {stages.map(stage => (
+            <div key={stage.key} className="mt-4">
+              <h3 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{stage.label}</h3>
+              <Tiles rows={stage.rows} />
+            </div>
+          ))}
         </div>
       )}
 
       {showsAccount(card) && (
         <div className="mt-6 rounded-2xl bg-fig-soft/45 p-4 sm:p-5">
           <h3 className="text-xs font-semibold tracking-[0.14em] text-fig uppercase">{accountHeading(card.account)}</h3>
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+          <dl className="mt-3 grid grid-cols-2 gap-x-8 gap-y-3">
             {accountRows(card.platform, card.account).map(row => (
               <div key={row.key}>
                 <dt className="text-sm text-muted-foreground">{row.label}</dt>
@@ -63,6 +71,22 @@ export function PlatformCard({ card }: { card: Card }) {
               </div>
             ))}
           </dl>
+        </div>
+      )}
+
+      {working.length > 0 && (
+        <div className="mt-6 rounded-2xl border border-leaf/40 bg-leaf-soft/50 p-4 sm:p-5">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-leaf-ink uppercase">
+            <Sparkles className="size-4" aria-hidden="true" />What's working
+          </h3>
+          <ul className="mt-3 space-y-2.5 text-[15px] leading-relaxed">
+            {working.map(line => (
+              <li key={line.key}>
+                {line.lead && <strong className="font-semibold">{line.lead} </strong>}{line.text}
+                {line.post && <PostPreview post={line.post} platform={card.platform} />}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -88,7 +112,7 @@ export function PlatformCard({ card }: { card: Card }) {
 
 function Tiles({ rows }: { rows: Row[] }) {
   return (
-    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
       {rows.map(row => (
         <div key={row.key} className="rounded-2xl bg-background px-4 py-3.5">
           <dt className="text-sm text-muted-foreground">{row.label}</dt>

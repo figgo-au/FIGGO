@@ -7,6 +7,7 @@ tests. No route exists yet: these build the answer directly from snapshots.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import typing
 from datetime import date, datetime, timedelta, timezone
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from insights import schema
+from insights import highlights, schema
 from insights import snapshot as snap
 from insights import zernio_analytics as z
 from insights.summary import GROUPS, STATES
@@ -72,10 +73,10 @@ def dashboard(zernio_fake, **overrides):
 
 # --- the period -----------------------------------------------------------------------------------
 
-def test_the_default_period_is_the_last_30_days_including_today():
+def test_the_default_period_is_the_last_15_days_including_today():
     since, until = schema.default_period(date(2026, 10, 29))
     assert until == date(2026, 10, 29)
-    assert (until - since).days + 1 == 30
+    assert (until - since).days + 1 == 15            # Kalam, 9 Nov (was 30)
 
 
 def test_the_period_is_labelled_from_and_to(zernio):
@@ -92,7 +93,8 @@ def test_a_card_has_the_three_groups_and_the_whole_account_figures(zernio):
     ig = dashboard(zernio)["platforms"][0]
     assert set(ig["groups"]) == {"all", "figgo", "elsewhere"}
     assert ig["groups"]["all"]["totals"]["views"] == 19
-    assert ig["account"] == {"scope": "whole_account", "figures": {"reach": 3, "views": 74},
+    assert ig["account"] == {"scope": "whole_account",
+                             "figures": {"reach": 3, "views": 74, "people_engaged": 0, "engagements": 0},
                              "up_to": "2026-10-20"}
 
 
@@ -159,7 +161,8 @@ def test_the_detail_page_lists_each_post_with_where_it_was_made(zernio):
     assert len(detail["posts"]) == 5
     first = detail["posts"][0]
     assert first["origin"] == "figgo" and first["state"] == "counting" and first["metrics"] == {}
-    assert set(first) >= {"published_at", "url", "caption", "media_type", "last_updated"}
+    assert set(first) >= {"published_at", "url", "caption", "media_type", "last_updated", "thumbnail"}
+    assert first["thumbnail"] == "https://example.com/media.jpg"     # the test copy's picture
 
 
 # --- one business's private details never leave the server ---------------------------------------------
@@ -186,3 +189,40 @@ def test_the_format_can_be_documented():
     # FastAPI publishes these at /docs; building the schema must work.
     for model in (schema.DashboardOut, schema.PlatformDetailOut):
         assert model.model_json_schema()["title"]
+
+
+# --- "What's working" under each card (Kalam, 9 Nov) ---------------------------------------------------
+
+def test_a_card_carries_its_whats_working_facts(zernio):
+    ig = dashboard(zernio)["platforms"][0]
+    # The Instagram test copy: 4 settled posts (one still counting), so best vs usual needs 1 more.
+    assert [f["kind"] for f in ig["highlights"]] == ["best_post", "post_types"]
+    best = ig["highlights"][0]
+    assert best["enough"] is False and best["needed"] == 1 and best["post"] is None
+
+
+def test_the_best_post_reaches_the_browser_whole_so_the_page_can_name_it(zernio):
+    s = shown("instagram")
+    first = s.card.posts[0]
+    s.card.posts = [dataclasses.replace(first, post_id=f"p{i}", state="ready", metrics={"views": v})
+                    for i, v in enumerate((4, 6, 40, 6, 8))]
+    best = dashboard(zernio, instagram=s)["platforms"][0]["highlights"][0]
+    assert (best["enough"], best["best"], best["usual"], best["times"]) == (True, 40, 6, 6.7)
+    assert best["post"]["post_id"] == "p2"
+    assert set(best["post"]) >= {"published_at", "url", "caption", "media_type"}
+
+
+@pytest.mark.parametrize("platform_state", ["fetching", "unavailable"])
+def test_no_facts_when_there_are_no_numbers(zernio, platform_state):
+    if platform_state == "fetching":
+        ig = dashboard(zernio, instagram=None)["platforms"][0]
+    else:
+        zernio.down = True
+        failed = shown("instagram")
+        zernio.down = False
+        ig = dashboard(zernio, instagram=failed)["platforms"][0]
+    assert ig["state"] == platform_state and ig["highlights"] == []
+
+
+def test_the_fact_kinds_in_the_format_match_the_code():
+    assert set(typing.get_args(schema.HighlightKind)) == set(highlights.KINDS)

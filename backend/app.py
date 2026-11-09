@@ -234,7 +234,7 @@ def _demo_accounts() -> dict[str, set[str]]:
 
 @app.get("/api/insights")
 def insights_dashboard() -> schema.DashboardOut:
-    """Every platform's card for the last 30 days, and enquiries."""
+    """Every platform's card for the last 15 days, and enquiries."""
     accounts = _demo_accounts()
     now = _now()
     since, until = schema.default_period(now.date())

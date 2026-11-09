@@ -24,10 +24,26 @@ export type Post = {
   url: string | null
   media_type: string | null
   caption: string | null
+  thumbnail: string | null   // the post's picture; links from the platforms expire after 2-3 days
   origin: 'figgo' | 'elsewhere'
   state: 'counting' | 'ready'
   metrics: Counts
   last_updated: string | null
+}
+
+// "What's working" (backend: insights/highlights.py). Facts only; lib/highlights.ts words them.
+export type HighlightKind = 'best_post' | 'post_types' | 'origins'
+export type Side = { name: string; posts: number; usual: number | null }
+export type Highlight = {
+  kind: HighlightKind
+  enough: boolean
+  needed: number
+  post: Post | null
+  best: number | null
+  usual: number | null
+  times: number | null
+  sides: Side[]
+  winner: string | null
 }
 
 export type PlatformCard = {
@@ -36,6 +52,7 @@ export type PlatformCard = {
   message: string | null
   groups: Record<GroupName, Group>
   account: Account
+  highlights: Highlight[]
   last_updated: string | null
   delayed: boolean
   truncated: boolean
@@ -72,9 +89,18 @@ const POST_METRICS: Record<Platform, string[]> = {
   facebook: ['views', 'reach', 'likes', 'comments', 'shares', 'clicks'],
 }
 const ACCOUNT_METRICS: Record<Platform, string[]> = {
-  instagram: ['reach', 'views'],
+  instagram: ['reach', 'views', 'people_engaged', 'engagements'],
   facebook: ['views', 'engagements'],
 }
+
+// How close each number is to a customer getting in touch (Kalam, 9 Nov). Enquired is the
+// last stage; enquiries are one entry for the whole page, not on each card (Kalam, 29 Oct).
+export type StageKey = 'seen' | 'engaged' | 'interested'
+const STAGES: { key: StageKey; label: string; metrics: string[] }[] = [
+  { key: 'seen', label: 'Seen', metrics: ['views'] },
+  { key: 'engaged', label: 'Engaged', metrics: ['likes', 'comments'] },
+  { key: 'interested', label: 'Interested', metrics: ['saves', 'clicks', 'shares'] },
+]
 
 const LABEL: Record<string, string> = {
   views: 'Views',
@@ -85,6 +111,7 @@ const LABEL: Record<string, string> = {
   saves: 'Saves',
   clicks: 'Clicks',
   engagements: 'Engagements',
+  people_engaged: 'People who engaged',
 }
 // Facebook's "likes" from Zernio count every reaction (checked 1 Nov: 1 like and 1 "haha"
 // came back as 2), so they are called what Facebook calls them.
@@ -132,6 +159,23 @@ export function formatPeriod(period: Dashboard['period']): string {
   return from && to ? `${from} – ${to}` : ''
 }
 
+// "Last 15 days, 26 Oct – 9 Nov": the length comes from the period itself, so the page can
+// never say a different number of days from the one the numbers cover.
+export function periodLabel(period: Dashboard['period']): string {
+  const dates = formatPeriod(period)
+  if (!dates) return ''
+  const days = Math.round((Date.parse(`${period.to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`)) / 86_400_000) + 1
+  return `Last ${plural(days, 'day', 'days')}, ${dates}`
+}
+
+// A moment's calendar day ("2 Nov"), in the viewer's time zone unless one is given.
+export function formatDate(iso: string | null | undefined, timeZone?: string): string | null {
+  if (!iso) return null
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return null
+  return parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone })
+}
+
 function rows(keys: string[], counts: Counts, labels: Record<string, string>): Row[] {
   return keys.map(key => ({ key, label: labels[key] ?? LABEL[key] ?? key, value: formatCount(counts[key]) }))
 }
@@ -142,6 +186,21 @@ export function totalRows(platform: Platform, group: Group): Row[] {
   if (!Object.keys(group.totals).length) return []
   const keys = POST_METRICS[platform].filter(key => key !== 'reach')
   return rows(keys, group.totals, PLATFORM_LABELS[platform])
+}
+
+// The same totals, under the stage each belongs to. A stage with none of this platform's
+// numbers is left out (Facebook has no saves, Instagram no clicks).
+export type Stage = { key: StageKey; label: string; rows: Row[] }
+
+export function stageRows(platform: Platform, group: Group): Stage[] {
+  const all = totalRows(platform, group)
+  // Within a stage, in the stage's own order: the stronger sign of interest first.
+  return STAGES
+    .map(stage => ({
+      key: stage.key, label: stage.label,
+      rows: stage.metrics.flatMap(key => all.filter(row => row.key === key)),
+    }))
+    .filter(stage => stage.rows.length > 0)
 }
 
 export function accountRows(platform: Platform, account: Account): Row[] {
@@ -202,9 +261,30 @@ export function freshnessLine(card: PlatformCard, timeZone?: string): string | n
 
 export const delayedNote = (card: PlatformCard) => (card.delayed ? 'Some numbers may still change.' : null)
 
+// What each platform calls its kinds of post, singular and plural.
+const KIND_NAMES: Record<string, [string, string]> = {
+  image: ['photo', 'photos'],
+  carousel: ['carousel', 'carousels'],
+  video: ['video', 'videos'],
+  reel: ['reel', 'reels'],
+  text: ['text post', 'text posts'],
+}
+
+export function kindName(kind: string | null | undefined, many = false): string {
+  if (!kind) return many ? 'posts' : 'post'
+  const known = KIND_NAMES[kind]
+  if (known) return known[many ? 1 : 0]
+  return many ? `${kind} posts` : `${kind} post`
+}
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 export type PostView = {
   id: string
   when: string
+  kind: string
+  picture: string | null
+  alt: string
   caption: string
   origin: string
   status: string | null
@@ -217,6 +297,9 @@ export function postView(platform: Platform, post: Post, timeZone?: string): Pos
   return {
     id: post.post_id,
     when: formatWhen(post.published_at, timeZone) ?? 'Date unknown',
+    kind: capitalise(kindName(post.media_type)),
+    picture: safeImage(post.thumbnail),
+    alt: postAlt(platform, post, timeZone),
     caption: post.caption ?? 'No caption',
     origin: GROUP_LABEL[post.origin],
     status: counting ? 'Still being counted' : null,
@@ -236,6 +319,24 @@ export function safeLink(url: string | null): string | null {
   } catch {
     return null
   }
+}
+
+// The post's picture comes from the platform through Zernio, so it is not trusted either:
+// only an https address is shown.
+export function safeImage(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+// Words for the picture, for screen readers: "Instagram photo from 2 Nov".
+export function postAlt(platform: Platform, post: Post, timeZone?: string): string {
+  const day = formatDate(post.published_at, timeZone)
+  return `${PLATFORM_LABEL[platform]} ${kindName(post.media_type)}${day ? ` from ${day}` : ''}`
 }
 
 export const isPlatform = (value: string | undefined): value is Platform =>
@@ -278,6 +379,7 @@ const UNREADABLE = 'The server answered, but not with insights we can read.'
 function isCard(c: Partial<PlatformCard> | null | undefined): c is PlatformCard {
   return !!c && typeof c === 'object' && isPlatform(c.platform) && CARD_STATES.includes(c.state as CardState)
     && GROUPS.every(g => !!c.groups?.[g]) && !!c.account && Array.isArray(c.notes)
+    && Array.isArray(c.highlights)
 }
 
 export function parseDashboard(body: unknown): Dashboard {

@@ -135,7 +135,7 @@ def test_the_dashboard_shows_the_named_accounts_real_numbers(client, fake, clock
     r = client.get("/api/insights")
     assert r.status_code == 200
     body = r.json()
-    assert body["period"] == {"from": "2026-10-03", "to": "2026-11-01"}
+    assert body["period"] == {"from": "2026-10-18", "to": "2026-11-01"}   # 15 days (Kalam, 9 Nov)
     assert [c["platform"] for c in body["platforms"]] == ["instagram", "facebook"]
     assert body["platforms"][0]["state"] == "not_connected"
     card = facebook(body)
@@ -202,13 +202,13 @@ def test_a_failure_with_nothing_older_says_unavailable_with_no_numbers(client, f
 
 
 def test_a_new_day_fetches_again_even_when_the_numbers_are_minutes_old(client, fake, clock, facebook_only):
-    # Fetched at 23:55, reloaded at 00:01: still fresh by age, but for yesterday's 30 days.
+    # Fetched at 23:55, reloaded at 00:01: still fresh by age, but for yesterday's 15 days.
     clock.now = datetime(2026, 11, 1, 23, 55, tzinfo=timezone.utc)
     client.get("/api/insights")
     asked = len(fake.calls)
     clock.now = datetime(2026, 11, 2, 0, 1, tzinfo=timezone.utc)
     body = client.get("/api/insights").json()
-    assert body["period"] == {"from": "2026-10-04", "to": "2026-11-02"}
+    assert body["period"] == {"from": "2026-10-19", "to": "2026-11-02"}
     assert len(fake.calls) > asked
     assert facebook(body)["fetched_at"] == "2026-11-02T00:01:00Z"
 
