@@ -4,6 +4,7 @@ import {
   ShieldCheck, Users, type LucideIcon,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
+import { DemoVideo } from '@/components/landing/DemoVideo'
 import { HeroPreview } from '@/components/landing/HeroPreview'
 import { LandingHeader } from '@/components/landing/LandingHeader'
 import { Reveal } from '@/components/landing/Reveal'
@@ -16,7 +17,8 @@ import {
 
 // The landing page at "/", in Sadaf's theme (index.css; rules in DESIGN.md). The words are in
 // content/landing.ts; this file only lays them out. Its structure follows the old branch's
-// landing page: hero, who it's for, how it works, features, trust, FAQ, a closing call.
+// landing page: hero, who it's for, how it works, the demo video, features, trust, FAQ, a
+// closing call.
 
 const FEATURE_ICON: Record<string, LucideIcon> = {
   posts: PenLine, listings: Package, insights: ChartColumn, enquiries: MessageCircle, crm: Users, voice: Phone,
@@ -35,6 +37,7 @@ export function LandingPage() {
         <Hero />
         <BusinessStrip />
         <HowItWorks />
+        <DemoVideo />
         <Features />
         <Trust />
         <Questions />

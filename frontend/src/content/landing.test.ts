@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as landing from './landing'
-import { BUSINESS_TYPES, CLOSING, FAQ, FEATURES, HERO, KNOWN_PAGES, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
+import { BUSINESS_TYPES, CLOSING, DEMO, FAQ, FEATURES, HERO, KNOWN_PAGES, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
 
 // Every string on the page, wherever it sits in the content file.
 function allText(value: unknown): string[] {
@@ -35,6 +35,14 @@ describe('the landing page copy', () => {
 
   it('describes the product in the future tense while nothing is available', () => {
     if (FEATURES.every(f => f.status === 'coming_soon')) expect(HERO.body).toMatch(/\bwill\b/)
+  })
+
+  it('introduces the demo video as a concept preview while nothing is available', () => {
+    if (FEATURES.every(f => f.status === 'coming_soon')) {
+      expect(DEMO.body).toMatch(/concept preview/i)
+      expect(DEMO.body).toMatch(/in development/i)
+      expect(DEMO.label).toMatch(/concept preview/i)
+    }
   })
 })
 
