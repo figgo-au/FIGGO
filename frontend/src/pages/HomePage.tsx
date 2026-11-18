@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Logo } from '@/components/brand/Logo'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
@@ -80,7 +81,8 @@ export function HomePage() {
   return (
     <main className="flex min-h-svh items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md rounded-xl border bg-card p-8 shadow-sm">
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">{brand.name}</h1>
+        {/* The FIGGO logo; its alt text ("FIGGO") is the heading's name for screen readers. */}
+        <h1><Logo size="large" /></h1>
         <p className="mt-1 text-lg text-brand">{brand.tagline}</p>
         <p className="mt-4 text-muted-foreground">{brand.description}</p>
 

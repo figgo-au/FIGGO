@@ -14,8 +14,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       <Backdrop />
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6">
         <Link to="/" aria-label={`${brand.name} home`} className="flex items-center gap-3 rounded-md">
-          <Logo size="large" className="font-display text-primary" />
-          <span className="hidden text-[11px] font-medium tracking-[0.2em] text-muted-foreground uppercase sm:inline">
+          <Logo size="large" />
+          {/* mt-2.5: the logo's fig leaf makes the picture taller than its letters, so
+              centring on the picture put this line 5px above the middle of "IGGO" (measured,
+              18 Nov). In a centred row, a top margin moves it down by half its size. */}
+          <span className="mt-2.5 hidden text-[11px] font-medium tracking-[0.2em] text-muted-foreground uppercase sm:inline">
             {brand.tagline}
           </span>
         </Link>
