@@ -3,8 +3,10 @@ import { Check, Inbox, PenLine, Plus } from 'lucide-react'
 import { FacebookMark, InstagramMark } from '@/components/landing/SocialMarks'
 import { brand } from '@/config/brand'
 
-// Floating "app preview" cards beside the headline, after Sadaf's samples. Decoration: the
-// headline says what FIGGO does, so these are hidden from screen readers. They show what
+// Floating "app preview" cards, after Sadaf's samples, on the log-in and sign-up pages
+// (AuthFrame). They were beside the landing page's headline too, until the demo video took
+// that place (Sadaf, 18 Nov). Decoration: the words beside them say what FIGGO does, so
+// these are hidden from screen readers. They show what
 // FIGGO will look like, with made-up example words and no numbers, and say "Example".
 export function HeroPreview() {
   return (

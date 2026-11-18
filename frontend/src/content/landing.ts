@@ -68,14 +68,12 @@ export const STEPS: Step[] = [
 ]
 
 // The demo video (made by Sadaf and Rahman, 13 Nov). The video itself says "Concept preview —
-// features in development", so the words around it say the same: nothing in it is available
-// yet. The file sits in the repo for now (assets/landing/); YouTube later (Kalam, 13 Nov).
+// features in development", so the line under it says the same: nothing in it is available
+// yet. It is at the top of the page, beside the headline (Sadaf, 18 Nov). The file sits in
+// the repo for now (assets/landing/); YouTube later (Kalam, 13 Nov).
 export const DEMO = {
-  eyebrow: 'See it in action',
-  title: 'Meet FIGGO',
-  body:
-    'A short look at what FIGGO is being built to do: create, publish, monitor and grow. ' +
-    'It is a concept preview, so the features in it are still in development.',
+  // The line under the video.
+  note: 'Concept preview · features in development',
   // What a screen reader says the video is.
   label: 'FIGGO concept preview video',
   // For a browser that can't play it.

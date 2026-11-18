@@ -5,7 +5,6 @@ import {
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { DemoVideo } from '@/components/landing/DemoVideo'
-import { HeroPreview } from '@/components/landing/HeroPreview'
 import { LandingHeader } from '@/components/landing/LandingHeader'
 import { Reveal } from '@/components/landing/Reveal'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -17,8 +16,8 @@ import {
 
 // The landing page at "/", in Sadaf's theme (index.css; rules in DESIGN.md). The words are in
 // content/landing.ts; this file only lays them out. Its structure follows the old branch's
-// landing page: hero, who it's for, how it works, the demo video, features, trust, FAQ, a
-// closing call.
+// landing page: hero (with the demo video), who it's for, how it works, features, trust, FAQ,
+// a closing call.
 
 const FEATURE_ICON: Record<string, LucideIcon> = {
   posts: PenLine, listings: Package, insights: ChartColumn, enquiries: MessageCircle, crm: Users, voice: Phone,
@@ -37,7 +36,6 @@ export function LandingPage() {
         <Hero />
         <BusinessStrip />
         <HowItWorks />
-        <DemoVideo />
         <Features />
         <Trust />
         <Questions />
@@ -56,7 +54,7 @@ function Hero() {
         <div className="glow-blob absolute -top-32 -left-40 size-105 rounded-full bg-leaf-soft blur-3xl" />
         <div className="glow-blob absolute top-40 -right-40 size-115 rounded-full bg-fig-soft/60 blur-3xl" style={{ animationDelay: '-8s' }} />
       </div>
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-14 pb-16 sm:px-6 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:pb-24">
+      <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-16 sm:px-6 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:gap-12 lg:pt-10 lg:pb-24">
         <Reveal>
           <p className="inline-flex rounded-full border border-fig/20 bg-card/70 px-3 py-1 text-xs font-semibold tracking-[0.14em] text-fig uppercase">
             {HERO.eyebrow}
@@ -74,8 +72,18 @@ function Hero() {
             <a href={HERO.secondary.href} className={buttonVariants({ variant: 'outline', size: 'lg' })}>{HERO.secondary.label}</a>
           </div>
         </Reveal>
-        <Reveal delay={150}>
-          <HeroPreview />
+        {/* The demo video, where the example cards and the floating fig were (Sadaf, 18 Nov;
+            the log-in and sign-up pages keep those). On a computer the whole video, and the
+            line under it, fits on the first screen: its width also follows the screen's
+            height, after the header and the space above. On a phone it comes after the
+            buttons. The width is never a share of the column on a computer: the browser
+            would then size by the media itself (540 px cover, 720 px video) and the video
+            moved when it started playing (13 Nov). */}
+        <Reveal delay={150}
+          className="relative isolate mx-auto w-[min(100%,22rem,calc((100dvh-8rem)*9/16))] lg:w-[min(22rem,calc((100dvh-10.5rem)*9/16))]">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-6 -right-20 -z-10 size-72 rounded-full bg-fig-soft/80 blur-2xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-4 -left-20 -z-10 size-64 rounded-full bg-leaf-soft blur-2xl" />
+          <DemoVideo />
         </Reveal>
       </div>
     </section>

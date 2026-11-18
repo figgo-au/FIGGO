@@ -39,8 +39,8 @@ describe('the landing page copy', () => {
 
   it('introduces the demo video as a concept preview while nothing is available', () => {
     if (FEATURES.every(f => f.status === 'coming_soon')) {
-      expect(DEMO.body).toMatch(/concept preview/i)
-      expect(DEMO.body).toMatch(/in development/i)
+      expect(DEMO.note).toMatch(/concept preview/i)
+      expect(DEMO.note).toMatch(/in development/i)
       expect(DEMO.label).toMatch(/concept preview/i)
     }
   })

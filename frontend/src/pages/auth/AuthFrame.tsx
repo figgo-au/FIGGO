@@ -6,7 +6,8 @@ import { brand } from '@/config/brand'
 
 // The shared frame for every account screen (sign up, log in; password reset as it
 // arrives): the form on the left, and on wide screens a soft panel on the right with the
-// landing page's picture of FIGGO (the fig and the example cards) and the tagline under it,
+// picture of FIGGO that used to top the landing page (the fig and the example cards; the
+// landing page has the demo video there since 18 Nov) and the tagline under it,
 // all on one column. No big green surface (Kalam, 7 Nov: the green panel, like the green
 // sidebar, was too heavy, and the fig floated aligned to nothing). Always light: these pages
 // are part of the brand's first impression (DESIGN.md, "Dark theme").
