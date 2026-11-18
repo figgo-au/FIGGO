@@ -75,11 +75,22 @@ describe('dates', () => {
     expect(formatPeriod({ from: '2026-10-03', to: '2026-11-01' })).toBe('3 Oct – 1 Nov')
   })
 
-  it('says how many days the period covers, from the period itself', () => {
-    expect(periodLabel({ from: '2026-10-26', to: '2026-11-09' })).toBe('Last 15 days, 26 Oct – 9 Nov')
-    expect(periodLabel({ from: '2026-10-03', to: '2026-11-01' })).toBe('Last 30 days, 3 Oct – 1 Nov')
-    expect(periodLabel({ from: '2026-11-09', to: '2026-11-09' })).toBe('Last 1 day, 9 Nov – 9 Nov')
-    expect(periodLabel({ from: 'soon', to: '2026-11-09' })).toBe('')
+  it('says how many days a ready-made period covers, from the period itself', () => {
+    expect(periodLabel({ from: '2026-11-03', to: '2026-11-09', preset: '7d' })).toBe('Last 7 days, 3 Nov – 9 Nov')
+    expect(periodLabel({ from: '2026-10-03', to: '2026-11-01', preset: '30d' })).toBe('Last 30 days, 3 Oct – 1 Nov')
+    expect(periodLabel({ from: 'soon', to: '2026-11-09', preset: '7d' })).toBe('')
+  })
+
+  it('labels own dates as dates, with their length (FIGG-29)', () => {
+    expect(periodLabel({ from: '2026-10-01', to: '2026-10-31', preset: null })).toBe('1 Oct – 31 Oct (31 days)')
+    expect(periodLabel({ from: '2026-11-09', to: '2026-11-09', preset: null })).toBe('9 Nov – 9 Nov (1 day)')
+  })
+
+  it('adds the years when the period is not all in this year', () => {
+    expect(periodLabel({ from: '2025-11-20', to: '2025-11-30', preset: null, latest: '2026-11-18' }))
+      .toBe('20 Nov 2025 – 30 Nov 2025 (11 days)')
+    expect(formatPeriod({ from: '2025-12-20', to: '2026-01-10', latest: '2026-11-18' })).toBe('20 Dec 2025 – 10 Jan 2026')
+    expect(formatPeriod({ from: '2026-10-01', to: '2026-10-31', latest: '2026-11-18' })).toBe('1 Oct – 31 Oct')
   })
 })
 
@@ -123,6 +134,9 @@ describe('a ready card', () => {
   it('shows the whole-account figures with the day they go up to', () => {
     const card = facebookCard()
     expect(accountHeading(card.account)).toBe('Whole account, up to 30 Oct')
+    // With the period: which days exactly (FIGG-29).
+    expect(accountHeading(card.account, { from: '2026-10-03' })).toBe('Whole account, 3 Oct – 30 Oct')
+    expect(accountHeading({ ...card.account, up_to: null }, { from: '2026-10-03' })).toBe('Whole account')
     expect(accountRows('facebook', card.account)).toEqual([
       { key: 'views', label: 'Views', value: '33' },
       { key: 'engagements', label: 'Engagements', value: '12' },
@@ -306,9 +320,14 @@ describe('one post', () => {
   })
 })
 
+const PERIOD = {
+  from: '2026-10-03', to: '2026-11-01', preset: '30d', default_preset: '30d',
+  earliest: '2025-11-03', latest: '2026-11-01', max_days: 90, time_zone: 'Australia/Sydney',
+}
+
 describe('loading the dashboard', () => {
   const dashboard = () => ({
-    period: { from: '2026-10-03', to: '2026-11-01' },
+    period: { ...PERIOD },
     platforms: [facebookCard({ platform: 'instagram', state: 'not_connected' }), facebookCard()],
     enquiries: { state: 'not_available', message: 'Enquiries will show here once FIGGO can record them.' },
   })
@@ -322,6 +341,8 @@ describe('loading the dashboard', () => {
     ['nothing', null],
     ['a web page', '<!doctype html>'],
     ['no period', { ...dashboard(), period: undefined }],
+    ['a period without its limits', { ...dashboard(), period: { from: '2026-10-03', to: '2026-11-01' } }],
+    ['a period with an unreadable length limit', { ...dashboard(), period: { ...PERIOD, max_days: '90' } }],
     ['an unknown platform', { ...dashboard(), platforms: [facebookCard({ platform: 'tiktok' as never })] }],
     ['a platform named like a built-in', { ...dashboard(), platforms: [facebookCard({ platform: 'toString' as never })] }],
     ['an unknown card state', { ...dashboard(), platforms: [facebookCard({ state: 'great' as never })] }],
@@ -335,6 +356,11 @@ describe('loading the dashboard', () => {
   it('says when no accounts are set up, in the server\'s words', () => {
     const problem = describeLoadError(new ApiError("Insights aren't connected to any accounts on this server yet.", 503, null))
     expect(problem).toEqual({ kind: 'not_set_up', message: "Insights aren't connected to any accounts on this server yet." })
+  })
+
+  it("says when the server can't use the period, in the server's words (FIGG-29)", () => {
+    const problem = describeLoadError(new ApiError('The start date must be on or before the end date.', 400, null))
+    expect(problem).toEqual({ kind: 'bad_period', message: 'The start date must be on or before the end date.' })
   })
 
   it('treats any other server error as the server being down', () => {
@@ -408,7 +434,7 @@ describe('the posts page', () => {
     expect(postView('facebook', { ...post('x', null), url: 'javascript:alert(1)' }).url).toBeNull()
   })
 
-  const detail = () => ({ ...facebookCard(), posts: [post('p1', '2026-10-28T21:18:49Z')] })
+  const detail = () => ({ ...facebookCard(), period: { ...PERIOD }, posts: [post('p1', '2026-10-28T21:18:49Z')] })
 
   it("accepts one platform's answer as it is", () => {
     const body = detail()
@@ -417,7 +443,8 @@ describe('the posts page', () => {
 
   it.each([
     ['another platform than the one asked for', 'instagram' as const, detail()],
-    ['no posts list', 'facebook' as const, { ...facebookCard() }],
+    ['no posts list', 'facebook' as const, { ...facebookCard(), period: { ...PERIOD } }],
+    ['no period', 'facebook' as const, { ...detail(), period: undefined }],
     ['a post with an unknown origin', 'facebook' as const, { ...detail(), posts: [{ ...post('p', null), origin: 'mars' }] }],
     ['a post with no numbers object', 'facebook' as const, { ...detail(), posts: [{ ...post('p', null), metrics: null }] }],
   ])('refuses %s', (_, platform, body) => {

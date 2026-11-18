@@ -8,6 +8,7 @@
 // - Older numbers always say when they were fetched and why they couldn't be updated.
 
 import { ApiError, api } from '@/lib/api'
+import type { Period } from '@/lib/period'
 
 export type Platform = 'instagram' | 'facebook'
 export type CardState = 'fetching' | 'not_connected' | 'unavailable' | 'no_posts' | 'counting' | 'ready'
@@ -62,10 +63,10 @@ export type PlatformCard = {
   notes: string[]
 }
 
-export type PlatformDetail = PlatformCard & { posts: Post[] }
+export type PlatformDetail = PlatformCard & { period: Period; posts: Post[] }
 
 export type Dashboard = {
-  period: { from: string; to: string }
+  period: Period
   platforms: PlatformCard[]
   enquiries: { state: 'not_available'; message: string }
 }
@@ -134,12 +135,12 @@ export function formatCount(value: number | null | undefined): string {
 }
 
 // A calendar day from the server ("2026-10-30"). It is a date, not a moment, so it is shown
-// as written, whatever the viewer's time zone.
-export function formatDay(day: string | null | undefined): string | null {
+// as written, whatever the viewer's time zone. With the year when asked ("30 Oct 2025").
+export function formatDay(day: string | null | undefined, withYear = false): string | null {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
   const parsed = new Date(`${day}T00:00:00Z`)
   if (Number.isNaN(parsed.getTime())) return null
-  return parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(withYear && { year: 'numeric' }) })
 }
 
 // A moment from the server ("2026-11-01T08:48:25Z"), in the viewer's time zone unless one is
@@ -153,19 +154,26 @@ export function formatWhen(iso: string | null | undefined, timeZone?: string): s
   })
 }
 
-export function formatPeriod(period: Dashboard['period']): string {
-  const from = formatDay(period.from)
-  const to = formatDay(period.to)
+type PeriodDays = Pick<Period, 'from' | 'to'> & Partial<Pick<Period, 'preset' | 'latest'>>
+
+// "3 Oct – 1 Nov". With years when the period isn't all in this year (`latest` is today), so
+// own dates from last November can't be read as this November's.
+export function formatPeriod(period: PeriodDays): string {
+  const thisYear = (period.latest ?? period.to).slice(0, 4)
+  const withYear = period.from.slice(0, 4) !== thisYear || period.to.slice(0, 4) !== thisYear
+  const from = formatDay(period.from, withYear)
+  const to = formatDay(period.to, withYear)
   return from && to ? `${from} – ${to}` : ''
 }
 
-// "Last 15 days, 26 Oct – 9 Nov": the length comes from the period itself, so the page can
-// never say a different number of days from the one the numbers cover.
-export function periodLabel(period: Dashboard['period']): string {
+// "Last 30 days, 20 Oct – 18 Nov" for a ready-made period; "1 Oct – 31 Oct (31 days)" for
+// own dates. The length comes from the period itself, so the page can never say a different
+// number of days from the one the numbers cover.
+export function periodLabel(period: PeriodDays): string {
   const dates = formatPeriod(period)
   if (!dates) return ''
   const days = Math.round((Date.parse(`${period.to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`)) / 86_400_000) + 1
-  return `Last ${plural(days, 'day', 'days')}, ${dates}`
+  return period.preset ? `Last ${plural(days, 'day', 'days')}, ${dates}` : `${dates} (${plural(days, 'day', 'days')})`
 }
 
 // A moment's calendar day ("2 Nov"), in the viewer's time zone unless one is given.
@@ -207,10 +215,13 @@ export function accountRows(platform: Platform, account: Account): Row[] {
   return rows(ACCOUNT_METRICS[platform], account.figures, { ...PLATFORM_LABELS[platform], ...ACCOUNT_LABELS[platform] })
 }
 
-// Whole-account figures cover only days the platform has finished counting, so they say up to when.
-export function accountHeading(account: Account): string {
+// Whole-account figures cover only days the platform has finished counting, so they say
+// which days: from the period's first day up to the last counted one.
+export function accountHeading(account: Account, period?: Pick<Period, 'from'>): string {
   const upTo = formatDay(account.up_to)
-  return upTo ? `Whole account, up to ${upTo}` : 'Whole account'
+  if (!upTo) return 'Whole account'
+  const from = period && formatDay(period.from)
+  return from ? `Whole account, ${from} – ${upTo}` : `Whole account, up to ${upTo}`
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`
@@ -376,6 +387,14 @@ const CARD_STATES: CardState[] = ['fetching', 'not_connected', 'unavailable', 'n
 // a card the screen can't read must fail loudly, not show half its numbers.
 const UNREADABLE = 'The server answered, but not with insights we can read.'
 
+// The period and its limits: the picker relies on every one of them.
+function isPeriod(p: Partial<Period> | null | undefined): p is Period {
+  return !!p && typeof p === 'object'
+    && [p.from, p.to, p.earliest, p.latest, p.time_zone].every(v => typeof v === 'string')
+    && typeof p.max_days === 'number' && (p.preset === null || typeof p.preset === 'string')
+    && typeof p.default_preset === 'string'
+}
+
 function isCard(c: Partial<PlatformCard> | null | undefined): c is PlatformCard {
   return !!c && typeof c === 'object' && isPlatform(c.platform) && CARD_STATES.includes(c.state as CardState)
     && GROUPS.every(g => !!c.groups?.[g]) && !!c.account && Array.isArray(c.notes)
@@ -385,7 +404,7 @@ function isCard(c: Partial<PlatformCard> | null | undefined): c is PlatformCard 
 export function parseDashboard(body: unknown): Dashboard {
   const d = body as Partial<Dashboard> | null
   const ok = !!d && typeof d === 'object'
-    && typeof d.period?.from === 'string' && typeof d.period?.to === 'string'
+    && isPeriod(d.period)
     && Array.isArray(d.platforms) && d.platforms.every(isCard)
     && typeof d.enquiries?.message === 'string'
   if (!ok) throw new Error(UNREADABLE)
@@ -396,7 +415,7 @@ export function parseDashboard(body: unknown): Dashboard {
 export function parsePlatformDetail(body: unknown, platform: Platform): PlatformDetail {
   const d = body as Partial<PlatformDetail> | null
   const posts = d?.posts
-  const ok = isCard(d) && d.platform === platform && Array.isArray(posts)
+  const ok = isPeriod(d?.period) && isCard(d) && d.platform === platform && Array.isArray(posts)
     && posts.every(p => !!p && typeof p.post_id === 'string' && (p.origin === 'figgo' || p.origin === 'elsewhere')
       && (p.state === 'counting' || p.state === 'ready') && !!p.metrics && typeof p.metrics === 'object')
   if (!ok) throw new Error(UNREADABLE)
@@ -408,21 +427,25 @@ function withTimeout(signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
-export async function fetchDashboard(signal?: AbortSignal): Promise<Dashboard> {
-  return parseDashboard(await api<unknown>('/api/insights', { signal: withTimeout(signal) }))
+// `query` is the period part of the address (lib/period.ts, periodQuery): "" or "?range=7d"...
+export async function fetchDashboard(query: string, signal?: AbortSignal): Promise<Dashboard> {
+  return parseDashboard(await api<unknown>(`/api/insights${query}`, { signal: withTimeout(signal) }))
 }
 
-export async function fetchPlatform(platform: Platform, signal?: AbortSignal): Promise<PlatformDetail> {
-  return parsePlatformDetail(await api<unknown>(`/api/insights/${platform}`, { signal: withTimeout(signal) }), platform)
+export async function fetchPlatform(platform: Platform, query: string, signal?: AbortSignal): Promise<PlatformDetail> {
+  return parsePlatformDetail(await api<unknown>(`/api/insights/${platform}${query}`, { signal: withTimeout(signal) }), platform)
 }
 
 // Why the page has no numbers, in words for the person looking at it. "not_set_up" is the
-// server saying no accounts are named (503); anything else is the server or the network.
-export type LoadProblem = { kind: 'not_set_up' | 'down'; message: string }
+// server saying no accounts are named (503); "bad_period" is a period it can't use (400,
+// e.g. dates typed into the address), and its message says why; anything else is the server
+// or the network.
+export type LoadProblem = { kind: 'not_set_up' | 'bad_period' | 'down'; message: string }
 
 export function describeLoadError(error: unknown): LoadProblem {
   if (error instanceof ApiError) {
-    return { kind: error.status === 503 ? 'not_set_up' : 'down', message: error.message }
+    const kind = error.status === 503 ? 'not_set_up' : error.status === 400 ? 'bad_period' : 'down'
+    return { kind, message: error.message }
   }
   if (error instanceof DOMException && error.name === 'TimeoutError') {
     return { kind: 'down', message: `The server did not answer within ${TIMEOUT_MS / 1000} seconds.` }

@@ -16,17 +16,23 @@ snapshot.what_to_show decides what is shown, including older numbers after a fai
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import config
-from insights import schema, snapshot
+from insights import snapshot
 from insights.performance import PLATFORMS
+from insights.period import Period
 
 # How long fetched numbers are reused before asking Zernio again: page reloads during a demo
 # don't call Zernio each time. A failed fetch is tried again sooner.
 FRESH_FOR = timedelta(minutes=15)
 RETRY_AFTER_FAILURE = timedelta(minutes=1)
+# Numbers are kept per reporting period (FIGG-29), so switching between periods doesn't ask
+# Zernio again. At most this many periods per platform; the one used longest ago goes first,
+# so custom periods can't fill the server's memory.
+MAX_KEPT_PERIODS = 8
 
 
 class NotSetUp(Exception):
@@ -50,29 +56,34 @@ def accounts() -> dict[str, set[str]]:
 
 @dataclass
 class _Kept:
-    period: tuple[date, date]
+    period: Period
     newest: snapshot.Snapshot | None = None
     last_good: snapshot.Snapshot | None = None
 
 
-_kept: dict[str, _Kept] = {}
+# Per platform, per period (Period.key: "30d", or a custom period's dates).
+_kept: dict[str, OrderedDict[str, _Kept]] = {p: OrderedDict() for p in PLATFORMS}
 # One lock per platform: a slow Instagram fetch doesn't hold up Facebook, and two page loads
 # at once don't both call Zernio for the same platform.
 _locks = {p: threading.Lock() for p in PLATFORMS}
 
 
-def shown(platform: str, account_ids: set[str], now: datetime) -> snapshot.Shown | None:
-    """What the dashboard shows for one platform, fetching only when the kept numbers are
-    too old (or for another period: the 15 days move on at midnight UTC)."""
-    period = schema.default_period(now.date())
+def shown(platform: str, account_ids: set[str], period: Period, now: datetime) -> snapshot.Shown | None:
+    """What the dashboard shows for one platform and period, fetching only when the kept
+    numbers are too old (or the period has moved on: "last 30 days" moves at Sydney midnight)."""
     with _locks[platform]:
-        kept = _kept.get(platform)
+        kept_by_period = _kept[platform]
+        kept = kept_by_period.get(period.key)
         if kept is None or kept.period != period:
-            # A new period starts afresh, but the last good card is still worth showing
-            # (marked with its fetch time) if the first fetch of the new period fails.
-            kept = _kept[platform] = _Kept(period, last_good=kept.last_good if kept else None)
+            # A ready-made period that moved on at midnight starts afresh, but its last good
+            # card is still worth showing (marked with its fetch time) if the first fetch of
+            # the new days fails. Never another period's card: those are different numbers.
+            kept = kept_by_period[period.key] = _Kept(period, last_good=kept.last_good if kept else None)
+        kept_by_period.move_to_end(period.key)
+        while len(kept_by_period) > MAX_KEPT_PERIODS:
+            kept_by_period.popitem(last=False)
         if _due(kept.newest, now):
-            kept.newest = snapshot.take(platform, account_ids, *period, now)
+            kept.newest = snapshot.take(platform, account_ids, period.since, period.until, now)
             if snapshot.is_good(kept.newest):
                 kept.last_good = kept.newest
         return snapshot.what_to_show(kept.last_good, kept.newest)
@@ -87,7 +98,8 @@ def _due(newest: snapshot.Snapshot | None, now: datetime) -> bool:
 
 def forget() -> None:
     """Drop every kept card (tests start from nothing)."""
-    _kept.clear()
+    for kept_by_period in _kept.values():
+        kept_by_period.clear()
 
 
-__all__ = ["FRESH_FOR", "RETRY_AFTER_FAILURE", "NotSetUp", "accounts", "shown", "forget"]
+__all__ = ["FRESH_FOR", "MAX_KEPT_PERIODS", "RETRY_AFTER_FAILURE", "NotSetUp", "accounts", "shown", "forget"]

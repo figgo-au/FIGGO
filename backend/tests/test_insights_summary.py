@@ -45,6 +45,7 @@ class FakeZernio:
     def __init__(self, posts_reply, account_reply):
         self.posts_reply, self.account_reply = posts_reply, account_reply
         self.calls: list[tuple] = []
+        self.post_dates: list[tuple] = []          # (fromDate, toDate) of each post-list call
 
     def _answer(self, reply, page=1):
         if isinstance(reply, z.InsightsError):
@@ -53,8 +54,9 @@ class FakeZernio:
             return copy.deepcopy(reply[page - 1])
         return copy.deepcopy(reply)
 
-    def posts(self, platform, account_id, since, *, page=1, limit=50):
+    def posts(self, platform, account_id, since, until=None, *, page=1, limit=50):
         self.calls.append(("posts", platform, account_id, page))
+        self.post_dates.append((since, until))
         return self._answer(self.posts_reply, page)
 
     def account(self, account_id, since, until):
@@ -178,7 +180,7 @@ def test_a_failing_platform_gets_a_plain_message_and_no_numbers(use, kind):
 
 
 def test_instagram_down_does_not_hide_facebook(monkeypatch):
-    def posts(platform, account_id, since, *, page=1, limit=50):
+    def posts(platform, account_id, since, until=None, *, page=1, limit=50):
         if platform == "instagram":
             raise z.InsightsError("unavailable", "down")
         return copy.deepcopy(FB_LIST)
@@ -326,7 +328,12 @@ def test_a_period_with_no_settled_day_asks_nothing_and_shows_no_account_figures(
     assert card.account == {"views": None, "engagements": None}   # "—", never 0
     assert card.account_until is None
     assert any("still being counted" in n for n in card.notes)
-    assert card.groups["all"].totals["views"] == 40                  # the settled posts still show
+    # The posts still show without the account figures: the one published in the period
+    # (23 Oct) is there, still counting. (Until FIGG-29 this said 40 views: those were the
+    # 15 Oct post's, outside this period; the fake Zernio doesn't filter by date, and the
+    # code used to rely on Zernio for that.)
+    assert card.state == "counting"
+    assert (card.groups["all"].posts_counting, card.groups["all"].posts_ready) == (1, 0)
 
 
 def test_zernios_standing_delay_notice_alone_does_not_mark_the_card_delayed(use):
@@ -388,3 +395,66 @@ def test_a_busy_account_stops_after_four_pages_and_says_so(use):
     assert [c[3] for c in fake.calls if c[0] == "posts"] == [1, 2, 3, 4]
     assert card.truncated is True
     assert any("latest 200 posts" in n for n in card.notes)
+
+
+# --- the period (FIGG-29) ------------------------------------------------------------------------
+# NOW is 23 Oct 20:00 UTC, which is 24 Oct 07:00 in Sydney. The Instagram posts were published
+# 8 Oct 22:01-22:03 UTC (9 Oct in Sydney), 9 Oct 23:00 UTC (10 Oct) and 21 Oct 23:02 UTC (22 Oct).
+
+def test_only_posts_published_on_the_periods_sydney_days_count(use):
+    fake = use(IG_LIST, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, date(2026, 10, 9), date(2026, 10, 10), NOW)
+    assert sorted(p.published_at.isoformat()[:16] for p in card.posts) == [
+        "2026-10-08T22:01", "2026-10-08T22:02", "2026-10-08T22:03", "2026-10-09T23:00"]
+    # Zernio is asked for a day more on each side (its days are UTC days).
+    assert fake.post_dates == [(date(2026, 10, 8), date(2026, 10, 11))]
+
+
+def test_a_post_published_on_the_21st_in_utc_counts_on_the_22nd_in_sydney(use):
+    use(IG_LIST, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, date(2026, 10, 22), date(2026, 10, 22), NOW)
+    assert [p.published_at.isoformat()[:16] for p in card.posts] == ["2026-10-21T23:02"]
+    card = s.summarise("instagram", {IG_ACCOUNT}, date(2026, 10, 21), date(2026, 10, 21), NOW)
+    assert card.posts == [] and card.state == "no_posts"
+
+
+def test_a_period_ending_today_asks_zernio_for_no_end_date(use):
+    fake = use(IG_LIST, IG_ACCOUNT_BODY)
+    s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)            # UNTIL is today in Sydney
+    assert fake.post_dates == [(date(2026, 9, 23), None)]
+
+
+def test_a_post_with_no_publish_time_is_left_out(use):
+    listing = copy.deepcopy(IG_LIST)
+    listing["posts"][0]["publishedAt"] = None
+    use(listing, IG_ACCOUNT_BODY)
+    card = s.summarise("instagram", {IG_ACCOUNT}, SINCE, UNTIL, NOW)
+    assert len(card.posts) == 4
+
+
+def test_facebook_figures_for_90_days_come_in_two_parts_added_up(use):
+    fake = use(FB_LIST, FB_PAGE_BODY)                          # 120 views, 11 engagements a part
+    card = s.summarise("facebook", {FB_ACCOUNT}, date(2026, 7, 1), date(2026, 9, 28), NOW)
+    assert [c[2:] for c in fake.calls if c[0] == "account"] == [
+        (date(2026, 7, 1), date(2026, 9, 27)), (date(2026, 9, 28), date(2026, 9, 28))]   # 89 days + 1
+    assert card.account == {"views": 240, "engagements": 22}
+    assert card.account_until == date(2026, 9, 28)
+
+
+def test_a_figure_unknown_in_either_part_is_unknown_not_half_counted(use, monkeypatch):
+    use(FB_LIST, FB_PAGE_BODY)
+    unknown = copy.deepcopy(FB_PAGE_BODY)
+    del unknown["metrics"]["page_media_view"]
+    replies = iter([FB_PAGE_BODY, unknown])
+    monkeypatch.setattr(z, "facebook_page", lambda account_id, since, until: copy.deepcopy(next(replies)))
+    card = s.summarise("facebook", {FB_ACCOUNT}, date(2026, 7, 1), date(2026, 9, 28), NOW)
+    assert card.account == {"views": None, "engagements": 22}
+
+
+def test_instagram_figures_for_90_days_are_one_request_and_never_split(use):
+    fake = use(IG_LIST, IG_ACCOUNT_BODY)
+    s.summarise("instagram", {IG_ACCOUNT}, date(2026, 7, 1), date(2026, 9, 28), NOW)
+    assert [c[2:] for c in fake.calls if c[0] == "account"] == [(date(2026, 7, 1), date(2026, 9, 28))]
+    # Reach counts different people, so it can't be added up: longer is refused, not split.
+    with pytest.raises(ValueError, match="can't be added up"):
+        s.summarise("instagram", {IG_ACCOUNT}, date(2026, 7, 1), date(2026, 9, 29), NOW)

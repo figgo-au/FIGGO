@@ -20,6 +20,11 @@ split: the platforms report them only for the whole account.
 Account-wide figures follow the same rule as posts: they are asked for only up to the last
 whole day the platform has finished counting (Kalam, 29 Oct). The real Page insights showed
 why: 0 views and 0 engagements on a day whose posts already had likes and comments.
+
+The period (FIGG-29, insights/period.py): `since` and `until` are Sydney days. A post belongs
+to the period if it was published on one of them, and its numbers are all it has had since
+(Kalam, 18 Nov: option A; Zernio's per-day numbers are running totals, one call per post).
+Account-wide figures are the platform's own for those days, up to the last settled one.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
+from insights import period as periods
 from insights import zernio_analytics as zernio
 from insights.performance import (METRICS, ORIGINS, REPORTING_DELAY, PostPerformance, from_zernio,
                                   parse_time)
@@ -45,6 +51,14 @@ ACCOUNT_METRICS = {
                   "people_engaged": "accounts_engaged", "engagements": "total_interactions"},
     "facebook": {"views": "page_media_view", "engagements": "page_post_engagements"},
 }
+
+# The longest period Zernio gives account-wide figures for in one request (checked 18 Nov
+# 2026: Instagram 90 days, Facebook 89). A longer one is asked for in parts and added up,
+# which is right only where every figure is a count that adds up across days: Facebook's
+# views and engagements do; Instagram's reach and people engaged count different people, so
+# Instagram is never split (period.MAX_DAYS is 90, so it never needs to be).
+ACCOUNT_MAX_DAYS = {"instagram": 90, "facebook": 89}
+ACCOUNT_FIGURES_ADD_UP = {"facebook"}
 
 # What people read when a platform's numbers can't be fetched. Zernio's own wording stays in
 # the logs. Each says only what went wrong: the same sentence also explains why older numbers
@@ -116,6 +130,28 @@ def _account_numbers(platform: str, body: dict) -> dict[str, int | None]:
     return out
 
 
+def _account_figures(platform: str, account_id: str, since: date, until: date) -> dict[str, int | None]:
+    """The account-wide figures for since..until, asked for in parts no longer than Zernio
+    allows, and added up (a figure unknown in any part is unknown). Raises InsightsError."""
+    fetch = zernio.instagram_account if platform == "instagram" else zernio.facebook_page
+    parts = []
+    start = since
+    while start <= until:
+        end = min(until, start + timedelta(days=ACCOUNT_MAX_DAYS[platform] - 1))
+        parts.append((start, end))
+        start = end + timedelta(days=1)
+    if len(parts) > 1 and platform not in ACCOUNT_FIGURES_ADD_UP:
+        # A programming error, not a Zernio problem: period.MAX_DAYS should make it impossible.
+        raise ValueError(f"{platform} account figures can't be added up over {len(parts)} parts")
+    total: dict[str, int | None] | None = None
+    for start, end in parts:
+        numbers = _account_numbers(platform, fetch(account_id, start, end))
+        total = numbers if total is None else {
+            name: (total[name] + value if total[name] is not None and value is not None else None)
+            for name, value in numbers.items()}
+    return total or {name: None for name in ACCOUNT_METRICS[platform]}
+
+
 def summarise(platform: str, account_ids: set[str], since: date, until: date, now: datetime) -> PlatformSummary:
     """The card for one platform. Never raises for a Zernio problem: it becomes the card's
     state and message, so the other platforms' cards still show."""
@@ -127,15 +163,26 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
     failures: list[str] = []
     seen: set[tuple[str, str]] = set()
     account_until = min(until, last_settled_day(platform, now))
+    wanted = periods.Period(since, until, None)
+    # Zernio's dates are UTC days, and a Sydney day starts on the previous UTC day: ask for a
+    # day more on each side, then keep exactly the posts published on the period's own days.
+    # No end date when the period ends today (nothing after it yet), and never a UTC day
+    # that hasn't started.
+    ask_from = since - timedelta(days=1)
+    ask_to = None if until >= periods.today(now) else min(until + timedelta(days=1), now.astimezone(timezone.utc).date())
     for account_id in sorted(account_ids):
         try:
             page = 1
             while True:
-                body = zernio.posts(platform, account_id, since, page=page, limit=PAGE_SIZE)
+                body = zernio.posts(platform, account_id, ask_from, ask_to, page=page, limit=PAGE_SIZE)
                 for item in body.get("posts") or []:
                     if not isinstance(item, dict):
                         continue
                     for perf in from_zernio(item, platform, {account_id}, now):
+                        # Only posts published on the period's days. One with no publish time
+                        # can't be placed in any period, so it is left out.
+                        if perf.published_at is None or not periods.contains(wanted, perf.published_at):
+                            continue
                         # A post published while we page through shifts the rest down a
                         # page, so the same post can come back twice. Count it once.
                         key = (perf.post_id, perf.account_id)
@@ -163,9 +210,7 @@ def summarise(platform: str, account_ids: set[str], since: date, until: date, no
         try:
             # Zernio's "dataDelay" notice comes on every reply, so it isn't a sign of delay:
             # these days are settled.
-            account_body = (zernio.instagram_account(account_id, since, account_until) if platform == "instagram"
-                            else zernio.facebook_page(account_id, since, account_until))
-            summary.account = _account_numbers(platform, account_body)
+            summary.account = _account_figures(platform, account_id, since, account_until)
             summary.account_until = account_until
         except zernio.InsightsError:
             # The posts still show; only the account-wide figures are missing.

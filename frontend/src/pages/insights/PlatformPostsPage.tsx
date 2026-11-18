@@ -1,20 +1,24 @@
 import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Clock, ExternalLink, Hourglass, TriangleAlert } from 'lucide-react'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { InsightsFrame, Loading, Problem } from '@/components/insights/InsightsFrame'
+import { PeriodPicker } from '@/components/insights/PeriodPicker'
+import { ChoosePeriod } from '@/components/insights/PlatformCard'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import { PostPicture } from '@/components/insights/PostPreview'
 import { useInsights } from '@/components/insights/useInsights'
 import {
   PLATFORM_LABEL, cardStatus, fetchPlatform, freshnessLine, groupLine, isPlatform, noPostsLine,
-  postView, postsIn, type GroupName, type Platform, type PlatformDetail, type Post,
+  periodLabel, postView, postsIn, type GroupName, type Platform, type PlatformDetail, type Post,
 } from '@/lib/insights'
+import { PERIOD_NOTE, choiceFrom, focusPeriodPicker, periodQuery, searchFor, withPeriod, type Choice } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 // One platform's posts, each with its own numbers (FIGG-25). /insights/instagram and
-// /insights/facebook; any other platform is "page not found".
+// /insights/facebook; any other platform is "page not found". For the period in the address,
+// the same as the dashboard's (FIGG-29).
 export function PlatformPostsPage() {
   const { platform } = useParams()
   if (!isPlatform(platform)) return <NotFoundPage />
@@ -23,13 +27,16 @@ export function PlatformPostsPage() {
 }
 
 function Posts({ platform }: { platform: Platform }) {
-  const fetcher = useCallback((signal?: AbortSignal) => fetchPlatform(platform, signal), [platform])
-  const [state, retry] = useInsights(fetcher)
+  const [params, setParams] = useSearchParams()
+  const query = periodQuery(params)
+  const fetcher = useCallback((signal?: AbortSignal) => fetchPlatform(platform, query, signal), [platform, query])
+  const [state, retry, updating] = useInsights(fetcher)
   const name = PLATFORM_LABEL[platform]
+  const choose = (choice: Choice | null) => setParams(searchFor(choice))
 
   return (
     <>
-      <Link to="/insights"
+      <Link to={withPeriod('/insights', query)}
         className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <ArrowLeft className="size-4" aria-hidden="true" /> All insights
       </Link>
@@ -38,12 +45,19 @@ function Posts({ platform }: { platform: Platform }) {
         <h1 className="font-display text-4xl leading-tight font-bold tracking-tight">{name} posts</h1>
       </div>
       <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
-        Each post's own numbers, reach included. A post {name} hasn't finished counting says so instead of showing numbers.
+        {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
+        {PERIOD_NOTE} Each post's own numbers, reach included. A post {name} hasn't finished counting says so instead of showing numbers.
       </p>
 
-      <div className="mt-8" aria-live="polite" aria-busy={state.kind === 'loading'}>
+      {state.kind === 'ready' && (
+        <div className="mt-6">
+          <PeriodPicker period={state.data.period} choice={choiceFrom(params)} onChoose={choose} updating={updating} />
+        </div>
+      )}
+
+      <div className="mt-8" aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
         {state.kind === 'loading' && <Loading cards={2} />}
-        {state.kind === 'problem' && <Problem problem={state.problem} onRetry={retry} />}
+        {state.kind === 'problem' && <Problem problem={state.problem} onRetry={retry} onResetPeriod={() => choose(null)} />}
         {state.kind === 'ready' && <PostList detail={state.data} />}
       </div>
     </>
@@ -67,7 +81,12 @@ function PostList({ detail }: { detail: PlatformDetail }) {
           {freshness}
         </p>
       )}
-      {status && <p className="mt-4 max-w-2xl rounded-2xl bg-card px-4 py-3.5 text-[15px] leading-relaxed">{status}</p>}
+      {status && (
+        <div className="mt-4 max-w-2xl rounded-2xl bg-card px-4 py-3.5">
+          <p className="text-[15px] leading-relaxed">{status}</p>
+          {detail.state === 'no_posts' && <ChoosePeriod onClick={focusPeriodPicker} />}
+        </div>
+      )}
 
       {detail.posts.length > 0 && (
         <div className="mt-6">

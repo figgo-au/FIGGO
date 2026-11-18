@@ -15,13 +15,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 import auth
 import config
-from insights import demo, schema
+from insights import demo, period, schema
 from insights.performance import PLATFORMS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -232,22 +232,40 @@ def _demo_accounts() -> dict[str, set[str]]:
         raise HTTPException(503, "Insights aren't connected to any accounts on this server yet.") from exc
 
 
+def _period(range_: str | None, from_: str | None, to: str | None, now: datetime) -> period.Period:
+    """The reporting period asked for (FIGG-29). A period we can't use is a 400 whose message
+    the page shows as it is; nothing is fetched for it."""
+    try:
+        return period.resolve(range_, from_, to, now)
+    except period.PeriodError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+# ?range=7d|30d|90d, or ?from=YYYY-MM-DD&to=YYYY-MM-DD; neither: the last 30 days.
+RangeParam = Annotated[str | None, Query(alias="range", max_length=20)]
+FromParam = Annotated[str | None, Query(alias="from", max_length=20)]
+ToParam = Annotated[str | None, Query(max_length=20)]
+
+
 @app.get("/api/insights")
-def insights_dashboard() -> schema.DashboardOut:
-    """Every platform's card for the last 15 days, and enquiries."""
-    accounts = _demo_accounts()
+def insights_dashboard(range_: RangeParam = None, from_: FromParam = None, to: ToParam = None) -> schema.DashboardOut:
+    """Every platform's card for the period, and enquiries."""
     now = _now()
-    since, until = schema.default_period(now.date())
-    return schema.dashboard_out(since, until, {p: demo.shown(p, accounts[p], now) for p in PLATFORMS})
+    asked = _period(range_, from_, to, now)
+    accounts = _demo_accounts()
+    return schema.dashboard_out(asked, now, {p: demo.shown(p, accounts[p], asked, now) for p in PLATFORMS})
 
 
 @app.get("/api/insights/{platform}")
-def insights_platform(platform: str) -> schema.PlatformDetailOut:
-    """One platform's card and its posts."""
+def insights_platform(platform: str, range_: RangeParam = None, from_: FromParam = None,
+                      to: ToParam = None) -> schema.PlatformDetailOut:
+    """One platform's card and its posts, for the period."""
     if platform not in PLATFORMS:
         raise HTTPException(404, "not found")
+    now = _now()
+    asked = _period(range_, from_, to, now)
     accounts = _demo_accounts()
-    return schema.detail_out(platform, demo.shown(platform, accounts[platform], _now()))
+    return schema.detail_out(platform, asked, now, demo.shown(platform, accounts[platform], asked, now))
 
 
 # --- Pages ------------------------------------------------------------------------------

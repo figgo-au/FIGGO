@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from insights import highlights, schema
+from insights import highlights, period, schema
 from insights import snapshot as snap
 from insights import zernio_analytics as z
 from insights.summary import GROUPS, STATES
@@ -23,6 +23,7 @@ from insights.summary import GROUPS, STATES
 FIXTURES = Path(__file__).parent / "fixtures" / "zernio"
 SINCE, UNTIL = date(2026, 9, 24), date(2026, 10, 23)
 FETCHED = datetime(2026, 10, 23, 20, 0, tzinfo=timezone.utc)
+PERIOD = period.Period(SINCE, UNTIL, None)
 
 
 def load(name: str) -> dict:
@@ -41,7 +42,7 @@ def zernio(monkeypatch):
     class Fake:
         down = False
 
-        def posts(self, platform, account_id, since, *, page=1, limit=50):
+        def posts(self, platform, account_id, since, until=None, *, page=1, limit=50):
             if self.down:
                 raise z.InsightsError("unavailable", "Zernio internal detail")
             return copy.deepcopy(IG_LIST if platform == "instagram" else FB_LIST)
@@ -68,19 +69,21 @@ def as_browser_gets_it(model) -> dict:
 
 def dashboard(zernio_fake, **overrides):
     cards = {"instagram": shown("instagram"), "facebook": shown("facebook"), **overrides}
-    return as_browser_gets_it(schema.dashboard_out(SINCE, UNTIL, cards))
+    return as_browser_gets_it(schema.dashboard_out(PERIOD, FETCHED, cards))
 
 
 # --- the period -----------------------------------------------------------------------------------
 
-def test_the_default_period_is_the_last_15_days_including_today():
-    since, until = schema.default_period(date(2026, 10, 29))
-    assert until == date(2026, 10, 29)
-    assert (until - since).days + 1 == 15            # Kalam, 9 Nov (was 30)
+def test_the_period_is_labelled_from_and_to_with_the_pickers_limits(zernio):
+    # FETCHED is 23 Oct 20:00 UTC: 24 Oct in Sydney, so that is the latest day allowed.
+    assert dashboard(zernio)["period"] == {
+        "from": "2026-09-24", "to": "2026-10-23", "preset": None, "default_preset": "30d",
+        "earliest": "2025-10-26", "latest": "2026-10-24", "max_days": 90,
+        "time_zone": "Australia/Sydney"}
 
 
-def test_the_period_is_labelled_from_and_to(zernio):
-    assert dashboard(zernio)["period"] == {"from": "2026-09-24", "to": "2026-10-23"}
+def test_a_ready_made_period_is_named():
+    assert schema.period_out(period.preset("7d", FETCHED), FETCHED).preset == "7d"
 
 
 # --- every platform separately, always both, in a fixed order -----------------------------------------
@@ -157,7 +160,7 @@ def test_the_summary_card_carries_no_post_list(zernio):
 
 
 def test_the_detail_page_lists_each_post_with_where_it_was_made(zernio):
-    detail = as_browser_gets_it(schema.detail_out("instagram", shown("instagram")))
+    detail = as_browser_gets_it(schema.detail_out("instagram", PERIOD, FETCHED, shown("instagram")))
     assert len(detail["posts"]) == 5
     first = detail["posts"][0]
     assert first["origin"] == "figgo" and first["state"] == "counting" and first["metrics"] == {}
@@ -169,7 +172,7 @@ def test_the_detail_page_lists_each_post_with_where_it_was_made(zernio):
 
 def test_no_linked_account_id_reaches_the_browser(zernio):
     text = json.dumps(dashboard(zernio)) + json.dumps(
-        as_browser_gets_it(schema.detail_out("instagram", shown("instagram"))))
+        as_browser_gets_it(schema.detail_out("instagram", PERIOD, FETCHED, shown("instagram"))))
     assert IG_ACCOUNT not in text and FB_ACCOUNT not in text
     assert "account_id" not in text and "accountId" not in text
 

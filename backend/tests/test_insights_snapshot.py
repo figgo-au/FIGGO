@@ -38,7 +38,7 @@ def zernio(monkeypatch):
     class Fake:
         down = False
 
-        def posts(self, platform, account_id, since, *, page=1, limit=50):
+        def posts(self, platform, account_id, since, until=None, *, page=1, limit=50):
             if self.down:
                 raise z.InsightsError("unavailable", "Zernio internal detail")
             return copy.deepcopy(IG_LIST if platform == "instagram" else FB_LIST)

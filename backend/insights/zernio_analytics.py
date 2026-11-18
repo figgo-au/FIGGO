@@ -83,12 +83,18 @@ def _get(path: str, params: dict) -> dict:
     return body
 
 
-def posts(platform: str, account_id: str, since: date, *, page: int = 1, limit: int = 50) -> dict:
+def posts(platform: str, account_id: str, since: date, until: date | None = None, *,
+          page: int = 1, limit: int = 50) -> dict:
     """Published posts on one linked account, newest first, with their numbers.
-    The reply's posts are in body["posts"], each with a "platforms" list."""
+    The reply's posts are in body["posts"], each with a "platforms" list.
+
+    `since` and `until` (none: up to now) are Zernio's dates. It honours toDate (checked
+    18 Nov 2026: 9 of 16 posts with an end date, none after it; "endDate" is ignored), and
+    refuses a fromDate more than a year back."""
     return _get("/analytics", {"platform": platform, "accountId": account_id,
-                               "fromDate": since.isoformat(), "page": page, "limit": limit,
-                               "sortBy": "date", "order": "desc"})
+                               "fromDate": since.isoformat(),
+                               "toDate": until.isoformat() if until else None,
+                               "page": page, "limit": limit, "sortBy": "date", "order": "desc"})
 
 
 def post(post_id: str) -> dict:
@@ -97,13 +103,15 @@ def post(post_id: str) -> dict:
 
 
 def instagram_account(account_id: str, since: date, until: date) -> dict:
-    """Account-wide numbers for an Instagram account (reach, views...) over a period."""
+    """Account-wide numbers for an Instagram account (reach, views...) over a period of at
+    most 90 days (Zernio refuses longer: toDate - fromDate at most 89; checked 18 Nov 2026)."""
     return _get("/analytics/instagram/account-insights",
                 {"accountId": account_id, "fromDate": since.isoformat(), "toDate": until.isoformat()})
 
 
 def facebook_page(account_id: str, since: date, until: date) -> dict:
-    """Page-wide numbers for a Facebook Page over a period. Shape from Zernio's docs; not yet
-    seen from the real service."""
+    """Page-wide numbers for a Facebook Page over a period of at most 89 days (Zernio refuses
+    longer: toDate - fromDate at most 88; checked 18 Nov 2026). Shape seen from the real
+    service on 29 Oct."""
     return _get("/analytics/facebook/page-insights",
                 {"accountId": account_id, "fromDate": since.isoformat(), "toDate": until.isoformat()})

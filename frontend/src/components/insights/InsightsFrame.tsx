@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PlugZap, RefreshCw, WifiOff } from 'lucide-react'
+import { CalendarDays, CalendarX, PlugZap, RefreshCw, WifiOff } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { brand } from '@/config/brand'
 import type { LoadProblem } from '@/lib/insights'
@@ -41,18 +41,23 @@ export function Loading({ cards = 2 }: { cards?: number }) {
   )
 }
 
-export function Problem({ problem, onRetry }: { problem: LoadProblem; onRetry: () => void }) {
-  const Icon = problem.kind === 'not_set_up' ? PlugZap : WifiOff
+// Why there are no numbers, and what to do: try again, or, for a period the server can't use
+// (dates typed into the address, FIGG-29), go back to the default period.
+export function Problem({ problem, onRetry, onResetPeriod }:
+  { problem: LoadProblem; onRetry: () => void; onResetPeriod?: () => void }) {
+  const Icon = problem.kind === 'not_set_up' ? PlugZap : problem.kind === 'bad_period' ? CalendarX : WifiOff
+  const reset = problem.kind === 'bad_period' && onResetPeriod
   return (
     <div role="alert" className="flex max-w-xl flex-col items-start gap-4 rounded-3xl border bg-card p-6 sm:p-8">
       <span className="grid size-11 place-items-center rounded-full bg-fig-soft text-fig">
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <p className="text-[17px] leading-relaxed">{problem.message}</p>
-      <button type="button" onClick={onRetry}
+      <button type="button" onClick={reset || onRetry}
         className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <RefreshCw className="size-4" aria-hidden="true" />
-        Try again
+        {reset
+          ? <><CalendarDays className="size-4" aria-hidden="true" />Show the last 30 days</>
+          : <><RefreshCw className="size-4" aria-hidden="true" />Try again</>}
       </button>
     </div>
   )

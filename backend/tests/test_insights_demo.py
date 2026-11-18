@@ -47,7 +47,7 @@ class FakeZernio:
             raise self.failure
         return copy.deepcopy(body)
 
-    def posts(self, platform, account_id, since, *, page=1, limit=50):
+    def posts(self, platform, account_id, since, until=None, *, page=1, limit=50):
         assert (platform, account_id) == ("facebook", FB_ACCOUNT), "asked for an account not in the setting"
         return self._answer("posts", FB_POSTS)
 
@@ -135,7 +135,8 @@ def test_the_dashboard_shows_the_named_accounts_real_numbers(client, fake, clock
     r = client.get("/api/insights")
     assert r.status_code == 200
     body = r.json()
-    assert body["period"] == {"from": "2026-10-18", "to": "2026-11-01"}   # 15 days (Kalam, 9 Nov)
+    # The last 30 days by default (Kalam, 18 Nov; FIGG-29). T0 is 1 Nov 20:00 in Sydney.
+    assert (body["period"]["from"], body["period"]["to"], body["period"]["preset"]) == ("2026-10-03", "2026-11-01", "30d")
     assert [c["platform"] for c in body["platforms"]] == ["instagram", "facebook"]
     assert body["platforms"][0]["state"] == "not_connected"
     card = facebook(body)
@@ -202,15 +203,16 @@ def test_a_failure_with_nothing_older_says_unavailable_with_no_numbers(client, f
 
 
 def test_a_new_day_fetches_again_even_when_the_numbers_are_minutes_old(client, fake, clock, facebook_only):
-    # Fetched at 23:55, reloaded at 00:01: still fresh by age, but for yesterday's 15 days.
-    clock.now = datetime(2026, 11, 1, 23, 55, tzinfo=timezone.utc)
+    # Fetched at 23:55, reloaded at 00:01 (Sydney): still fresh by age, but for yesterday's
+    # 30 days. Sydney is UTC+11 in November.
+    clock.now = datetime(2026, 11, 2, 12, 55, tzinfo=timezone.utc)
     client.get("/api/insights")
     asked = len(fake.calls)
-    clock.now = datetime(2026, 11, 2, 0, 1, tzinfo=timezone.utc)
+    clock.now = datetime(2026, 11, 2, 13, 1, tzinfo=timezone.utc)
     body = client.get("/api/insights").json()
-    assert body["period"] == {"from": "2026-10-19", "to": "2026-11-02"}
+    assert (body["period"]["from"], body["period"]["to"]) == ("2026-10-05", "2026-11-03")
     assert len(fake.calls) > asked
-    assert facebook(body)["fetched_at"] == "2026-11-02T00:01:00Z"
+    assert facebook(body)["fetched_at"] == "2026-11-02T13:01:00Z"
 
 
 # --- one platform's address -----------------------------------------------------------------
@@ -244,3 +246,77 @@ def test_an_unknown_platform_is_a_404(client, fake, clock, facebook_only):
 
 def test_one_platform_without_the_setting_says_not_set_up(client, fake, clock):
     assert client.get("/api/insights/facebook").status_code == 503
+
+
+# --- the date filter (FIGG-29) --------------------------------------------------------------
+# T0 is 1 Nov 2026 20:00 in Sydney. The three Facebook posts were published on 29 Oct (Sydney).
+
+def test_a_ready_made_period_is_used_and_named(client, fake, clock, facebook_only):
+    body = client.get("/api/insights?range=7d").json()
+    assert (body["period"]["from"], body["period"]["to"], body["period"]["preset"]) == ("2026-10-26", "2026-11-01", "7d")
+    assert facebook(body)["groups"]["all"]["posts_ready"] == 3
+
+
+def test_a_custom_period_is_used_and_posts_outside_it_are_left_out(client, fake, clock, facebook_only):
+    body = client.get("/api/insights?from=2026-10-01&to=2026-10-28").json()
+    assert (body["period"]["from"], body["period"]["to"], body["period"]["preset"]) == ("2026-10-01", "2026-10-28", None)
+    card = facebook(body)
+    assert card["state"] == "no_posts" and card["groups"]["all"]["totals"] == {}
+    # The account-wide figures are still the platform's own for those days, not 0 for "no posts".
+    assert card["account"]["up_to"] == "2026-10-28"
+
+
+@pytest.mark.parametrize("query, message", [
+    ("?from=2026-11-01&to=2026-10-01", "on or before the end date"),
+    ("?from=2026-10-01&to=2026-11-02", "can't be after today"),
+    ("?from=2026-07-01&to=2026-10-30", "90 days or fewer"),
+    ("?from=2025-01-01&to=2025-01-10", "363 days ago"),
+    ("?from=2026-10-01", "both a start date and an end date"),
+    ("?from=yesterday&to=2026-10-30", "isn't a date we can read"),
+    ("?range=1y", "isn't one we offer"),
+    ("?range=7d&from=2026-10-01&to=2026-10-02", "not both"),
+])
+def test_a_period_we_cant_use_is_a_400_with_the_reason_and_asks_zernio_nothing(client, fake, clock, facebook_only, query, message):
+    for path in ("/api/insights", "/api/insights/facebook"):
+        r = client.get(path + query)
+        assert r.status_code == 400 and message in r.json()["detail"]
+    assert fake.calls == []
+
+
+def test_an_overlong_parameter_is_refused(client, fake, clock, facebook_only):
+    assert client.get("/api/insights?from=" + "2" * 50 + "&to=2026-10-30").status_code == 422
+    assert fake.calls == []
+
+
+def test_each_period_keeps_its_own_numbers_so_switching_back_asks_zernio_nothing(client, fake, clock, facebook_only):
+    client.get("/api/insights?range=7d")
+    client.get("/api/insights?range=30d")
+    asked = len(fake.calls)
+    clock.now = T0 + timedelta(minutes=5)
+    client.get("/api/insights?range=7d")
+    client.get("/api/insights/facebook?range=30d")
+    assert len(fake.calls) == asked
+
+
+def test_a_failed_fetch_never_shows_another_periods_numbers(client, fake, clock, facebook_only):
+    assert facebook(client.get("/api/insights?range=30d").json())["state"] == "ready"
+    fake.failure = z.InsightsError("unavailable", "Zernio is down")
+    card = facebook(client.get("/api/insights?range=7d").json())
+    assert card["state"] == "unavailable" and card["stale_since"] is None
+    assert card["groups"]["all"]["totals"] == {}
+
+
+def test_at_most_8_periods_are_kept_per_platform(client, fake, clock, facebook_only):
+    first = "?from=2026-10-01&to=2026-10-01"
+    client.get("/api/insights" + first)
+    for day in range(2, 10):                                   # 8 more periods
+        client.get(f"/api/insights?from=2026-10-{day:02d}&to=2026-10-{day:02d}")
+    asked = len(fake.calls)
+    client.get("/api/insights" + first)                       # pushed out: asked again
+    assert len(fake.calls) > asked
+
+
+def test_one_platforms_page_carries_its_period(client, fake, clock, facebook_only):
+    body = client.get("/api/insights/facebook?range=90d").json()
+    assert (body["period"]["from"], body["period"]["to"], body["period"]["preset"]) == ("2026-08-04", "2026-11-01", "90d")
+    assert len(body["posts"]) == 3

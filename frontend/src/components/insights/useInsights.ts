@@ -6,18 +6,25 @@ export type LoadState<T> =
   | { kind: 'ready'; data: T }
   | { kind: 'problem'; problem: LoadProblem }
 
-// Loads once when the page opens, and again on "Try again". `fetcher` must keep the same
-// identity between renders (wrap it in useCallback), or it would load on every render.
-export function useInsights<T>(fetcher: (signal?: AbortSignal) => Promise<T>): [LoadState<T>, () => void] {
-  const [state, setState] = useState<LoadState<T>>({ kind: 'loading' })
+// Loads when the page opens, again whenever `fetcher` changes (another period: FIGG-29), and
+// on "Try again". `fetcher` must keep the same identity between renders (wrap it in
+// useCallback with what it depends on), or it would load on every render.
+//
+// The third value, `updating`, is true while another period's numbers are on their way: the
+// page keeps showing the numbers it has, under their own period's label, until the new ones
+// arrive, so the label and the numbers never disagree. Switching again before then cancels
+// the older request, so a slow answer can't overwrite a newer one.
+export function useInsights<T>(fetcher: (signal?: AbortSignal) => Promise<T>): [LoadState<T>, () => void, boolean] {
+  // Each state remembers which fetcher it came from.
+  const [shown, setShown] = useState<{ state: LoadState<T>; from: typeof fetcher }>(
+    () => ({ state: { kind: 'loading' }, from: fetcher }))
 
-  // The page starts in 'loading', so only "Try again" needs to put it back there.
   const load = useCallback((signal?: AbortSignal) => {
     fetcher(signal)
-      .then(data => setState({ kind: 'ready', data }))
+      .then(data => setShown({ state: { kind: 'ready', data }, from: fetcher }))
       .catch((error: unknown) => {
-        if (signal?.aborted) return          // the page went away; nobody to tell
-        setState({ kind: 'problem', problem: describeLoadError(error) })
+        if (signal?.aborted) return          // the page went away or asked for another period
+        setShown({ state: { kind: 'problem', problem: describeLoadError(error) }, from: fetcher })
       })
   }, [fetcher])
 
@@ -28,9 +35,9 @@ export function useInsights<T>(fetcher: (signal?: AbortSignal) => Promise<T>): [
   }, [load])
 
   const retry = useCallback(() => {
-    setState({ kind: 'loading' })
+    setShown({ state: { kind: 'loading' }, from: fetcher })
     load()
-  }, [load])
+  }, [fetcher, load])
 
-  return [state, retry]
+  return [shown.state, retry, shown.from !== fetcher]
 }

@@ -6,6 +6,8 @@ this person, which accounts it linked); these models and builders don't need it.
 
     GET /api/insights             -> DashboardOut: every platform's card, and enquiries
     GET /api/insights/{platform}  -> PlatformDetailOut: one card plus its posts
+    Both take ?range=7d|30d|90d, or ?from=YYYY-MM-DD&to=YYYY-MM-DD (FIGG-29; insights/period.py),
+    and say which period they cover, with the limits the page's picker must keep to.
 
 What the browser gets, and what it never gets:
 - Each platform has its own card, always both, in a fixed order; nothing is combined
@@ -18,17 +20,16 @@ What the browser gets, and what it never gets:
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from insights import highlights
+from insights import period as periods
 from insights.performance import PLATFORMS, PostPerformance
 from insights.snapshot import Shown
 from insights.summary import ACCOUNT_METRICS, GROUPS
-
-PERIOD_DAYS = 15                 # Kalam, 9 Nov 2026 (was 30): one period for the whole page
 
 Platform = Literal["instagram", "facebook"]
 CardState = Literal["fetching", "not_connected", "unavailable", "no_posts", "counting", "ready"]
@@ -39,10 +40,21 @@ FETCHING_MESSAGE = "We're fetching your numbers for the first time. Check back s
 ENQUIRIES_MESSAGE = "Enquiries will show here once FIGGO can record them."
 
 
+PresetName = Literal["7d", "30d", "90d"]
+
+
 class PeriodOut(BaseModel):
+    """The period the numbers cover (Sydney days, both included), and what the page may
+    offer: its picker's limits come from here, so the page and the server can't disagree."""
     model_config = ConfigDict(populate_by_name=True)
     from_: date = Field(alias="from")
     to: date
+    preset: PresetName | None       # null: the person's own dates
+    default_preset: PresetName
+    earliest: date                  # the earliest start day allowed
+    latest: date                    # today, in Sydney: the latest end day allowed
+    max_days: int
+    time_zone: str
 
 
 class GroupOut(BaseModel):
@@ -109,6 +121,7 @@ class PlatformCardOut(BaseModel):
 
 
 class PlatformDetailOut(PlatformCardOut):
+    period: PeriodOut
     posts: list[PostOut]
 
 
@@ -123,9 +136,11 @@ class DashboardOut(BaseModel):
     enquiries: EnquiriesOut
 
 
-def default_period(today: date) -> tuple[date, date]:
-    """The last 15 days, today included (the ticket has no date filter)."""
-    return today - timedelta(days=PERIOD_DAYS - 1), today
+def period_out(period: periods.Period, now: datetime) -> PeriodOut:
+    return PeriodOut(from_=period.since, to=period.until, preset=period.preset,
+                     default_preset=periods.DEFAULT_PRESET, earliest=periods.earliest(now),
+                     latest=periods.today(now), max_days=periods.MAX_DAYS,
+                     time_zone=periods.REPORTING_TZ.key)
 
 
 def card_out(platform: str, shown: Shown | None) -> PlatformCardOut:
@@ -150,14 +165,14 @@ def card_out(platform: str, shown: Shown | None) -> PlatformCardOut:
         notes=list(card.notes))
 
 
-def detail_out(platform: str, shown: Shown | None) -> PlatformDetailOut:
+def detail_out(platform: str, period: periods.Period, now: datetime, shown: Shown | None) -> PlatformDetailOut:
     posts = [] if shown is None else [_post_out(p) for p in shown.card.posts]
-    return PlatformDetailOut(**card_out(platform, shown).model_dump(), posts=posts)
+    return PlatformDetailOut(**card_out(platform, shown).model_dump(), period=period_out(period, now), posts=posts)
 
 
-def dashboard_out(since: date, until: date, shown_by_platform: dict[str, Shown | None]) -> DashboardOut:
+def dashboard_out(period: periods.Period, now: datetime, shown_by_platform: dict[str, Shown | None]) -> DashboardOut:
     return DashboardOut(
-        period=PeriodOut(from_=since, to=until),
+        period=period_out(period, now),
         platforms=[card_out(p, shown_by_platform.get(p)) for p in PLATFORMS],
         enquiries=EnquiriesOut(state="not_available", message=ENQUIRIES_MESSAGE))
 
@@ -182,5 +197,5 @@ def _post_out(p: PostPerformance) -> PostOut:
                    metrics=dict(p.metrics), last_updated=p.last_updated, thumbnail=p.thumbnail)
 
 
-__all__ = ["DashboardOut", "PlatformCardOut", "PlatformDetailOut", "default_period",
+__all__ = ["DashboardOut", "PeriodOut", "PlatformCardOut", "PlatformDetailOut", "period_out",
            "card_out", "detail_out", "dashboard_out"]

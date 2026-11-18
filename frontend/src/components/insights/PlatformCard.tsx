@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CalendarDays, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import { PostPreview } from '@/components/insights/PostPreview'
@@ -10,11 +10,14 @@ import {
   type GroupName, type PlatformCard as Card, type Row,
 } from '@/lib/insights'
 import { whatsWorking } from '@/lib/highlights'
+import { withPeriod, type Period } from '@/lib/period'
 import { cn } from '@/lib/utils'
 
 // One platform's card. Every rule (what to show, the words, "—" for unknown) comes from
-// lib/insights.ts; this file only lays it out.
-export function PlatformCard({ card }: { card: Card }) {
+// lib/insights.ts; this file only lays it out. `search` is the page's address query, so the
+// link to the platform's posts keeps the period (FIGG-29).
+export function PlatformCard({ card, period, search, onChoosePeriod }:
+  { card: Card; period: Period; search: string; onChoosePeriod?: () => void }) {
   const [group, setGroup] = useState<GroupName>('all')
   const headingId = useId()
   const name = PLATFORM_LABEL[card.platform]
@@ -44,7 +47,10 @@ export function PlatformCard({ card }: { card: Card }) {
       </header>
 
       {status && (
-        <p className="mt-6 rounded-2xl bg-muted px-4 py-3.5 text-[15px] leading-relaxed">{status}</p>
+        <div className="mt-6 rounded-2xl bg-muted px-4 py-3.5">
+          <p className="text-[15px] leading-relaxed">{status}</p>
+          {card.state === 'no_posts' && onChoosePeriod && <ChoosePeriod onClick={onChoosePeriod} />}
+        </div>
       )}
 
       {showsGroups(card) && (
@@ -62,7 +68,7 @@ export function PlatformCard({ card }: { card: Card }) {
 
       {showsAccount(card) && (
         <div className="mt-6 rounded-2xl bg-fig-soft/45 p-4 sm:p-5">
-          <h3 className="text-xs font-semibold tracking-[0.14em] text-fig uppercase">{accountHeading(card.account)}</h3>
+          <h3 className="text-xs font-semibold tracking-[0.14em] text-fig uppercase">{accountHeading(card.account, period)}</h3>
           <dl className="mt-3 grid grid-cols-2 gap-x-8 gap-y-3">
             {accountRows(card.platform, card.account).map(row => (
               <div key={row.key}>
@@ -101,12 +107,22 @@ export function PlatformCard({ card }: { card: Card }) {
       )}
 
       {hasPosts(card) && (
-        <Link to={`/insights/${card.platform}`}
+        <Link to={withPeriod(`/insights/${card.platform}`, search)}
           className="mt-6 inline-flex items-center gap-2 self-start rounded-full border border-primary/25 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           See {name} posts <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       )}
     </section>
+  )
+}
+
+// On a card with no posts in the period (the ticket's scenario 5): try another period.
+export function ChoosePeriod({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <CalendarDays className="size-4" aria-hidden="true" /> Choose another period
+    </button>
   )
 }
 
