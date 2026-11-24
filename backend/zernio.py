@@ -9,10 +9,10 @@ Each business gets its own Zernio *profile*: a folder holding that business's li
 accounts. Our one API key can reach every profile, so every call names the profile it is
 about, and we check that what comes back belongs to it.
 
-Four calls, which is all linking Instagram needs (FIGG-4):
-- create_profile: a new business's folder at Zernio
-- instagram_sign_in_url: the link that sends the customer to Instagram to sign in
-- instagram_accounts: the Instagram accounts linked in a profile right now
+Four calls, which is all linking needs (FIGG-4; Facebook Pages too since M4):
+- create_profile: a new business's folder at Zernio (one per business, every platform)
+- sign_in_url: the link that sends the customer to Instagram or Facebook to sign in
+- accounts: the accounts of a platform linked in a profile right now
 - disconnect: unlink one account
 
 Carried over from the old branch's integrations/zernio_api.py (profiles, accounts and the
@@ -47,12 +47,16 @@ class ZernioError(Exception):
         self.details = details or {}      # Zernio's "details" on a refusal, e.g. existingProfileId
 
 
+PLATFORMS = ("instagram", "facebook")
+
+
 @dataclass(frozen=True)
 class Account:
     """A social account linked at Zernio."""
 
-    id: str          # Zernio's id for it; needed to disconnect it
-    username: str    # the Instagram handle, without the @
+    id: str                 # Zernio's id for it; needed to disconnect it
+    username: str           # the handle, without the @
+    display_name: str = ""  # the name shown on the platform: what a Facebook Page is known by
 
 
 def is_configured() -> bool:
@@ -125,10 +129,13 @@ def create_profile(name: str, business_id: str) -> str:
     return profile_id
 
 
-def instagram_sign_in_url(profile_id: str, redirect_url: str) -> str:
-    """The link that takes the customer to Instagram to sign in. Afterwards, signed in or
-    not, Zernio sends their browser back to redirect_url with the result added to it."""
-    got = _call("GET", "/connect/instagram",
+def sign_in_url(platform: str, profile_id: str, redirect_url: str) -> str:
+    """The link that takes the customer to the platform to sign in (for Facebook, Zernio's
+    own page then asks which Page). Afterwards, signed in or not, Zernio sends their browser
+    back to redirect_url with the result added to it."""
+    if platform not in PLATFORMS:
+        raise ValueError(f"not a platform we link: {platform!r}")
+    got = _call("GET", f"/connect/{platform}",
                 params={"profileId": profile_id, "redirect_url": redirect_url})
     url = got.get("authUrl")
     if not url:
@@ -136,21 +143,31 @@ def instagram_sign_in_url(profile_id: str, redirect_url: str) -> str:
     return url
 
 
-def instagram_accounts(profile_id: str) -> list[Account]:
-    """The Instagram accounts linked in this profile right now."""
+def accounts(profile_id: str, platform: str) -> list[Account]:
+    """The accounts of one platform linked in this profile right now."""
     got = _call("GET", "/accounts", params={"profileId": profile_id})
     linked = []
     for account in got.get("accounts", []):
         # We asked for one profile, but check anyway: if Zernio ever sent another
-        # profile's accounts, we would show one business another business's Instagram.
-        if _profile_of(account) != profile_id or account.get("platform") != "instagram":
+        # profile's accounts, we would show one business another business's account.
+        if _profile_of(account) != profile_id or account.get("platform") != platform:
             continue
         # The prototype skipped accounts marked inactive, and so do we. Zernio's docs don't
         # say exactly what inactive means, so an inactive account doesn't count as linked.
         if account.get("isActive") is False:
             continue
-        linked.append(Account(id=str(account["_id"]), username=account.get("username") or ""))
+        linked.append(Account(id=str(account["_id"]), username=account.get("username") or "",
+                              display_name=account.get("displayName") or ""))
     return linked
+
+
+def instagram_sign_in_url(profile_id: str, redirect_url: str) -> str:
+    return sign_in_url("instagram", profile_id, redirect_url)
+
+
+def instagram_accounts(profile_id: str) -> list[Account]:
+    """The Instagram accounts linked in this profile right now."""
+    return accounts(profile_id, "instagram")
 
 
 def disconnect(account_id: str) -> None:

@@ -34,3 +34,20 @@ describe('linkButtonText', () => {
     expect(linkButtonText('disconnected')).toBe('Link Instagram')
   })
 })
+
+describe('Facebook Pages (M4)', () => {
+  it('names a linked Page by its name, not as a handle', () => {
+    expect(statusText(ig({ status: 'connected', handle: 'Wren Realty' }), 'facebook')).toBe('Linked: Wren Realty')
+    expect(statusText(ig({ status: 'disconnected', handle: 'Wren Realty' }), 'facebook'))
+      .toBe('Disconnected. Wren Realty is no longer linked.')
+  })
+
+  it('says which platform a sign-in didn’t finish on', () => {
+    expect(statusText(ig({ status: 'pending' }), 'facebook')).toMatch(/on Facebook didn’t finish/)
+  })
+
+  it('offers to link Facebook', () => {
+    expect(linkButtonText('not_linked', 'facebook')).toBe('Link Facebook')
+    expect(linkButtonText('error', 'facebook')).toBe('Try again')
+  })
+})

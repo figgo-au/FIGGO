@@ -1,27 +1,49 @@
-// Linked accounts (FIGG-4): what the server says about the business's Instagram, and the
-// words the Connections page uses for it.
+// Linked accounts (FIGG-4; Facebook Pages since M4): what the server says about the
+// business's accounts, and the words the Connections page uses for them.
 
-export type InstagramStatus = 'not_linked' | 'pending' | 'connected' | 'error' | 'disconnected'
+export type Platform = 'instagram' | 'facebook'
+export const PLATFORMS: Platform[] = ['instagram', 'facebook']
+export const PLATFORM_NAME: Record<Platform, string> = { instagram: 'Instagram', facebook: 'Facebook' }
 
-// GET /api/connections/instagram. `handle` has no @. `error` is a sentence for the
-// customer, written by the server (why the last try didn't work).
-export type Instagram = { status: InstagramStatus; handle: string | null; error: string | null }
+export type ConnectionStatus = 'not_linked' | 'pending' | 'connected' | 'error' | 'disconnected'
 
-export function statusText({ status, handle }: Instagram): string {
+// GET /api/connections/{platform}. `handle`: an Instagram handle (no @), or a Facebook Page's
+// name. `error` is a sentence for the customer, written by the server (why the last try
+// didn't work).
+export type Connection = { status: ConnectionStatus; handle: string | null; error: string | null }
+
+// The earlier names, still used by the Instagram tests.
+export type InstagramStatus = ConnectionStatus
+export type Instagram = Connection
+
+// "@wren.realty" for Instagram; a Page by its name ("Wren Realty").
+function shownAs(platform: Platform, handle: string): string {
+  return platform === 'instagram' ? `@${handle}` : handle
+}
+
+export function statusText({ status, handle }: Connection, platform: Platform = 'instagram'): string {
+  const name = PLATFORM_NAME[platform]
   switch (status) {
     case 'connected':
-      return handle ? `Linked as @${handle}` : 'Linked'
+      if (!handle) return 'Linked'
+      return platform === 'instagram' ? `Linked as ${shownAs(platform, handle)}` : `Linked: ${handle}`
     case 'pending':
-      // Back here without finishing on Instagram (the tab was closed, say).
-      return 'Not linked yet: signing in on Instagram didn’t finish.'
+      // Back here without finishing on the platform (the tab was closed, say).
+      return `Not linked yet: signing in on ${name} didn’t finish.`
     case 'disconnected':
-      return handle ? `Disconnected. @${handle} is no longer linked.` : 'Disconnected'
+      return handle ? `Disconnected. ${shownAs(platform, handle)} is no longer linked.` : 'Disconnected'
     default:
       return 'Not linked'
   }
 }
 
 // After a try that didn't finish, the button offers to try again.
-export function linkButtonText(status: InstagramStatus): string {
-  return status === 'pending' || status === 'error' ? 'Try again' : 'Link Instagram'
+export function linkButtonText(status: ConnectionStatus, platform: Platform = 'instagram'): string {
+  return status === 'pending' || status === 'error' ? 'Try again' : `Link ${PLATFORM_NAME[platform]}`
+}
+
+// What each platform needs, under its button.
+export const PLATFORM_HINT: Record<Platform, string> = {
+  instagram: 'Needs an Instagram professional account (Business or Creator). You can switch for free in Instagram’s settings.',
+  facebook: 'Needs a Facebook Page you manage. Facebook asks which Page to link.',
 }

@@ -28,22 +28,28 @@ class FakeZernio:
 
     def __init__(self):
         self.return_addresses: list[str] = []
+        self.profiles_used: list[str] = []
+        self.profiles_made: list[str] = []
 
     def create_profile(self, name, business_id):
+        self.profiles_made.append(business_id)
         return f"test-profile-{business_id}"
 
-    def instagram_sign_in_url(self, profile_id, return_address):
+    def sign_in_url(self, platform, profile_id, return_address):
         self.return_addresses.append(return_address)
-        return "https://www.instagram.com/oauth/authorize?state=zernio"
+        self.profiles_used.append(profile_id)
+        return f"https://www.{platform}.com/oauth/authorize?state=zernio"
 
-    def instagram_accounts(self, profile_id):
+    def accounts(self, profile_id, platform):
+        if platform == "facebook":
+            return [zernio.Account(id="test-page", username="btestpage", display_name="B Test Page")]
         return [zernio.Account(id="test-account", username="a_test_cafe")]
 
 
 @pytest.fixture
 def fake_zernio(monkeypatch) -> FakeZernio:
     fake = FakeZernio()
-    for name in ("create_profile", "instagram_sign_in_url", "instagram_accounts"):
+    for name in ("create_profile", "sign_in_url", "accounts"):
         monkeypatch.setattr(zernio, name, getattr(fake, name))
     monkeypatch.setattr(config, "ZERNIO_ALLOW_PROFILE_CREATE", True)
     return fake
@@ -58,13 +64,14 @@ def row_of(business_id: str) -> dict | None:
 
 def test_the_database_refuses_one_account_connected_to_two_businesses(world):
     with pytest.raises(psycopg.errors.UniqueViolation):
-        connections._save(world.b.id, {"status": "connected", "zernio_profile_id": "p",
+        connections._save(world.b.id, "instagram", {"status": "connected", "zernio_profile_id": "p",
                                        "zernio_account_id": "test-account", "handle": "a_test_cafe"})
     # Not connected (pending, error, disconnected) never clashes: only connected accounts count.
-    connections._save(world.b.id, {"status": "error", "zernio_profile_id": "p",
+    connections._save(world.b.id, "instagram", {"status": "error", "zernio_profile_id": "p",
                                    "zernio_account_id": "test-account", "handle": None})
     with db.connection() as conn:
         conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
 
 
 def test_linking_an_account_another_business_has_is_refused_end_to_end(world, fake_zernio):
@@ -83,6 +90,7 @@ def test_linking_an_account_another_business_has_is_refused_end_to_end(world, fa
     assert row_of(world.a.id)["status"] == "connected"            # A's link untouched
     with db.connection() as conn:
         conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
 
 
 def test_a_replayed_return_address_does_nothing(world, fake_zernio):
@@ -94,5 +102,52 @@ def test_a_replayed_return_address_does_nothing(world, fake_zernio):
     b.get(CALLBACK, params={"state": token, "accountId": "test-account"}, follow_redirects=False)
     b.get(CALLBACK, params={"state": token, "accountId": "test-account"}, follow_redirects=False)
     assert row_of(world.b.id)["connect_token_hash"] is None        # used once
+    with db.connection() as conn:
+        conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
+
+
+# --- Facebook Pages (prototype milestone M4) -----------------------------------------------
+
+def test_migration_007_gave_businesses_their_zernio_profile(world):
+    with db.connection() as conn:
+        column = conn.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = 'figgo'"
+                              " AND table_name = 'businesses' AND column_name = 'zernio_profile_id'").fetchone()
+    assert column is not None
+
+
+def test_instagram_and_facebook_share_the_business_s_profile(world, fake_zernio):
+    b = world.b.client
+    assert b.post("/api/connections/instagram/start").status_code == 200
+    assert b.post("/api/connections/facebook/start").status_code == 200
+    assert fake_zernio.profiles_made == [world.b.id]                    # one profile
+    assert fake_zernio.profiles_used == [f"test-profile-{world.b.id}"] * 2
+    with db.connection() as conn:
+        stored = conn.execute("SELECT zernio_profile_id FROM figgo.businesses WHERE id = %s", (world.b.id,)).fetchone()
+        platforms = {r["platform"] for r in conn.execute(
+            "SELECT platform FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))}
+        conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
+    assert stored["zernio_profile_id"] == f"test-profile-{world.b.id}"
+    assert platforms == {"instagram", "facebook"}
+
+
+def test_a_page_links_end_to_end_and_shows_its_name(world, fake_zernio):
+    b = world.b.client
+    b.post("/api/connections/facebook/start")
+    token = parse_qs(urlsplit(fake_zernio.return_addresses[-1]).query)["state"][0]
+    b.get("/api/connections/facebook/callback", params={"state": token, "accountId": "test-page"},
+          follow_redirects=False)
+    assert b.get("/api/connections/facebook").json() == {"status": "connected", "handle": "B Test Page", "error": None}
+    assert connections.accounts_for(world.b.id) == {"facebook": {"zernio_account_id": "test-page", "handle": "B Test Page"}}
+    with db.connection() as conn:
+        conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
+
+
+def test_the_same_id_on_two_platforms_is_not_a_clash(world):
+    # The one-account rule is per platform: an Instagram id and a Facebook id never collide.
+    connections._save(world.b.id, "facebook", {"status": "connected", "zernio_profile_id": "p",
+                                               "zernio_account_id": "test-account", "handle": "x"})
     with db.connection() as conn:
         conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))

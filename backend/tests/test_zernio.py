@@ -45,7 +45,7 @@ class FakeZernio:
         if method == "POST" and path == "/profiles":
             return httpx.Response(201, json={"message": "Profile created successfully",
                                              "profile": {"_id": PROFILE, "name": json["name"]}})
-        if method == "GET" and path == "/connect/instagram":
+        if method == "GET" and path in ("/connect/instagram", "/connect/facebook"):
             return httpx.Response(200, json={"authUrl": SIGN_IN})
         if method == "GET" and path == "/accounts":
             return httpx.Response(200, json={"accounts": self.accounts})
@@ -100,8 +100,27 @@ def test_the_sign_in_link_names_the_profile_and_where_to_come_back(fake_zernio):
 
 
 def test_instagram_accounts_lists_this_profiles_linked_instagram(fake_zernio):
-    assert zernio.instagram_accounts(PROFILE) == [zernio.Account(id="acc_1", username="wren.realty")]
+    assert zernio.instagram_accounts(PROFILE) == [
+        zernio.Account(id="acc_1", username="wren.realty", display_name="Wren Realty")]
     assert fake_zernio.calls[0][2] == {"profileId": PROFILE}
+
+
+def test_facebook_pages_come_with_their_names(fake_zernio):
+    # M4: a Page is known by its name (Zernio's displayName).
+    fake_zernio.accounts = [account("acc_1"), account("page_1", platform="facebook", username="wrenrealty")]
+    assert zernio.accounts(PROFILE, "facebook") == [
+        zernio.Account(id="page_1", username="wrenrealty", display_name="Wren Realty")]
+
+
+def test_the_facebook_sign_in_link_uses_zernios_facebook_connect(fake_zernio):
+    zernio.sign_in_url("facebook", PROFILE, "http://localhost:5173/back")
+    assert fake_zernio.calls[0][:2] == ("GET", "/connect/facebook")
+
+
+def test_an_unknown_platform_is_refused_before_zernio_is_asked(fake_zernio):
+    with pytest.raises(ValueError):
+        zernio.sign_in_url("tiktok", PROFILE, "http://localhost:5173/back")
+    assert fake_zernio.calls == []
 
 
 def test_instagram_accounts_leaves_out_everything_else(fake_zernio):

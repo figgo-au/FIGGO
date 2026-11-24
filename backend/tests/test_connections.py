@@ -35,16 +35,19 @@ DISCONNECT = "/api/connections/instagram/disconnect"
 
 
 class FakeZernioClient:
-    """zernio.py's four calls, answered from memory. Set `down` to make every call fail
-    as if Zernio couldn't be reached, or `disconnect_status` to make disconnect fail with
-    that status."""
+    """zernio.py's calls, answered from memory. Set `down` to make every call fail as if
+    Zernio couldn't be reached, `refuse_status` to make starting fail with that status (402:
+    the plan's limit), or `disconnect_status` to make disconnect fail with that status."""
 
     def __init__(self):
         self.profiles_made: list[str] = []
-        self.sign_in_requests: list[tuple[str, str]] = []
+        self.sign_in_requests: list[tuple[str, str]] = []       # (profile, return address)
+        self.sign_in_platforms: list[str] = []
         self.accounts = [zernio.Account(id="acc_1", username="wren.realty")]
+        self.pages = [zernio.Account(id="page_1", username="wrenrealty", display_name="Wren Realty")]
         self.disconnected: list[str] = []
         self.down = False
+        self.refuse_status: int | None = None
         self.disconnect_status: int | None = None
 
     def _check(self):
@@ -53,19 +56,24 @@ class FakeZernioClient:
 
     def create_profile(self, name, business_id):
         self._check()
+        if self.refuse_status:
+            raise zernio.ZernioError(self.refuse_status, "refused")
         assert business_id in name                 # the business id makes the name unique
         self.profiles_made.append(name)
         return "prof_1"
 
-    def instagram_sign_in_url(self, profile_id, redirect_url):
+    def sign_in_url(self, platform, profile_id, redirect_url):
         self._check()
+        if self.refuse_status:
+            raise zernio.ZernioError(self.refuse_status, "refused")
         self.sign_in_requests.append((profile_id, redirect_url))
-        return "https://www.instagram.com/oauth/authorize?state=abc"
+        self.sign_in_platforms.append(platform)
+        return f"https://www.{platform}.com/oauth/authorize?state=abc"
 
-    def instagram_accounts(self, profile_id):
+    def linked_accounts(self, profile_id, platform):
         self._check()
         assert profile_id == "prof_1"
-        return self.accounts
+        return self.accounts if platform == "instagram" else self.pages
 
     def disconnect(self, account_id):
         self._check()
@@ -77,27 +85,44 @@ class FakeZernioClient:
 @pytest.fixture
 def fake_zernio(monkeypatch) -> FakeZernioClient:
     fake = FakeZernioClient()
-    for name in ("create_profile", "instagram_sign_in_url", "instagram_accounts", "disconnect"):
-        monkeypatch.setattr(zernio, name, getattr(fake, name))
+    monkeypatch.setattr(zernio, "create_profile", fake.create_profile)
+    monkeypatch.setattr(zernio, "sign_in_url", fake.sign_in_url)
+    monkeypatch.setattr(zernio, "accounts", fake.linked_accounts)
+    monkeypatch.setattr(zernio, "disconnect", fake.disconnect)
     return fake
 
 
-@pytest.fixture
-def table(monkeypatch) -> dict:
-    """A fake channel_connections table: {business_id: row}."""
-    rows: dict[str, dict] = {}
+class FakeTable(dict):
+    """A fake channel_connections table. As a dict it is {business_id: Instagram row}, the
+    way the Instagram tests read it; `rows` has every platform's, by (business, platform);
+    `profiles` is each business's Zernio profile (businesses.zernio_profile_id)."""
 
-    def save(business_id, row):
-        rows[business_id] = dict(row)
+    def __init__(self):
+        super().__init__()
+        self.rows: dict[tuple[str, str], dict] = {}
+        self.profiles: dict[str, str] = {}
+
+
+@pytest.fixture
+def table(monkeypatch) -> FakeTable:
+    rows = FakeTable()
+
+    def save(business_id, platform, row):
+        rows.rows[(business_id, platform)] = dict(row)
+        if platform == "instagram":
+            rows[business_id] = dict(row)
         return dict(row)
 
-    def linked_elsewhere(business_id, account_id):
-        return any(b != business_id and r.get("status") == "connected" and r.get("zernio_account_id") == account_id
-                   for b, r in rows.items())
+    def linked_elsewhere(business_id, platform, account_id):
+        return any(b != business_id and p == platform and r.get("status") == "connected"
+                   and r.get("zernio_account_id") == account_id for (b, p), r in rows.rows.items())
 
-    monkeypatch.setattr(connections, "_load", lambda business_id: rows.get(business_id))
+    monkeypatch.setattr(connections, "_load", lambda business_id, platform: rows.rows.get((business_id, platform)))
     monkeypatch.setattr(connections, "_save", save)
     monkeypatch.setattr(connections, "_linked_elsewhere", linked_elsewhere)
+    monkeypatch.setattr(connections, "_business_profile", lambda business_id: rows.profiles.get(business_id))
+    monkeypatch.setattr(connections, "_set_business_profile",
+                        lambda business_id, profile_id: rows.profiles.__setitem__(business_id, profile_id))
     return rows
 
 
@@ -463,3 +488,97 @@ def test_an_overlong_address_value_is_refused(client):
     started(client)
     assert back_from_instagram(client, accountId="a" * 101).status_code == 422
     assert client.get(STATUS).json()["status"] == "pending"
+
+
+# --- Facebook Pages (prototype milestone M4) -----------------------------------------------
+
+FB = "/api/connections/facebook"
+
+
+def link_facebook(client, **params):
+    """Start linking Facebook and come back from Zernio's Page picker with its token."""
+    assert client.post(f"{FB}/start").status_code == 200
+    token = issued_token(client)
+    params = {"state": token, "connected": "facebook", "accountId": "page_1", **params}
+    params = {name: value for name, value in params.items() if value is not None}
+    return client.get(f"{FB}/callback", params=params, follow_redirects=False)
+
+
+def test_linking_a_facebook_page_end_to_end(client, fake_zernio):
+    assert client.get(FB).json() == {"status": "not_linked", "handle": None, "error": None}
+    back = link_facebook(client)
+    assert back.status_code == 303 and back.headers["location"] == "/settings/connections"
+    assert fake_zernio.sign_in_platforms == ["facebook"]
+    # A Page is shown by its name, not its handle.
+    assert client.get(FB).json() == {"status": "connected", "handle": "Wren Realty", "error": None}
+
+
+def test_instagram_and_facebook_share_the_business_s_one_zernio_profile(client, fake_zernio, table):
+    linked(client)
+    link_facebook(client)
+    assert fake_zernio.profiles_made == [f"FIGGO {BUSINESS}"]
+    assert table.profiles[BUSINESS] == "prof_1"
+    assert [r[0] for r in fake_zernio.sign_in_requests] == ["prof_1", "prof_1"]
+
+
+def test_a_profile_from_before_kept_on_the_instagram_row_is_used_and_moved(client, fake_zernio, table):
+    # Before migrations/007 the profile lived on the Instagram row.
+    table.rows[(BUSINESS, "instagram")] = {**connections.NEW, "status": "connected",
+                                           "zernio_profile_id": "prof_1", "zernio_account_id": "acc_1"}
+    link_facebook(client)
+    assert fake_zernio.profiles_made == []                 # no second profile
+    assert table.profiles[BUSINESS] == "prof_1"
+
+
+def test_a_facebook_account_with_no_pages_is_told_what_to_do(client):
+    link_facebook(client, error="no_facebook_pages", connected=None, accountId=None)
+    assert client.get(FB).json()["error"] == connections.message("no_pages", "facebook")
+
+
+def test_refusing_permission_on_facebook_names_facebook(client):
+    link_facebook(client, error="oauth_denied", connected=None, accountId=None)
+    error = client.get(FB).json()["error"]
+    assert "Facebook" in error and "Instagram" not in error
+
+
+def test_unlinking_facebook_leaves_instagram_linked(client, fake_zernio):
+    linked(client)
+    link_facebook(client)
+    assert client.post(f"{FB}/disconnect").json()["status"] == "disconnected"
+    assert fake_zernio.disconnected == ["page_1"]
+    assert client.get(STATUS).json()["status"] == "connected"
+
+
+@pytest.mark.parametrize("method, path", [
+    ("get", "/api/connections/tiktok"), ("post", "/api/connections/tiktok/start"),
+    ("get", "/api/connections/tiktok/callback"), ("post", "/api/connections/tiktok/disconnect")])
+def test_a_platform_we_dont_link_is_not_found(client, method, path):
+    assert getattr(client, method)(path).status_code == 404
+
+
+def test_zernios_plan_limit_is_told_plainly_not_as_unreachable(client, fake_zernio, table):
+    # 25 Nov: Zernio's free plan allows 2 accounts, then answers 402 "add a payment method".
+    fake_zernio.refuse_status = 402
+    r = client.post(START)
+    assert r.status_code == 503 and r.json()["detail"] == connections.PLAN_LIMIT
+    assert client.get(STATUS).json()["error"] == connections.PLAN_LIMIT
+
+
+def test_back_from_facebook_logged_out_goes_to_log_in_and_then_back_here(fake_zernio, table):
+    r = TestClient(app_module.app).get(f"{FB}/callback", params={"state": "tok"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert parse_qs(urlsplit(r.headers["location"]).query)["next"] == [f"{FB}/callback?state=tok"]
+
+
+def test_each_business_sees_only_its_own_facebook(client, as_business):
+    link_facebook(client)
+    as_business(OTHER_BUSINESS)
+    assert client.get(FB).json() == {"status": "not_linked", "handle": None, "error": None}
+
+
+def test_a_page_another_business_has_is_refused(client, as_business):
+    as_business(OTHER_BUSINESS)
+    link_facebook(client)
+    as_business(BUSINESS)
+    link_facebook(client)
+    assert client.get(FB).json()["error"] == connections.message("elsewhere", "facebook")

@@ -273,81 +273,110 @@ def current_business(user: User) -> str:
 Business = Annotated[str, Depends(current_business)]
 
 
-# --- Linked accounts (FIGG-4: Instagram, through Zernio) --------------------------------
+# --- Linked accounts (FIGG-4: Instagram; Facebook Pages since M4; through Zernio) ------
+# /api/connections/{platform}[/start | /callback | /disconnect], platform "instagram" or
+# "facebook". Anything else is "not found".
 
-# Where Zernio sends the customer back after Instagram's sign-in. Built from APP_URL, never
-# from the request, because a request can claim any address it likes.
-CALLBACK = "/api/connections/instagram/callback"
+def _callback(platform: str) -> str:
+    """Where Zernio sends the customer back after the platform's sign-in. Built from APP_URL,
+    never from the request, because a request can claim any address it likes."""
+    return f"/api/connections/{platform}/callback"
 
 
-def _linking_ready() -> None:
+CALLBACK = _callback("instagram")
+
+
+def _platform(platform: str) -> str:
+    if platform not in connections.PLATFORMS:
+        raise HTTPException(404, "not found")
+    return platform
+
+
+def _linking_ready(platform: str) -> None:
     missing = [name for name, ok in (("ZERNIO_API_KEY", zernio.is_configured()),
                                      ("DATABASE_URL", db.is_configured()),
                                      ("APP_URL", bool(config.APP_URL))) if not ok]
     if missing:
-        log.error("linking Instagram needs these settings: %s", ", ".join(missing))
-        raise HTTPException(503, "Linking Instagram isn't set up on this server yet.")
+        log.error("linking accounts needs these settings: %s", ", ".join(missing))
+        raise HTTPException(503, f"Linking {connections.NAMES[platform]} isn't set up on this server yet.")
 
 
-@app.get("/api/connections/instagram")
-def instagram_status(business_id: Business) -> dict:
-    """Is this business's Instagram linked: {status, handle, error}."""
-    _linking_ready()
-    return connections.instagram(business_id)
+def _zernio_refused(exc: zernio.ZernioError, platform: str, doing: str) -> HTTPException:
+    """Zernio refused or couldn't be reached. Its billing refusal (402: our plan's account
+    limit) is FIGGO's problem, so it says so plainly (503); anything else is "try again"."""
+    if exc.status == 402:
+        log.error("%s %s: Zernio's plan limit reached (add a payment method, or free a slot)",
+                  doing, connections.NAMES[platform])
+        return HTTPException(503, connections.message("plan_limit", platform))
+    log.error("%s %s failed: %s", doing, connections.NAMES[platform], exc)
+    return HTTPException(502, connections.message("unreachable", platform))
 
 
-@app.post("/api/connections/instagram/start")
-def instagram_start(business_id: Business) -> dict:
-    """The link to Instagram's sign-in. The page sends the browser there."""
-    _linking_ready()
+def linking_off(platform: str) -> str:
+    return f"Linking {connections.NAMES[platform]} isn't switched on for this server yet."
+
+
+LINKING_OFF = linking_off("instagram")
+
+
+@app.get("/api/connections/{platform}")
+def connection_status(platform: str, business_id: Business) -> dict:
+    """Is this business's account on the platform linked: {status, handle, error}."""
+    _linking_ready(_platform(platform))
+    return connections.status(business_id, platform)
+
+
+@app.post("/api/connections/{platform}/start")
+def connection_start(platform: str, business_id: Business) -> dict:
+    """The link to the platform's sign-in. The page sends the browser there."""
+    _linking_ready(_platform(platform))
     try:
-        url = connections.start(business_id, config.APP_URL + CALLBACK)
+        url = connections.start(business_id, platform, config.APP_URL + _callback(platform))
     except connections.ProfileCreationOff as exc:
-        log.error("linking Instagram needs ZERNIO_ALLOW_PROFILE_CREATE=1 on this server")
-        raise HTTPException(503, LINKING_OFF) from exc
+        log.error("linking accounts needs ZERNIO_ALLOW_PROFILE_CREATE=1 on this server")
+        raise HTTPException(503, linking_off(platform)) from exc
     except zernio.ZernioError as exc:
-        log.error("starting Instagram linking failed: %s", exc)
-        raise HTTPException(502, connections.UNREACHABLE) from exc
+        raise _zernio_refused(exc, platform, "starting to link") from exc
     return {"sign_in_url": url}
 
 
-LINKING_OFF = "Linking Instagram isn't switched on for this server yet."
-
-
-@app.get(CALLBACK)
-def instagram_callback(business_id: Business, state: Annotated[str | None, Query(max_length=100)] = None,
-                       error: Annotated[str | None, Query(max_length=100)] = None,
-                       account_id: Annotated[str | None, Query(alias="accountId", max_length=100)] = None):
-    """Where the customer's browser lands after Instagram, sent by Zernio with the result
+@app.get("/api/connections/{platform}/callback")
+def connection_callback(platform: str, business_id: Business,
+                        state: Annotated[str | None, Query(max_length=100)] = None,
+                        error: Annotated[str | None, Query(max_length=100)] = None,
+                        account_id: Annotated[str | None, Query(alias="accountId", max_length=100)] = None):
+    """Where the customer's browser lands after the platform, sent by Zernio with the result
     in the address (and our one-time token, `state`). Records it, then shows the
     Connections page, which reads the result from the server. Nothing in this address is
-    shown on the page as given. Logged out by then: see _back_from_instagram_logged_out."""
-    _linking_ready()
-    connections.finish(business_id, state=state, error=error, account_id=account_id)
+    shown on the page as given. Logged out by then: see _back_from_linking_logged_out."""
+    _linking_ready(_platform(platform))
+    connections.finish(business_id, platform, state=state, error=error, account_id=account_id)
     return RedirectResponse("/settings/connections", status_code=303)
 
 
+_CALLBACKS = {_callback(p) for p in connections.PLATFORMS}
+
+
 @app.exception_handler(HTTPException)
-async def _back_from_instagram_logged_out(request: Request, exc: HTTPException):
-    """Someone whose FIGGO login ran out while they were at Instagram comes back to a 401.
-    Instead of an error page, send them to log in, and from there back to this same return
-    address, which then finishes linking (the token is good for LINK_MINUTES). Every other
-    error is answered as FastAPI always does."""
-    if request.url.path == CALLBACK and exc.status_code == 401:
-        back = CALLBACK + (f"?{request.url.query}" if request.url.query else "")
+async def _back_from_linking_logged_out(request: Request, exc: HTTPException):
+    """Someone whose FIGGO login ran out while they were at Instagram or Facebook comes back
+    to a 401. Instead of an error page, send them to log in, and from there back to this same
+    return address, which then finishes linking (the token is good for LINK_MINUTES). Every
+    other error is answered as FastAPI always does."""
+    if request.url.path in _CALLBACKS and exc.status_code == 401:
+        back = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(f"/login?{urlencode({'next': back})}", status_code=303)
     return await http_exception_handler(request, exc)
 
 
-@app.post("/api/connections/instagram/disconnect")
-def instagram_disconnect(business_id: Business) -> dict:
-    """Unlink the business's Instagram. Answers with the new status."""
-    _linking_ready()
+@app.post("/api/connections/{platform}/disconnect")
+def connection_disconnect(platform: str, business_id: Business) -> dict:
+    """Unlink the business's account on the platform. Answers with the new status."""
+    _linking_ready(_platform(platform))
     try:
-        return connections.disconnect(business_id)
+        return connections.disconnect(business_id, platform)
     except zernio.ZernioError as exc:
-        log.error("disconnecting Instagram failed: %s", exc)
-        raise HTTPException(502, connections.UNREACHABLE) from exc
+        raise _zernio_refused(exc, platform, "disconnecting") from exc
 
 
 # --- Products (FIGG-11) -----------------------------------------------------------------
