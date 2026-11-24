@@ -32,6 +32,11 @@ export function promptField(header: string): string | null {
   if (h.includes("productname")) return "product_name";
   if (h.includes("sku") || h === "product" || h === "productcode" || h === "productid") return "product";
   if (h.includes("evaluat") || h.includes("criteria") || h.includes("passfail")) return "criteria";
+  // video columns
+  if (["videoinput", "imageuse", "refuse", "videomode", "input"].includes(h)) return "video_input";
+  if (h.includes("duration") || h === "length" || h === "seconds" || h === "secs") return "duration";
+  if (h.includes("resolution") || h === "res" || h === "quality") return "resolution";
+  if (h === "audio" || h === "sound" || h.includes("audio")) return "audio";
   if (h.includes("aspect") || h === "ratio" || h === "size" || h === "format") return "aspect_ratio";
   if (h === "output" || h === "kind" || h === "type" || h === "media" || h === "outputtype") return "output";
   if (h.includes("prompt")) return "prompt";
@@ -204,15 +209,40 @@ export async function importPrompts(
       } else if (already !== storedImg) promptImg = storedImg;
     } else if (storedImg) promptImg = storedImg;
 
-    const { ar, inferred } = inferAspect(r.aspect_ratio ?? "", r.prompt, r.category ?? "");
-    if (inferred && !/\d:\d/.test(r.prompt) && ar === "1:1") {
-      warnings.push(`${line} (${testId}): no aspect ratio given — using 1:1`);
+    const isVideo = /video/i.test(r.output ?? "");
+    let { ar } = inferAspect(r.aspect_ratio ?? "", r.prompt, r.category ?? "");
+    const noRatioGiven = !/\d\s*[:x×]\s*\d/.test(`${r.aspect_ratio ?? ""} ${r.prompt} ${r.category ?? ""}`);
+    if (noRatioGiven && ar === "1:1") {
+      if (isVideo) ar = "9:16"; // short-form video defaults to vertical (Reels, TikTok, Shorts)
+      warnings.push(`${line} (${testId}): no aspect ratio given — using ${ar}`);
     }
-    const isRef = !!r.ref_image || /\[input:/i.test(r.prompt);
+
+    // image prompts: "reference" when an image is given; video prompts: first frame / reference / text
+    let inputMode: string;
+    if (isVideo) {
+      const vi = (r.video_input ?? "").toLowerCase();
+      inputMode = /text|none|no ?image/.test(vi)
+        ? "text"
+        : /ref/.test(vi)
+          ? "reference"
+          : /first|start|frame/.test(vi)
+            ? "start_frame"
+            : r.ref_image
+              ? "start_frame"
+              : "text";
+      if (inputMode !== "text" && !r.ref_image) warnings.push(`${line} (${testId}): ${inputMode === "reference" ? "reference" : "first-frame"} video needs a ref_image`);
+    } else {
+      inputMode = r.ref_image || /\[input:/i.test(r.prompt) ? "reference" : "text";
+    }
+    const seconds = Number((r.duration ?? "").match(/\d+(\.\d+)?/)?.[0]);
+    const duration = isVideo ? (Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 5) : null;
+    const resolution = isVideo ? (/1080|full ?hd|fhd/i.test(r.resolution ?? "") ? "1080p" : /480/.test(r.resolution ?? "") ? "480p" : "720p") : null;
+    const audio = isVideo && /^(y|yes|true|on|1|with)/i.test((r.audio ?? "").trim()) ? 1 : 0;
 
     await run(
-      `INSERT INTO prompts (test_run_id, test_id, ad_category, product_id, prompt, aspect_ratio, criteria, input_mode, input_image, kind, source, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO prompts (test_run_id, test_id, ad_category, product_id, prompt, aspect_ratio, criteria, input_mode, input_image, kind,
+                            duration, resolution, audio, source, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         runId,
         testId,
@@ -221,9 +251,12 @@ export async function importPrompts(
         r.prompt,
         ar,
         r.criteria ?? "",
-        isRef ? "reference" : "text",
+        inputMode,
         promptImg,
-        /video/i.test(r.output ?? "") ? "video" : "image",
+        isVideo ? "video" : "image",
+        duration,
+        resolution,
+        audio,
         opts.source ?? "",
         userId,
       ],

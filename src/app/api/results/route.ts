@@ -20,7 +20,7 @@ export const GET = handle(async (req: Request) => {
     [promptId],
   );
   const outs = await all<Record<string, unknown>>(
-    `SELECT o.id, o.generation_id, o.idx, o.local_path, o.remote_url, o.media_type
+    `SELECT o.id, o.generation_id, o.idx, o.local_path, o.remote_url, o.media_type, o.poster_path
      FROM outputs o JOIN generations g ON g.id = o.generation_id
      WHERE g.prompt_id = ? ORDER BY o.idx`,
     [promptId],
@@ -40,6 +40,8 @@ export const GET = handle(async (req: Request) => {
       text_accuracy: mine?.text_accuracy ?? null,
       realism: mine?.realism ?? null,
       color: mine?.color ?? null,
+      motion: mine?.motion ?? null,
+      adherence: mine?.adherence ?? null,
       keep: mine?.keep ?? null,
       notes: mine?.notes ?? null,
       votes: vs,

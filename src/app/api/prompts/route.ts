@@ -27,7 +27,7 @@ export const POST = handle(async (req: Request) => {
   const b = await req.json();
   if (!b.test_id || !b.prompt) return bad("test_id and prompt are required");
   const r = await run(
-    "INSERT INTO prompts (test_run_id, test_id, ad_category, product_id, prompt, aspect_ratio, criteria, input_mode, kind, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO prompts (test_run_id, test_id, ad_category, product_id, prompt, aspect_ratio, criteria, input_mode, kind, duration, resolution, audio, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [
       runId,
       String(b.test_id),
@@ -36,8 +36,11 @@ export const POST = handle(async (req: Request) => {
       String(b.prompt),
       String(b.aspect_ratio ?? "1:1"),
       String(b.criteria ?? ""),
-      b.input_mode === "reference" ? "reference" : "text",
+      ["reference", "start_frame"].includes(b.input_mode) ? b.input_mode : "text",
       b.kind === "video" ? "video" : "image",
+      b.kind === "video" ? Math.max(1, Math.round(Number(b.duration) || 5)) : null,
+      b.kind === "video" ? (["480p", "720p", "1080p"].includes(b.resolution) ? b.resolution : "720p") : null,
+      b.audio ? 1 : 0,
       user.uid,
     ],
   );

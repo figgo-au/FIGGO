@@ -33,6 +33,7 @@ const TYPES: Record<string, string> = {
   gif: "image/gif",
   mp4: "video/mp4",
   webm: "video/webm",
+  mov: "video/quicktime",
 };
 export const contentTypeOf = (name: string) => TYPES[name.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
 
@@ -52,20 +53,61 @@ export async function putFile(folder: Folder, name: string, data: Buffer): Promi
 }
 
 /** A stored file as a web stream + type (for serving), or null. */
-export async function openFile(folder: Folder, name: string): Promise<{ body: ReadableStream | Buffer; contentType: string } | null> {
+export type OpenedFile = {
+  body: ReadableStream | Buffer;
+  contentType: string;
+  /** 206 when a byte range was served (video seeking needs this), else 200 */
+  status: 200 | 206;
+  contentRange?: string;
+  contentLength?: number;
+};
+
+/**
+ * A stored file, optionally just the byte range a browser asked for (`Range: bytes=start-end`).
+ * Browsers scrub videos with range requests; serving whole files only makes seeking unreliable.
+ */
+export async function openFile(folder: Folder, name: string, range?: string | null): Promise<OpenedFile | null> {
   if (!USE_BLOB) {
     const p = path.join(dirOf(folder), path.basename(name));
-    return fs.existsSync(p) ? { body: fs.readFileSync(p), contentType: contentTypeOf(name) } : null;
+    if (!fs.existsSync(p)) return null;
+    const size = fs.statSync(p).size;
+    const m = range?.match(/^bytes=(\d*)-(\d*)$/);
+    if (m && (m[1] || m[2])) {
+      // "bytes=100-" (to end), "bytes=100-199", or "bytes=-500" (last 500)
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return null;
+      const fd = fs.openSync(p, "r");
+      const buf = Buffer.alloc(end - start + 1);
+      fs.readSync(fd, buf, 0, buf.length, start);
+      fs.closeSync(fd);
+      return { body: buf, contentType: contentTypeOf(name), status: 206, contentRange: `bytes ${start}-${end}/${size}`, contentLength: buf.length };
+    }
+    return { body: fs.readFileSync(p), contentType: contentTypeOf(name), status: 200, contentLength: size };
   }
   const url = await blobUrl(folder, name);
   if (!url) return null;
+  const headers: Record<string, string> = range ? { range } : {};
   if (BLOB_ACCESS === "public") {
-    const res = await fetch(url);
-    return res.ok && res.body ? { body: res.body, contentType: res.headers.get("content-type") ?? contentTypeOf(name) } : null;
+    const res = await fetch(url, { headers });
+    if (!res.ok || !res.body) return null;
+    return fromHeaders(res.body, res.status, res.headers, name);
   }
-  const r = await blobGet(url, { access: "private" });
+  const r = await blobGet(url, { access: "private", headers });
   if (!r || r.statusCode !== 200 || !r.stream) return null;
-  return { body: r.stream, contentType: r.blob.contentType ?? contentTypeOf(name) };
+  // the library reports any 2xx as 200; the raw headers say whether it was a partial (206) answer
+  return fromHeaders(r.stream, r.headers.get("content-range") ? 206 : 200, r.headers, name);
+}
+
+function fromHeaders(body: ReadableStream, status: number, h: { get(name: string): string | null }, name: string): OpenedFile {
+  const len = Number(h.get("content-length"));
+  return {
+    body,
+    contentType: h.get("content-type") ?? contentTypeOf(name),
+    status: status === 206 || h.get("content-range") ? 206 : 200,
+    contentRange: h.get("content-range") ?? undefined,
+    contentLength: Number.isFinite(len) && len > 0 ? len : undefined,
+  };
 }
 
 export async function readFile(folder: Folder, name: string): Promise<Buffer | null> {

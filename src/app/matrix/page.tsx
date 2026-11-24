@@ -6,7 +6,7 @@ import { AlertTriangle, FileDown, Loader2 } from "lucide-react";
 import { ACTIVE, api, aspectCss, fmtCost, mediaSrc, uploadSrc, type ModelInfo, type Output, type Prompt } from "@/lib/client";
 import { Lightbox, type LightItem } from "@/components/Lightbox";
 
-const refOf = (p: Prompt) => p.input_image ?? (p.input_mode === "reference" ? p.product_ref_image : null);
+const refOf = (p: Prompt) => p.input_image ?? (p.input_mode !== "text" ? p.product_ref_image : null);
 
 type Cell = {
   prompt_id: number;
@@ -23,6 +23,7 @@ type Cell = {
   local_path: string | null;
   remote_url: string | null;
   media_type: "image" | "video";
+  poster_path: string | null;
   votes_n: number;
   keep_yes: number;
   keep_no: number;
@@ -68,12 +69,14 @@ export default function MatrixPage() {
   }, [load]);
 
   const cellMap = useMemo(() => new Map(cells.map((c) => [`${c.prompt_id}|${c.model_key}`, c])), [cells]);
+  const categories = [...new Set(prompts.map((p) => p.ad_category))].filter(Boolean);
+  const rows = prompts.filter((p) => !cat || p.ad_category === cat);
+  // columns: models with results here, plus enabled models of the kinds (image/video) this run's prompts need
   const cols = useMemo(() => {
     const used = new Set(cells.map((c) => c.model_key));
-    return models.filter((m) => m.kind === "image" && (m.enabled || used.has(m.key)));
-  }, [models, cells]);
-  const categories = [...new Set(prompts.map((p) => p.ad_category))].filter(Boolean);
-  const rows = prompts.filter((p) => p.kind === "image" && (!cat || p.ad_category === cat));
+    const kinds = new Set(prompts.map((p) => p.kind));
+    return models.filter((m) => used.has(m.key) || (m.enabled && kinds.has(m.kind)));
+  }, [models, cells, prompts]);
 
   // every viewable result in table order (row by row), so ← → walks the matrix
   const items = useMemo(() => {
@@ -210,7 +213,7 @@ export default function MatrixPage() {
                         className="grid place-items-center rounded-md border border-dashed border-line text-[10px] text-faint"
                         style={{ width: Math.round(size * 0.75), aspectRatio: "1 / 1" }}
                       >
-                        {p.input_mode === "reference" ? "missing" : "text only"}
+                        {p.input_mode !== "text" ? "missing" : "text only"}
                       </div>
                     )}
                   </td>
@@ -220,7 +223,17 @@ export default function MatrixPage() {
                     const body = c?.output_id ? (
                       <>
                         {c.media_type === "video" ? (
-                          <video src={mediaSrc(c)} muted className="h-full w-full object-cover" />
+                          <video
+                            src={mediaSrc(c)}
+                            poster={c.poster_path ? mediaSrc({ local_path: c.poster_path, remote_url: null }) : undefined}
+                            muted
+                            loop
+                            playsInline
+                            preload="metadata"
+                            onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
+                            onMouseLeave={(e) => e.currentTarget.pause()}
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={mediaSrc(c)} alt="" loading="lazy" className="h-full w-full object-cover" />

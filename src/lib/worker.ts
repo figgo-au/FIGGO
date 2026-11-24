@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { all, get, run } from "./db";
 import { CREDITS_PER_USD, createGeneration, getBalance, getGeneration, isMock, mockSvg } from "./leonardo";
 import { getModelDef } from "./registry";
@@ -189,6 +191,22 @@ async function pollOne(row: GenRow) {
     const req = JSON.parse(row.request);
     const qty = Number(req.parameters?.quantity ?? 1);
     const saved: Saved[] = [];
+    if (def?.kind === "video") {
+      // a real (placeholder) clip so playback, sync, voting and reports can be tested without spending credits
+      const clip = fs.readFileSync(path.join(process.cwd(), "assets", "mock-video.webm"));
+      await putFile("media", `${row.id}_0.webm`, clip);
+      const poster = `${row.id}_0_poster.svg`;
+      const svg = mockSvg({
+        label: `${def.label} ▶ ${req.parameters?.duration ?? "?"}s`,
+        prompt: String(req.parameters?.prompt ?? ""),
+        width: row.width,
+        height: row.height,
+        seed: hash(row.model_key),
+      });
+      await putFile("media", poster, Buffer.from(svg));
+      await complete(row.id, [{ local: `${row.id}_0.webm`, remote: null, type: "video", poster }], null);
+      return;
+    }
     for (let i = 0; i < qty; i++) {
       const name = `${row.id}_${i}.svg`;
       const svg = mockSvg({
@@ -215,7 +233,15 @@ async function pollOne(row: GenRow) {
     if (!(await claimCompletion(row.id))) return;
     const saved: Saved[] = [];
     let i = 0;
-    for (const m of res.media) saved.push({ local: await download(m.url, `${row.id}_${i++}`), remote: m.url, type: m.type });
+    for (const m of res.media) {
+      const base = `${row.id}_${i++}`;
+      saved.push({
+        local: await download(m.url, base),
+        remote: m.url,
+        type: m.type,
+        poster: m.poster ? await download(m.poster, `${base}_poster`) : null,
+      });
+    }
     await complete(row.id, saved, res.cost);
   } catch (e) {
     if (timedOut) return await fail(row.id, e);
@@ -223,7 +249,7 @@ async function pollOne(row: GenRow) {
   }
 }
 
-type Saved = { local: string | null; remote: string | null; type: "image" | "video" };
+type Saved = { local: string | null; remote: string | null; type: "image" | "video"; poster?: string | null };
 
 /** Only one tick may save a generation's results. */
 async function claimCompletion(id: number) {
@@ -235,7 +261,14 @@ async function claimCompletion(id: number) {
 
 async function complete(id: number, media: Saved[], cost: number | null) {
   for (const [i, m] of media.entries()) {
-    await run("INSERT INTO outputs (generation_id, idx, remote_url, local_path, media_type) VALUES (?, ?, ?, ?, ?)", [id, i, m.remote, m.local, m.type]);
+    await run("INSERT INTO outputs (generation_id, idx, remote_url, local_path, media_type, poster_path) VALUES (?, ?, ?, ?, ?, ?)", [
+      id,
+      i,
+      m.remote,
+      m.local,
+      m.type,
+      m.poster ?? null,
+    ]);
   }
   await run(
     `UPDATE generations SET status = 'complete', completed_at = ?, error = NULL,
@@ -256,7 +289,19 @@ async function download(url: string, base: string): Promise<string | null> {
     const ct = res.headers.get("content-type") ?? "";
     const fromUrl = new URL(url).pathname.split(".").pop()?.toLowerCase() ?? "";
     const ext =
-      ct.includes("png") ? "png" : ct.includes("webp") ? "webp" : ct.includes("jpeg") ? "jpg" : ct.includes("mp4") ? "mp4" : fromUrl || "bin";
+      ct.includes("png")
+        ? "png"
+        : ct.includes("webp")
+          ? "webp"
+          : ct.includes("jpeg")
+            ? "jpg"
+            : ct.includes("mp4")
+              ? "mp4"
+              : ct.includes("webm")
+                ? "webm"
+                : ct.includes("quicktime")
+                  ? "mov"
+                  : fromUrl || "bin";
     const name = `${base}.${ext}`;
     await putFile("media", name, Buffer.from(await res.arrayBuffer()));
     return name;

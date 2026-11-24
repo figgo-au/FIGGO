@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, MessageSquare, Users, X } from "lucide-react";
-import { SCORE_DIMS, api, getMe, initials, tally, type Me, type Output, type Vote } from "@/lib/client";
+import { api, getMe, initials, scoreDimsFor, tally, type Me, type Output, type Vote } from "@/lib/client";
 
-type Score = Pick<Vote, "text_accuracy" | "realism" | "color" | "keep" | "notes">;
-const EMPTY: Score = { text_accuracy: null, realism: null, color: null, keep: null, notes: "" };
+type Score = Pick<Vote, "text_accuracy" | "realism" | "color" | "motion" | "adherence" | "keep" | "notes">;
+const EMPTY: Score = { text_accuracy: null, realism: null, color: null, motion: null, adherence: null, keep: null, notes: "" };
 
 /**
  * The team's votes on one output. My own vote is editable (optimistic); everyone's votes come back from the
@@ -69,12 +69,12 @@ export function ScoreControls({ output, compact = false }: { output: Output; com
         <span>Your vote{me ? ` · ${me.name}` : ""}</span>
       </div>
       <div className="grid gap-y-1.5">
-        {SCORE_DIMS.map((d) => (
+        {scoreDimsFor(output.media_type).map((d) => (
           <div key={d.key} className="flex items-center justify-between gap-2">
-            <span className="w-11 text-[11px] tracking-wide text-faint uppercase" title={d.label}>
+            <span className="w-14 cursor-help text-[11px] tracking-wide text-faint uppercase" title={d.label}>
               {d.short}
             </span>
-            <Dots value={mine[d.key]} onChange={(v) => update({ [d.key]: v })} />
+            <Dots value={mine[d.key] ?? null} onChange={(v) => update({ [d.key]: v })} />
           </div>
         ))}
       </div>
@@ -182,9 +182,24 @@ export function TeamVotes({ votes, meId, compact, othersCount }: { votes: Vote[]
   );
 }
 
+/** e.g. "T4 R5 C3" (image) or "P5 M3 A4" (video: product fidelity, motion, prompt adherence) */
 function scoreLine(v: Vote) {
-  return [v.text_accuracy != null ? `T${v.text_accuracy}` : "", v.realism != null ? `R${v.realism}` : "", v.color != null ? `C${v.color}` : ""]
-    .filter(Boolean)
+  const isVideo = v.motion != null || v.adherence != null;
+  const parts: [string, number | null | undefined][] = isVideo
+    ? [
+        ["P", v.realism],
+        ["M", v.motion],
+        ["A", v.adherence],
+        ["T", v.text_accuracy],
+      ]
+    : [
+        ["T", v.text_accuracy],
+        ["R", v.realism],
+        ["C", v.color],
+      ];
+  return parts
+    .filter(([, n]) => n != null)
+    .map(([k, n]) => `${k}${n}`)
     .join(" ");
 }
 

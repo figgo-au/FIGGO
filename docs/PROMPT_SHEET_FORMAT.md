@@ -22,6 +22,19 @@ A test round is two things:
 | `criteria` | optional | What reviewers should check, for example "Exact spelling of all text; bottle shape unchanged". It's shown beside the results while scoring. |
 | `output` | optional | `image` (the default) or `video`. |
 
+## Video tests
+
+Video rows use the same sheet with `output` set to `video`, plus four optional columns. `templates/video-prompt-sheet-example.xlsx` is a filled-in sample: 6 rows covering a product reveal, a lifestyle clip, food, a story ad with text, a 360° product spin and a text-only brand clip. It has its own **HOW TO FILL** tab.
+
+| column | required? | what to put in it |
+|---|---|---|
+| `video_input` | recommended | How the product photo in `ref_image` is used. `first_frame`: the clip starts on the exact photo, which gives the best product fidelity. `reference`: the model keeps the product but composes its own shot. `text`: ignore any photo. Default: `first_frame` when there's a `ref_image`, otherwise `text`. |
+| `duration` | recommended | Seconds (default 5). Each model snaps to what it supports: Veo 4, 6 or 8; Kling 3–15; Seedance 4–15. |
+| `resolution` | optional | `480p`, `720p` (default, cheaper for testing) or `1080p`. |
+| `audio` | optional | `yes` or `no` (default `no`). Generated sound costs more. |
+
+For video rows without an aspect ratio, the default is `9:16` (Reels, TikTok, Shorts) instead of `1:1`. Models that don't offer the requested shape use their closest one; Veo, for example, only does 16:9 and 9:16. A model that can't use the chosen input is skipped with the reason shown; for example, Veo 3.1 Fast has no `reference` input. Keep video tests in their own test run.
+
 ## Rules
 
 - Keep the prompts on the **first tab** of the workbook. A README tab after it is fine.

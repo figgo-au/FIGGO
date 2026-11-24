@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS prompts (
   input_image TEXT,
   input_leonardo_id TEXT,
   kind TEXT DEFAULT 'image',
+  duration INTEGER,
+  resolution TEXT,
+  audio INTEGER DEFAULT 0,
   source TEXT DEFAULT '',
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT DEFAULT (datetime('now'))
@@ -104,7 +107,8 @@ CREATE TABLE IF NOT EXISTS outputs (
   idx INTEGER NOT NULL,
   remote_url TEXT,
   local_path TEXT,
-  media_type TEXT DEFAULT 'image'
+  media_type TEXT DEFAULT 'image',
+  poster_path TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_out_gen ON outputs(generation_id);
 CREATE TABLE IF NOT EXISTS votes (
@@ -113,6 +117,8 @@ CREATE TABLE IF NOT EXISTS votes (
   text_accuracy INTEGER,
   realism INTEGER,
   color INTEGER,
+  motion INTEGER,
+  adherence INTEGER,
   keep INTEGER,
   notes TEXT DEFAULT '',
   updated_at TEXT DEFAULT (datetime('now')),
@@ -129,7 +135,7 @@ CREATE TABLE IF NOT EXISTS balance_log (ts INTEGER PRIMARY KEY, balance REAL NOT
 
 type G = typeof globalThis & { __labClient?: Client; __labReady?: Promise<void>; __labReadyVersion?: number };
 /** Bump when migrate() changes, so a dev server holding a connection re-runs it after hot reload. */
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 function client(): Client {
   const g = globalThis as G;
@@ -185,6 +191,13 @@ async function migrateLegacy(c: Client) {
   await add("prompts", "created_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
   await add("products", "test_run_id", "INTEGER REFERENCES test_runs(id) ON DELETE CASCADE");
   await add("runs", "created_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+  // video support
+  await add("prompts", "duration", "INTEGER");
+  await add("prompts", "resolution", "TEXT");
+  await add("prompts", "audio", "INTEGER DEFAULT 0");
+  await add("outputs", "poster_path", "TEXT");
+  await add("votes", "motion", "INTEGER");
+  await add("votes", "adherence", "INTEGER");
 }
 
 /** Data moves from the single-user layout: loose prompts become a test run; old single scores become votes. */

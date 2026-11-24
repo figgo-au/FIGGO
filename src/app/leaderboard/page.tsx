@@ -24,6 +24,8 @@ type Row = {
   text_accuracy?: number | null;
   realism?: number | null;
   color?: number | null;
+  motion?: number | null;
+  adherence?: number | null;
   keep_rate?: number | null;
   kept?: number;
   overall?: number | null;
@@ -32,7 +34,8 @@ type Heat = { model_key: string; ad_category: string; overall: number | null; ke
 type Voter = { model_key: string; user_id: number; name: string; overall: number | null; keep_rate: number | null; n: number };
 type Data = { rows: Row[]; heat: Heat[]; voters: Voter[]; categories: string[] };
 
-type SortKey = "overall" | "keep_rate" | "text_accuracy" | "realism" | "color" | "latency_ms" | "cost_per_image";
+type ScoreCol = "text_accuracy" | "realism" | "color" | "motion" | "adherence";
+type SortKey = "overall" | "keep_rate" | ScoreCol | "latency_ms" | "cost_per_image";
 
 export default function LeaderboardPage() {
   const [data, setData] = useState<Data | null>(null);
@@ -56,6 +59,18 @@ export default function LeaderboardPage() {
     return r;
   }, [data, sort]);
 
+  // only show score columns someone has used (image runs: text/realism/colour; video runs: fidelity/motion/adherence ± text)
+  const hasVideoScores = rows.some((r) => r.motion != null || r.adherence != null);
+  const scoreCols = (
+    [
+      { k: "text_accuracy", label: "Text" },
+      { k: "realism", label: hasVideoScores ? "Product / realism" : "Realism" },
+      { k: "color", label: "Brand colour" },
+      { k: "motion", label: "Motion" },
+      { k: "adherence", label: "Prompt fit" },
+    ] as { k: ScoreCol; label: string }[]
+  ).filter((c) => rows.some((r) => r[c.k] != null));
+  const shownCols = scoreCols.length ? scoreCols : ([{ k: "realism", label: "Realism" }] as { k: ScoreCol; label: string }[]);
   const heatModels = rows.map((r) => r.model_key);
   const heatMap = new Map((data?.heat ?? []).map((h) => [`${h.model_key}|${h.ad_category}`, h]));
   const labelOf = new Map(rows.map((r) => [r.model_key, r.label]));
@@ -111,9 +126,11 @@ export default function LeaderboardPage() {
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Model</th>
               <SortTh k="overall" sort={sort} setSort={setSort}>Overall</SortTh>
-              <SortTh k="text_accuracy" sort={sort} setSort={setSort}>Text</SortTh>
-              <SortTh k="realism" sort={sort} setSort={setSort}>Realism</SortTh>
-              <SortTh k="color" sort={sort} setSort={setSort}>Brand colour</SortTh>
+              {shownCols.map((c) => (
+                <SortTh key={c.k} k={c.k} sort={sort} setSort={setSort}>
+                  {c.label}
+                </SortTh>
+              ))}
               <SortTh k="keep_rate" sort={sort} setSort={setSort}>Keep rate</SortTh>
               <th className="px-4 py-3" title="Team votes · images with at least one vote / images">
                 Votes
@@ -135,9 +152,11 @@ export default function LeaderboardPage() {
                 <td className="px-4 py-3">
                   <Bar v={r.overall} max={5} strong />
                 </td>
-                <td className="px-4 py-3"><Bar v={r.text_accuracy} max={5} /></td>
-                <td className="px-4 py-3"><Bar v={r.realism} max={5} /></td>
-                <td className="px-4 py-3"><Bar v={r.color} max={5} /></td>
+                {shownCols.map((c) => (
+                  <td key={c.k} className="px-4 py-3">
+                    <Bar v={r[c.k]} max={5} />
+                  </td>
+                ))}
                 <td className="px-4 py-3">
                   <Bar v={r.keep_rate == null ? null : r.keep_rate * 100} max={100} suffix="%" digits={0} />
                 </td>
@@ -164,7 +183,7 @@ export default function LeaderboardPage() {
             ))}
             {!rows.length && (
               <tr>
-                <td colSpan={12} className="p-10 text-center text-muted">
+                <td colSpan={9 + shownCols.length} className="p-10 text-center text-muted">
                   No results yet{mock ? "" : " from the live API (tick “Include mock runs” to see simulated ones)"}. Generate and score some outputs first.
                 </td>
               </tr>

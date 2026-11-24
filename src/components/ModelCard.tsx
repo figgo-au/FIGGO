@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Ban, Check, Clock, Coins, Loader2, Maximize2, RotateCw, Sparkles } from "lucide-react";
+import { AlertTriangle, Ban, Check, Clock, Coins, Film, Loader2, Maximize2, RotateCw, Sparkles } from "lucide-react";
 import { ACTIVE, aspectCss, fmtCost, fmtMs, tally, type Generation, type ModelInfo, type Output } from "@/lib/client";
 import { ScoreControls } from "./ScoreControls";
 import { Media } from "./Lightbox";
@@ -29,6 +29,7 @@ export function ModelCard({
 }) {
   const [active, setActive] = useState(0);
   const outs = gen?.outputs ?? [];
+  const isVideoGen = !!gen && (outs[0]?.media_type === "video" || gen.params?.duration != null);
   const cur = outs[Math.min(active, outs.length - 1)];
 
   return (
@@ -41,7 +42,11 @@ export function ModelCard({
         <StatusPill gen={gen} />
       </div>
 
-      <div className="relative mx-2 overflow-hidden rounded-lg checker" style={{ aspectRatio: aspectCss(aspect) }}>
+      <div
+        className="relative mx-2 overflow-hidden rounded-lg checker"
+        // videos keep the shape the model actually made (e.g. Veo turns a 1:1 request into 9:16)
+        style={{ aspectRatio: isVideoGen && gen?.width && gen?.height ? `${gen.width} / ${gen.height}` : aspectCss(aspect) }}
+      >
         {cur ? (
           <>
             <button className="absolute inset-0 cursor-zoom-in" onClick={() => onOpen(cur)}>
@@ -126,6 +131,11 @@ export function ModelCard({
           {gen.width && (
             <span className="font-mono" title="Requested size">
               {gen.width}×{gen.height}
+            </span>
+          )}
+          {isVideoGen && (
+            <span className="flex items-center gap-1" title="Clip length, and whether the model was asked to generate sound">
+              <Film size={11} /> {String(gen.params.duration ?? "?")}s · {gen.params.motion_has_audio ? "audio" : "no audio"}
             </span>
           )}
         </div>

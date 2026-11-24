@@ -35,6 +35,7 @@ type PromptRow = {
   criteria: string;
   aspect_ratio: string;
   input_mode: string;
+  kind: string;
   input_image: string | null;
   product_ref_image: string | null;
   sku: string | null;
@@ -84,23 +85,23 @@ export async function buildReport(opts: { runId: number; userId: number; categor
 
   const testRun = await get<{ name: string }>("SELECT name FROM test_runs WHERE id = ?", [opts.runId]);
   const prompts = await all<PromptRow>(
-    `SELECT p.id, p.test_id, p.ad_category, p.prompt, p.criteria, p.aspect_ratio, p.input_mode, p.input_image,
+    `SELECT p.id, p.test_id, p.ad_category, p.prompt, p.criteria, p.aspect_ratio, p.input_mode, p.input_image, p.kind,
             pr.ref_image AS product_ref_image, pr.sku
      FROM prompts p LEFT JOIN products pr ON pr.id = p.product_id
-     WHERE p.test_run_id = ? AND p.kind = 'image' AND (? = '' OR p.ad_category = ?) ORDER BY p.test_id`,
+     WHERE p.test_run_id = ? AND (? = '' OR p.ad_category = ?) ORDER BY p.test_id`,
     [opts.runId, category, category],
   );
   const cells = (await matrixCells(opts.runId, opts.userId)).filter((c) => prompts.some((p) => p.id === c.prompt_id));
   const cellMap = new Map(cells.map((c) => [`${c.prompt_id}|${c.model_key}`, c]));
   const used = new Set(cells.map((c) => c.model_key));
-  const models = (await listModels()).filter((m) => m.kind === "image" && used.has(m.key));
+  const models = (await listModels()).filter((m) => used.has(m.key));
   const voteRows = await votesFor(cells.map((c) => c.output_id).filter((x): x is number => !!x));
   const votesByOutput = new Map<number, typeof voteRows>();
   for (const v of voteRows) votesByOutput.set(v.output_id, [...(votesByOutput.get(v.output_id) ?? []), v]);
   const voterNames = [...new Set(voteRows.map((v) => v.name))];
 
   const live = await get<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM generations g JOIN prompts p ON p.id = g.prompt_id WHERE p.test_run_id = ? AND g.mock = 0",
+    "SELECT COUNT(*) AS n FROM generations g JOIN prompts p ON p.id = g.prompt_id WHERE p.test_run_id = ? AND g.mock = 0 AND g.leonardo_id IS NOT NULL", // only calls actually sent (not skipped/queued)
     [opts.runId],
   );
   const lb = await leaderboard(opts.runId, category, (live?.n ?? 0) === 0);
@@ -168,13 +169,22 @@ export async function buildReport(opts: { runId: number; userId: number; categor
     .fillColor(C.muted)
     .text("Averages over every team member's votes (1–5). Keep rate = keep votes ÷ (keep + reject votes). Costs in USD as reported by Leonardo.", M, doc.y + 2);
   y = doc.y + 10;
-  const cols: { h: string; w: number; get: (r: (typeof lb.rows)[number], i: number) => string; align?: "left" | "right" }[] = [
+  type Row = (typeof lb.rows)[number];
+  // score columns appear only when someone used them (image runs: text/realism/colour; video runs: fidelity/motion/adherence)
+  const scored = (k: "text_accuracy" | "realism" | "color" | "motion" | "adherence") => lb.rows.some((r) => r[k] != null);
+  const hasVideo = scored("motion") || scored("adherence");
+  const scoreCols: { h: string; w: number; get: (r: Row, i: number) => string; align?: "left" | "right" }[] = [
+    { h: "Text", w: 62, get: (r: Row) => num(r.text_accuracy, 2), align: "right" as const, on: scored("text_accuracy") },
+    { h: hasVideo ? "Fidelity" : "Realism", w: 70, get: (r: Row) => num(r.realism, 2), align: "right" as const, on: scored("realism") },
+    { h: "Brand colour", w: 84, get: (r: Row) => num(r.color, 2), align: "right" as const, on: scored("color") },
+    { h: "Motion", w: 62, get: (r: Row) => num(r.motion, 2), align: "right" as const, on: scored("motion") },
+    { h: "Adherence", w: 72, get: (r: Row) => num(r.adherence, 2), align: "right" as const, on: scored("adherence") },
+  ].filter((c) => c.on);
+  const cols: { h: string; w: number; get: (r: Row, i: number) => string; align?: "left" | "right" }[] = [
     { h: "#", w: 30, get: (_r, i) => String(i + 1) },
-    { h: "Model", w: 230, get: (r) => `${r.label}  ·  ${r.vendor}` },
-    { h: "Overall", w: 80, get: (r) => num(r.overall, 2), align: "right" },
-    { h: "Text", w: 70, get: (r) => num(r.text_accuracy, 2), align: "right" },
-    { h: "Realism", w: 70, get: (r) => num(r.realism, 2), align: "right" },
-    { h: "Brand colour", w: 90, get: (r) => num(r.color, 2), align: "right" },
+    { h: "Model", w: scoreCols.length > 3 ? 180 : 230, get: (r) => `${r.label}  ·  ${r.vendor}` },
+    { h: "Overall", w: 70, get: (r) => num(r.overall, 2), align: "right" },
+    ...scoreCols,
     { h: "Keep rate", w: 80, get: (r) => (r.keep_rate == null ? "—" : `${Math.round(r.keep_rate * 100)}%`), align: "right" },
     { h: "Votes", w: 80, get: (r) => `${r.votes ?? 0} (${r.scored ?? 0}/${r.outputs ?? 0})`, align: "right" },
     { h: "Success", w: 70, get: (r) => (r.gens ? `${Math.round((r.ok / r.gens) * 100)}%` : "—"), align: "right" },
@@ -262,7 +272,7 @@ export async function buildReport(opts: { runId: number; userId: number; categor
       // prompt column
       const px = M + 8;
       doc.font("b").fontSize(10).fillColor(C.accent).text(clean(p.test_id), px, ry + 8, { continued: true });
-      doc.font("r").fontSize(8).fillColor(C.muted).text(`   ${p.aspect_ratio}${p.input_mode === "reference" ? " · image→image" : ""}${p.sku ? ` · ${clean(p.sku)}` : ""}`);
+      doc.font("r").fontSize(8).fillColor(C.muted).text(`   ${p.aspect_ratio}${p.kind === "video" ? ` · video ${p.input_mode === "start_frame" ? "(first frame)" : p.input_mode === "reference" ? "(photo ref)" : "(text)"}` : p.input_mode === "reference" ? " · image→image" : ""}${p.sku ? ` · ${clean(p.sku)}` : ""}`);
       doc.font("b").fontSize(9).fillColor(C.ink).text(clean(p.ad_category || "—"), px, doc.y + 2, { width: PROMPT_W - 16 });
       const textTop = doc.y + 3;
       const textH = rowH - (textTop - ry) - (p.criteria ? 30 : 8);
@@ -273,7 +283,7 @@ export async function buildReport(opts: { runId: number; userId: number; categor
       }
 
       // reference column
-      const refFile = p.input_image ?? (p.input_mode === "reference" ? p.product_ref_image : null);
+      const refFile = p.input_image ?? (p.input_mode !== "text" ? p.product_ref_image : null);
       const rx = M + PROMPT_W + 8;
       const refBox = Math.min(REF_W - 16, boxH);
       const refImg = await thumb(refFile, "uploads", 360);
@@ -281,7 +291,7 @@ export async function buildReport(opts: { runId: number; userId: number; categor
         doc.rect(rx, ry + 8, refBox, refBox).fill(C.panel);
         doc.image(refImg, rx, ry + 8, { fit: [refBox, refBox], align: "center", valign: "center" });
       } else {
-        doc.font("r").fontSize(8).fillColor(C.faint).text(p.input_mode === "reference" ? "missing" : "text only", rx, ry + 12, { width: refBox });
+        doc.font("r").fontSize(8).fillColor(C.faint).text(p.input_mode !== "text" ? "missing" : "text only", rx, ry + 12, { width: refBox });
       }
 
       // model cells
@@ -302,9 +312,20 @@ export async function buildReport(opts: { runId: number; userId: number; categor
           doc.font("r").fontSize(8).fillColor(C.faint).text(c.status, x, by + boxH / 2 - 4, { width: boxW, align: "center" });
           continue;
         }
-        const img = c.media_type === "video" ? null : await thumb(c.local_path, "media");
+        // videos can't be embedded in a PDF: show their still frame (when Leonardo/mock provided one) and a play badge
+        const isVid = c.media_type === "video";
+        const img = isVid ? await thumb(c.poster_path, "media") : await thumb(c.local_path, "media");
         if (img) doc.image(img, x, by, { fit: [boxW, boxH], align: "center", valign: "center" });
-        else doc.font("r").fontSize(8).fillColor(C.faint).text(c.media_type === "video" ? "video" : "image not downloaded", x, by + boxH / 2 - 4, { width: boxW, align: "center" });
+        else
+          doc
+            .font("r")
+            .fontSize(8)
+            .fillColor(C.faint)
+            .text(isVid ? "video (no still frame)" : "image not downloaded", x, by + boxH / 2 - 4, { width: boxW, align: "center" });
+        if (isVid) {
+          doc.roundedRect(x + boxW - 44, by + 4, 40, 13, 2).fill(C.ink);
+          doc.font("b").fontSize(7).fillColor("#ffffff").text("▶ VIDEO", x + boxW - 44, by + 7, { width: 40, align: "center", lineBreak: false });
+        }
 
         if (c.ref_image) {
           const ins = await thumb(c.ref_image, "uploads", 160);
@@ -335,7 +356,9 @@ export async function buildReport(opts: { runId: number; userId: number; categor
         doc.font("r").fontSize(8).fillColor(C.muted).text(usd(c.credit_cost), x + (boxW * 2) / 3, ty, { width: boxW / 3, align: "right", lineBreak: false });
         const vs = votesByOutput.get(c.output_id) ?? [];
         if (vs.length) {
-          const line = vs.map((v) => `${v.name.split(" ")[0]} ${v.keep === 1 ? "✓" : v.keep === 0 ? "✗" : "·"}${v.notes ? ` "${v.notes}"` : ""}`).join("  ");
+          const line = vs
+            .map((v) => `${v.name.split(" ")[0]} ${v.keep === 1 ? "✓" : v.keep === 0 ? "✗" : "·"}${v.notes ? ` "${v.notes}"` : ""}`)
+            .join("  ");
           doc.font("r").fontSize(7).fillColor(C.muted).text(clean(line), x, ty + 11, { width: boxW, height: 18, ellipsis: true });
         }
       }

@@ -31,6 +31,31 @@ export type ModelDef = {
   refStrength?: string | null;
   defaultEnabled?: boolean;
   verified?: boolean;
+  /** video models only */
+  video?: VideoSpec;
+};
+
+export type Resolution = "480p" | "720p" | "1080p";
+export const RESOLUTIONS: Resolution[] = ["480p", "720p", "1080p"];
+/** How a video prompt uses its product image: as the first frame, as a free reference, or not at all. */
+export type VideoInput = "start_frame" | "reference" | "text";
+
+export type VideoSpec = {
+  /** allowed clip lengths in seconds: an explicit list, or {min, max} for any whole number between */
+  durations: number[] | { min: number; max: number };
+  resolutions: Resolution[];
+  dims: (ar: AspectRatio, res: Resolution) => Dims;
+  /** extra parameters that select the resolution, e.g. {mode: "RESOLUTION_1080"} */
+  resParams?: (res: Resolution) => Record<string, unknown>;
+  /** guidance key for each supported image input; a missing key = that input isn't supported */
+  inputs: { start_frame?: string; reference?: string };
+  referenceStrength?: string | null;
+  /** parameter that switches generated audio on/off (null = no audio control) */
+  audioKey?: string | null;
+  /** longest prompt the model accepts, in characters (Leonardo rejects longer ones with a bare BadRequestException) */
+  maxPrompt?: number;
+  /** the request must carry quantity: 1 */
+  quantityOne?: boolean;
 };
 
 function ratio(ar: AspectRatio) {
@@ -115,6 +140,42 @@ const RECRAFT_41_EDGES = [
 ];
 
 const MP1 = 1024 * 1024;
+
+// Video sizes per resolution. Ratios a model doesn't offer fall back to its closest one (4:5 → 1:1 or 9:16).
+type DimTable = Partial<Record<Resolution, Partial<Record<AspectRatio, Dims>>>>;
+const KLING_DIMS: DimTable = {
+  "720p": { "16:9": { width: 1280, height: 720 }, "9:16": { width: 720, height: 1280 }, "1:1": { width: 960, height: 960 } },
+  "1080p": { "16:9": { width: 1920, height: 1080 }, "9:16": { width: 1080, height: 1920 }, "1:1": { width: 1440, height: 1440 } },
+};
+const STD_DIMS: DimTable = {
+  "480p": { "16:9": { width: 854, height: 480 }, "9:16": { width: 480, height: 854 }, "1:1": { width: 640, height: 640 } },
+  "720p": { "16:9": { width: 1280, height: 720 }, "9:16": { width: 720, height: 1280 }, "1:1": { width: 960, height: 960 } },
+  "1080p": { "16:9": { width: 1920, height: 1080 }, "9:16": { width: 1080, height: 1920 }, "1:1": { width: 1440, height: 1440 } },
+};
+const VEO_DIMS: DimTable = {
+  "720p": { "16:9": { width: 1280, height: 720 }, "9:16": { width: 720, height: 1280 } },
+  "1080p": { "16:9": { width: 1920, height: 1080 }, "9:16": { width: 1080, height: 1920 } },
+};
+// Hailuo 03 only accepts its own sizes (docs.leonardo.ai/docs/minimax-hailuo-03). Our 720p = its 768p, 1080p = its 2K.
+const HAILUO_DIMS: DimTable = {
+  "480p": { "16:9": { width: 856, height: 480 }, "9:16": { width: 480, height: 856 }, "1:1": { width: 480, height: 480 }, "4:3": { width: 640, height: 480 }, "3:4": { width: 480, height: 640 } },
+  "720p": { "16:9": { width: 1376, height: 768 }, "9:16": { width: 768, height: 1376 }, "1:1": { width: 768, height: 768 }, "4:3": { width: 1024, height: 768 }, "3:4": { width: 768, height: 1024 } },
+  "1080p": { "16:9": { width: 2560, height: 1440 }, "9:16": { width: 1440, height: 2560 }, "1:1": { width: 1440, height: 1440 }, "4:3": { width: 1920, height: 1440 }, "3:4": { width: 1440, height: 1920 } },
+};
+const MOTION_DIMS: DimTable = {
+  "480p": { "16:9": { width: 832, height: 480 }, "9:16": { width: 480, height: 832 }, "4:5": { width: 512, height: 768 } },
+  "720p": { "16:9": { width: 1280, height: 720 }, "9:16": { width: 720, height: 1280 }, "4:5": { width: 576, height: 720 } },
+};
+
+function videoTable(t: DimTable) {
+  return (ar: AspectRatio, res: Resolution): Dims => {
+    const forRes = t[res] ?? t[(Object.keys(t) as Resolution[]).at(-1)!]!;
+    // ties (e.g. 1:1 between 9:16 and 16:9) go to vertical: short-form social is mostly 9:16
+    const order = (Object.keys(forRes) as AspectRatio[]).sort((a, b) => (a === "9:16" ? -1 : b === "9:16" ? 1 : 0));
+    const map = Object.fromEntries(order.map((k) => [k, forRes[k]!])) as Partial<Record<AspectRatio, Dims>>;
+    return table(map)(ar);
+  };
+}
 
 export const MODELS: ModelDef[] = [
   // ───────────── Leonardo native ─────────────
@@ -355,23 +416,96 @@ export const MODELS: ModelDef[] = [
     defaultEnabled: true,
     verified: true,
   },
-  // ───────────── Video (phase 2 — wired but off by default) ─────────────
+  // ───────────── Video ─────────────
+  // Sources: docs.leonardo.ai guides for Kling 3.0, Seedance 2.0, Veo 3.1, Motion 2.0 (read 2026-11-14).
+  // Not yet verified against the live API (mock only so far); the first real call per model confirms them.
   {
     key: "kling-3.0",
     label: "Kling 3.0",
     vendor: "Kuaishou",
     kind: "video",
-    blurb: "Text/image-to-video, 3–15s, native audio.",
-    dims: table({
-      "16:9": { width: 1920, height: 1080 },
-      "9:16": { width: 1080, height: 1920 },
-      "1:1": { width: 1440, height: 1440 },
-    }),
-    defaults: { duration: 5, mode: "RESOLUTION_1080", motion_has_audio: false },
+    blurb: "3–15 s, 720p/1080p, optional audio. First frame or up to 7 references.",
+    dims: (ar) => videoTable(KLING_DIMS)(ar, "1080p"),
+    video: {
+      durations: { min: 3, max: 15 },
+      resolutions: ["720p", "1080p"],
+      dims: videoTable(KLING_DIMS),
+      resParams: (res) => ({ mode: res === "1080p" ? "RESOLUTION_1080" : "RESOLUTION_720" }),
+      inputs: { start_frame: "start_frame", reference: "image_reference" },
+      referenceStrength: null,
+      audioKey: "motion_has_audio",
+      maxPrompt: 2500,
+    },
     quantityKey: null,
     refGuidance: "start_frame",
-    refStrength: null,
+    defaultEnabled: true,
+    verified: true,
+  },
+  {
+    key: "hailuo-03",
+    label: "Hailuo 03",
+    vendor: "MiniMax",
+    kind: "video",
+    blurb: "5–15 s, 480p/768p/2K, always generates audio. First frame or up to 9 references. 720p is sent as 768p, 1080p as 2K.",
+    dims: (ar) => videoTable(HAILUO_DIMS)(ar, "720p"),
+    video: {
+      durations: { min: 5, max: 15 },
+      resolutions: ["480p", "720p", "1080p"],
+      dims: videoTable(HAILUO_DIMS),
+      // TURBO is Leonardo's default (cheapest/fastest); audio can't be switched off on this model
+      resParams: () => ({ quality: "TURBO", motion_has_audio: true }),
+      inputs: { start_frame: "start_frame", reference: "image_reference" },
+      referenceStrength: null,
+      audioKey: null,
+      quantityOne: true,
+      maxPrompt: 7000,
+    },
+    quantityKey: null,
+    refGuidance: "start_frame",
     defaultEnabled: false,
+    verified: false,
+  },
+  {
+    key: "seedance-2.0",
+    label: "Seedance 2.0",
+    vendor: "ByteDance",
+    kind: "video",
+    blurb: "4–15 s, 480p–1080p, strong motion. First frame or up to 4 references.",
+    dims: (ar) => videoTable(STD_DIMS)(ar, "720p"),
+    video: {
+      durations: { min: 4, max: 15 },
+      resolutions: ["480p", "720p", "1080p"],
+      dims: videoTable(STD_DIMS),
+      resParams: (res) => ({ mode: `RESOLUTION_${res.replace("p", "")}` }),
+      inputs: { start_frame: "start_frame", reference: "image_reference" },
+      referenceStrength: "MID",
+      audioKey: "motion_has_audio",
+      quantityOne: true,
+    },
+    quantityKey: null,
+    refGuidance: "start_frame",
+    defaultEnabled: true,
+    verified: true,
+  },
+  {
+    key: "veo-3.1-generate-001",
+    label: "Veo 3.1",
+    vendor: "Google",
+    kind: "video",
+    blurb: "4/6/8 s, 720p/1080p, native audio. First frame or up to 3 references. 16:9 and 9:16 only.",
+    dims: (ar) => videoTable(VEO_DIMS)(ar, "720p"),
+    video: {
+      durations: [4, 6, 8],
+      resolutions: ["720p", "1080p"],
+      dims: videoTable(VEO_DIMS),
+      inputs: { start_frame: "start_frame", reference: "image_reference" },
+      referenceStrength: "MID",
+      audioKey: "motion_has_audio",
+      quantityOne: true,
+    },
+    quantityKey: null,
+    refGuidance: "start_frame",
+    defaultEnabled: true,
     verified: true,
   },
   {
@@ -379,34 +513,19 @@ export const MODELS: ModelDef[] = [
     label: "Veo 3.1 Fast",
     vendor: "Google",
     kind: "video",
-    blurb: "4/6/8s clips with audio.",
-    dims: table({
-      "16:9": { width: 1280, height: 720 },
-      "9:16": { width: 720, height: 1280 },
-    }),
-    defaults: { duration: 8, motion_has_audio: false, quantity: 1 },
+    blurb: "Faster, cheaper Veo. 4/6/8 s, 720p/1080p. First frame only (no references). 16:9 and 9:16 only.",
+    dims: (ar) => videoTable(VEO_DIMS)(ar, "720p"),
+    video: {
+      durations: [4, 6, 8],
+      resolutions: ["720p", "1080p"],
+      dims: videoTable(VEO_DIMS),
+      inputs: { start_frame: "start_frame" },
+      audioKey: "motion_has_audio",
+      quantityOne: true,
+    },
     quantityKey: null,
     refGuidance: "start_frame",
-    refStrength: null,
-    defaultEnabled: false,
-    verified: true,
-  },
-  {
-    key: "seedance-2.0",
-    label: "Seedance 2.0",
-    vendor: "ByteDance",
-    kind: "video",
-    blurb: "4–15s, strong motion; start/end frame + references.",
-    dims: table({
-      "16:9": { width: 1280, height: 720 },
-      "9:16": { width: 720, height: 1280 },
-      "1:1": { width: 960, height: 960 },
-    }),
-    defaults: { duration: 5, mode: "RESOLUTION_720", motion_has_audio: false, quantity: 1 },
-    quantityKey: null,
-    refGuidance: "start_frame",
-    refStrength: null,
-    defaultEnabled: false,
+    defaultEnabled: true,
     verified: true,
   },
   {
@@ -414,20 +533,39 @@ export const MODELS: ModelDef[] = [
     label: "Motion 2.0",
     vendor: "Leonardo",
     kind: "video",
-    blurb: "Leonardo's video model; image-to-video via start frame.",
-    dims: table({
-      "16:9": { width: 1280, height: 720 },
-      "9:16": { width: 720, height: 1280 },
-      "4:5": { width: 576, height: 720 },
-    }),
-    defaults: { prompt_enhance: "OFF", quantity: 1 },
+    blurb: "Leonardo's own video model; first frame only, 480p/720p.",
+    dims: (ar) => videoTable(MOTION_DIMS)(ar, "720p"),
+    video: {
+      durations: [5],
+      resolutions: ["480p", "720p"],
+      dims: videoTable(MOTION_DIMS),
+      inputs: { start_frame: "start_frame" },
+      audioKey: null,
+      quantityOne: true,
+    },
+    defaults: { prompt_enhance: "OFF" },
     quantityKey: null,
     refGuidance: "start_frame",
-    refStrength: null,
     defaultEnabled: false,
     verified: true,
   },
 ];
+
+/** Snap a requested duration to one the model accepts. */
+export function snapDuration(spec: VideoSpec, seconds: number) {
+  if (Array.isArray(spec.durations)) {
+    // ties go to the longer clip (5 s on Veo → 6 s), which is closer to what was asked for
+    return spec.durations.reduce((a, b) => (Math.abs(b - seconds) < Math.abs(a - seconds) || (Math.abs(b - seconds) === Math.abs(a - seconds) && b > a) ? b : a));
+  }
+  return Math.max(spec.durations.min, Math.min(spec.durations.max, Math.round(seconds)));
+}
+
+/** Pick the requested resolution if offered, else the closest offered one. */
+export function snapResolution(spec: VideoSpec, res: Resolution): Resolution {
+  if (spec.resolutions.includes(res)) return res;
+  const rank = (r: Resolution) => RESOLUTIONS.indexOf(r);
+  return spec.resolutions.reduce((a, b) => (Math.abs(rank(b) - rank(res)) < Math.abs(rank(a) - rank(res)) ? b : a));
+}
 
 export const MODEL_MAP = new Map(MODELS.map((m) => [m.key, m]));
 
@@ -439,16 +577,29 @@ export function customModel(key: string, kind: "image" | "video" = "image"): Mod
     vendor: "Custom",
     kind,
     blurb: "Custom model string — configure parameters via overrides.",
-    dims: free({ targetPx: MP1, multiple: 16, min: 256, max: 2048 }),
+    dims: kind === "video" ? (ar) => videoTable(STD_DIMS)(ar, "720p") : free({ targetPx: MP1, multiple: 16, min: 256, max: 2048 }),
+    video:
+      kind === "video"
+        ? {
+            durations: { min: 4, max: 10 },
+            resolutions: ["720p", "1080p"],
+            dims: videoTable(STD_DIMS),
+            inputs: { start_frame: "start_frame", reference: "image_reference" },
+            audioKey: "motion_has_audio",
+            quantityOne: true,
+          }
+        : undefined,
     defaults: {},
-    quantityKey: "quantity",
+    quantityKey: kind === "video" ? null : "quantity",
     maxQuantity: 8,
-    refGuidance: "image_reference",
-    refStrength: "MID",
+    refGuidance: kind === "video" ? "start_frame" : "image_reference",
+    refStrength: kind === "video" ? null : "MID",
     defaultEnabled: true,
     verified: false,
   };
 }
+
+export type VideoOptions = { duration: number; resolution: Resolution; audio: boolean; input: VideoInput };
 
 export type BuildInput = {
   model: ModelDef;
@@ -457,10 +608,24 @@ export type BuildInput = {
   quantity: number;
   referenceImageId?: string | null;
   overrides?: Record<string, unknown>;
+  /** video prompts only */
+  video?: VideoOptions;
 };
 
+/** Why a model can't run a video prompt as configured (null = it can). */
+export function videoUnsupported(model: ModelDef, input: VideoInput, prompt = ""): string | null {
+  if (!model.video) return "Not a video model";
+  const max = model.video.maxPrompt;
+  if (max && prompt.length > max)
+    return `Prompt is ${prompt.length.toLocaleString("en-AU")} characters; ${model.label} accepts at most ${max.toLocaleString("en-AU")}. Shorten it by ${(prompt.length - max).toLocaleString("en-AU")}+ characters`;
+  if (input === "start_frame" && !model.video.inputs.start_frame) return `${model.label} can't start from a product photo`;
+  if (input === "reference" && !model.video.inputs.reference) return `${model.label} can't take a product reference image (use first frame instead)`;
+  return null;
+}
+
 /** Build the v2 request body for a model. */
-export function buildRequest({ model, prompt, aspectRatio, quantity, referenceImageId, overrides }: BuildInput) {
+export function buildRequest({ model, prompt, aspectRatio, quantity, referenceImageId, overrides, video }: BuildInput) {
+  if (model.video && video) return buildVideoRequest(model, model.video, prompt, aspectRatio, video, referenceImageId ?? null, overrides);
   const { width, height } = model.dims(aspectRatio);
   const parameters: Record<string, unknown> = {
     prompt,
@@ -475,6 +640,37 @@ export function buildRequest({ model, prompt, aspectRatio, quantity, referenceIm
     const item: Record<string, unknown> = { image: { id: referenceImageId, type: "UPLOADED" } };
     if (model.refStrength) item.strength = model.refStrength;
     parameters.guidances = { [model.refGuidance]: [item] };
+  }
+  if (overrides) Object.assign(parameters, overrides);
+  return { model: model.key, public: false, parameters };
+}
+
+function buildVideoRequest(
+  model: ModelDef,
+  spec: VideoSpec,
+  prompt: string,
+  ar: AspectRatio,
+  v: VideoOptions,
+  refId: string | null,
+  overrides?: Record<string, unknown>,
+) {
+  const res = snapResolution(spec, v.resolution);
+  const { width, height } = spec.dims(ar, res);
+  const parameters: Record<string, unknown> = {
+    prompt,
+    width,
+    height,
+    duration: snapDuration(spec, v.duration),
+    ...(spec.resParams?.(res) ?? {}),
+    ...(model.defaults ?? {}),
+  };
+  if (spec.audioKey) parameters[spec.audioKey] = v.audio;
+  if (spec.quantityOne) parameters.quantity = 1;
+  const key = v.input === "text" ? null : spec.inputs[v.input];
+  if (refId && key) {
+    const item: Record<string, unknown> = { image: { id: refId, type: "UPLOADED" } };
+    if (v.input === "reference" && spec.referenceStrength) item.strength = spec.referenceStrength;
+    parameters.guidances = { [key]: [item] };
   }
   if (overrides) Object.assign(parameters, overrides);
   return { model: model.key, public: false, parameters };

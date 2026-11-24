@@ -11,9 +11,9 @@ export const GET = handle(async () => {
   const runName = (await get<{ name: string }>("SELECT name FROM test_runs WHERE id = ?", [runId]))?.name ?? "";
   const rows = await all(
     `SELECT ? AS test_run, p.test_id, p.ad_category, pr.sku, g.model_key AS model, g.id AS generation_id, o.id AS output_id, o.idx AS image_index,
-            g.status, g.mock, g.width, g.height, g.credit_cost AS cost_usd, g.cost_source, g.ref_image AS reference_image,
+            g.status, g.mock, o.media_type, json_extract(g.request, '$.parameters.duration') AS duration_s, g.width, g.height, g.credit_cost AS cost_usd, g.cost_source, g.ref_image AS reference_image,
             CASE WHEN g.completed_at IS NOT NULL THEN g.completed_at - g.submitted_at END AS latency_ms,
-            u.name AS voter, v.text_accuracy, v.realism, v.color AS brand_color, v.keep, v.notes, v.updated_at AS voted_at,
+            u.name AS voter, v.text_accuracy, v.realism, v.color AS brand_color, v.motion AS motion_quality, v.adherence AS prompt_adherence, v.keep, v.notes, v.updated_at AS voted_at,
             o.local_path, o.remote_url, r.prompt_text, g.created_at
      FROM generations g
      JOIN runs r ON r.id = g.run_id

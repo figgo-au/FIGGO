@@ -17,9 +17,13 @@ export type Prompt = {
   prompt: string;
   aspect_ratio: string;
   criteria: string;
-  input_mode: "text" | "reference";
+  /** image: text | reference; video: text | start_frame (product photo is the first frame) | reference */
+  input_mode: "text" | "reference" | "start_frame";
   input_image: string | null;
   kind: "image" | "video";
+  duration?: number | null;
+  resolution?: string | null;
+  audio?: number | null;
   sku: string | null;
   product_name: string | null;
   product_ref_image: string | null;
@@ -40,6 +44,7 @@ export type ModelInfo = {
   overrides: string;
   custom: boolean;
   supportsReference: boolean;
+  videoInputs?: string[];
   verified: boolean;
   sizes: Record<string, { width: number; height: number }>;
   sample: unknown;
@@ -52,6 +57,8 @@ export type Vote = {
   text_accuracy: number | null;
   realism: number | null;
   color: number | null;
+  motion?: number | null;
+  adherence?: number | null;
   keep: number | null;
   notes: string | null;
   updated_at: string;
@@ -65,9 +72,13 @@ export type Output = {
   local_path: string | null;
   remote_url: string | null;
   media_type: "image" | "video";
+  /** still frame of a video, when available */
+  poster_path?: string | null;
   text_accuracy: number | null;
   realism: number | null;
   color: number | null;
+  motion?: number | null;
+  adherence?: number | null;
   keep: number | null;
   notes: string | null;
   votes?: Vote[];
@@ -103,7 +114,7 @@ export function tally(votes: Vote[] | undefined) {
   const v = votes ?? [];
   const keep = v.filter((x) => x.keep === 1).length;
   const reject = v.filter((x) => x.keep === 0).length;
-  const scores = v.flatMap((x) => [x.text_accuracy, x.realism, x.color].filter((s): s is number => s != null));
+  const scores = v.flatMap((x) => [x.text_accuracy, x.realism, x.color, x.motion, x.adherence].filter((s): s is number => s != null));
   return { n: v.length, keep, reject, avg: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null };
 }
 
@@ -194,8 +205,29 @@ export function fmtNum(v: number | null | undefined, digits = 1) {
   return Number(v).toFixed(digits);
 }
 
-export const SCORE_DIMS = [
+/** Short description of how a prompt uses its product image. */
+export function inputLabel(p: Pick<Prompt, "kind" | "input_mode">) {
+  if (p.kind === "video") {
+    return p.input_mode === "start_frame" ? "Photo → Video (first frame)" : p.input_mode === "reference" ? "Photo ref → Video" : "Text → Video";
+  }
+  return p.input_mode === "reference" ? "Image → Image" : "Text → Image";
+}
+
+export type ScoreKey = "text_accuracy" | "realism" | "color" | "motion" | "adherence";
+export type ScoreDim = { key: ScoreKey; short: string; label: string };
+
+export const SCORE_DIMS: ScoreDim[] = [
   { key: "text_accuracy", short: "Text", label: "Text Accuracy" },
   { key: "realism", short: "Real", label: "Product Realism" },
   { key: "color", short: "Color", label: "Brand Colour Adherence" },
-] as const;
+];
+
+/** Video rubric. `realism` is stored in the same column but means "the product stays the same in every frame". */
+export const VIDEO_SCORE_DIMS: ScoreDim[] = [
+  { key: "realism", short: "Product", label: "Product fidelity — the product looks the same in every frame" },
+  { key: "motion", short: "Motion", label: "Motion quality — smooth, physically believable, no warping or flicker" },
+  { key: "adherence", short: "Prompt", label: "Prompt adherence — did it do what was asked (scene, camera, action)" },
+  { key: "text_accuracy", short: "Text", label: "On-screen text — only if the prompt asks for text; leave blank otherwise" },
+];
+
+export const scoreDimsFor = (mediaType: "image" | "video" | undefined) => (mediaType === "video" ? VIDEO_SCORE_DIMS : SCORE_DIMS);

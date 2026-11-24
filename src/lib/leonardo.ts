@@ -103,7 +103,8 @@ export async function getBalance(): Promise<number | null> {
 
 export type PollResult = {
   status: "PENDING" | "COMPLETE" | "FAILED";
-  media: { url: string; type: "image" | "video" }[];
+  /** for videos, `poster` is a still image of the clip when Leonardo provides one */
+  media: { url: string; type: "image" | "video"; poster?: string }[];
   cost: number | null;
   raw: unknown;
 };
@@ -114,13 +115,23 @@ export async function getGeneration(id: string): Promise<PollResult> {
   const gen = (json.generations_by_pk ?? json.generation ?? json) as Record<string, unknown>;
   const rawStatus = String(gen.status ?? "PENDING").toUpperCase();
   const status = rawStatus === "COMPLETE" ? "COMPLETE" : rawStatus === "FAILED" ? "FAILED" : "PENDING";
-  const imgs = (gen.generated_images ?? gen.images ?? []) as Record<string, unknown>[];
+  // Video results haven't been seen live yet: accept the shapes the docs and webhooks suggest
+  // (generated_images[].motionMP4URL, a .mp4 url, or a generated_videos / videos list).
+  const imgs = [
+    ...((gen.generated_images ?? gen.images ?? []) as Record<string, unknown>[]),
+    ...((gen.generated_videos ?? gen.videos ?? []) as Record<string, unknown>[]),
+  ];
+  const isVideoUrl = (u: unknown): u is string => typeof u === "string" && /\.(mp4|webm|mov)(\?|$)/i.test(u);
   const media: PollResult["media"] = [];
   for (const im of imgs) {
-    const video = im.motionMP4URL ?? im.videoUrl ?? im.motionVideoURL;
-    if (typeof video === "string" && video) media.push({ url: video, type: "video" });
-    else if (typeof im.url === "string") {
-      media.push({ url: im.url, type: /\.(mp4|webm|mov)(\?|$)/i.test(im.url) ? "video" : "image" });
+    const named = [im.motionMP4URL, im.videoUrl, im.motionVideoURL, im.video_url].find((u) => typeof u === "string" && u) as string | undefined;
+    const video = named ?? (isVideoUrl(im.url) ? im.url : undefined);
+    if (video) {
+      const thumb = (im.urls as Record<string, unknown> | undefined)?.thumbnail;
+      const still = [im.url, thumb, im.thumbnailUrl].find((u) => typeof u === "string" && u && u !== video && !isVideoUrl(u)) as string | undefined;
+      media.push({ url: video, type: "video", poster: still });
+    } else if (typeof im.url === "string") {
+      media.push({ url: im.url, type: "image" });
     }
   }
   // GET generation carries no cost field today; keep the lookup in case Leonardo adds one (credits → USD)

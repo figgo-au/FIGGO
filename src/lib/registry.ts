@@ -13,6 +13,8 @@ export type ModelInfo = {
   overrides: string;
   custom: boolean;
   supportsReference: boolean;
+  /** video models: which product-image inputs they accept (start_frame, reference) */
+  videoInputs?: string[];
   verified: boolean;
 };
 
@@ -58,6 +60,7 @@ export async function listModels(): Promise<ModelInfo[]> {
     overrides: s?.overrides ?? "",
     custom: !!s?.custom,
     supportsReference: !!m.refGuidance,
+    videoInputs: m.video ? Object.keys(m.video.inputs) : undefined,
     verified: m.verified !== false,
   });
   for (const m of MODELS) out.push(toInfo(m, sm.get(m.key)));

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Columns2,
   History,
+  Film,
   ImagePlus,
   LayoutGrid,
   Loader2,
@@ -20,6 +21,7 @@ import {
   ACTIVE,
   api,
   fmtCost,
+  inputLabel,
   mediaSrc,
   uploadSrc,
   type Generation,
@@ -212,7 +214,8 @@ export default function ComparePage() {
           ? prompts.filter((p) => p.ad_category === prompt.ad_category && p.kind === kind).map((p) => p.id)
           : prompts.filter((p) => p.kind === kind).map((p) => p.id);
     const calls = ids.length * modelsForRun.length;
-    if (scope === "prompt") return void run(ids);
+    // videos cost several times more than images: always confirm
+    if (scope === "prompt" && kind !== "video") return void run(ids);
     setConfirm({ scope, promptIds: ids, calls });
   };
 
@@ -268,7 +271,7 @@ export default function ComparePage() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const refImg = prompt?.input_mode === "reference" ? (prompt.input_image ?? prompt.product_ref_image ?? null) : null;
+  const refImg = prompt && prompt.input_mode !== "text" ? (prompt.input_image ?? prompt.product_ref_image ?? null) : null;
   const refItem: LightItem | null =
     prompt && refImg ? { src: uploadSrc(refImg), title: "Reference image", subtitle: `${prompt.test_id} · input sent to the models` } : null;
   const compareSet = [...(withRef && refItem ? [refItem] : []), ...sel.values()];
@@ -320,7 +323,8 @@ export default function ComparePage() {
                     <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-2">{p.test_id}</span>
                     {p.sku && <span className="font-mono text-[10px] text-faint">{p.sku}</span>}
                     <span className="ml-auto flex items-center gap-1.5 text-[10px] text-faint">
-                      {p.input_mode === "reference" && <ImagePlus size={11} className="text-warn" />}
+                      {p.kind === "video" && <Film size={11} className="text-accent-2" />}
+                      {p.input_mode !== "text" && <ImagePlus size={11} className="text-warn" />}
                       {p.aspect_ratio}
                     </span>
                   </div>
@@ -376,9 +380,12 @@ export default function ComparePage() {
                 )}
                 <span className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
                   <Badge>{prompt.aspect_ratio}</Badge>
-                  <Badge tone={prompt.input_mode === "reference" ? "warn" : undefined}>
-                    {prompt.input_mode === "reference" ? "Image → Image" : "Text → " + (prompt.kind === "video" ? "Video" : "Image")}
-                  </Badge>
+                  <Badge tone={prompt.input_mode !== "text" ? "warn" : undefined}>{inputLabel(prompt)}</Badge>
+                  {prompt.kind === "video" && (
+                    <Badge>
+                      {prompt.duration ?? 5}s · {prompt.resolution ?? "720p"} · {prompt.audio ? "audio" : "no audio"}
+                    </Badge>
+                  )}
                   <Link href={`/library?edit=${prompt.id}`} className="text-muted hover:text-ink">
                     Edit
                   </Link>
@@ -400,9 +407,11 @@ export default function ComparePage() {
                     </div>
                   )}
                 </div>
-                {prompt.input_mode === "reference" && (
+                {prompt.input_mode !== "text" && (
                   <div className="w-36 shrink-0 self-center sm:self-auto">
-                    <div className="mb-1 text-[10px] font-semibold tracking-wider text-faint uppercase">Reference</div>
+                    <div className="mb-1 text-[10px] font-semibold tracking-wider text-faint uppercase">
+                      {prompt.input_mode === "start_frame" ? "First frame" : "Reference"}
+                    </div>
                     {refImg ? (
                       <button
                         onClick={() => refItem && setLb({ items: [refItem], start: 0 })}
@@ -468,12 +477,15 @@ export default function ComparePage() {
                   .filter((m) => m.enabled && m.kind === kind)
                   .map((m) => {
                     const on = chosen.has(m.key);
-                    const noRef = prompt.input_mode === "reference" && !m.supportsReference;
+                    const noRef =
+                      prompt.kind === "video"
+                        ? prompt.input_mode !== "text" && !(m.videoInputs ?? []).includes(prompt.input_mode)
+                        : prompt.input_mode === "reference" && !m.supportsReference;
                     return (
                       <button
                         key={m.key}
                         onClick={() => toggleModel(m.key)}
-                        title={noRef ? "This model has no image-reference input — it will be skipped for this prompt" : m.blurb}
+                        title={noRef ? `${m.label} can't use the product image this way (${inputLabel(prompt)}): it will be skipped for this prompt` : m.blurb}
                         className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                           on
                             ? "border-accent/60 bg-accent/15 text-ink"
@@ -636,7 +648,7 @@ export default function ComparePage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 key={it.output?.id ?? it.src}
-                src={it.output ? mediaSrc(it.output) : it.src}
+                src={it.output ? (it.output.media_type === "video" && it.output.poster_path ? mediaSrc({ local_path: it.output.poster_path, remote_url: null }) : mediaSrc(it.output)) : it.src}
                 alt=""
                 className={`h-9 w-9 rounded-md border-2 object-cover ${it.output ? "border-panel-2" : "border-warn"}`}
               />
@@ -667,13 +679,21 @@ export default function ComparePage() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => setConfirm(null)}>
           <div className="w-full max-w-md rounded-2xl border border-line-2 bg-panel p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-semibold">
-              Run {confirm.scope === "category" ? `“${prompt?.ad_category}”` : "the entire sheet"}?
+              {confirm.scope === "prompt"
+                ? `Generate ${confirm.calls} video clip${confirm.calls === 1 ? "" : "s"}?`
+                : `Run ${confirm.scope === "category" ? `“${prompt?.ad_category}”` : "the entire sheet"}?`}
             </h3>
             <p className="mt-2 text-sm text-muted">
               {confirm.promptIds.length} prompt{confirm.promptIds.length === 1 ? "" : "s"} × {modelsForRun.length} model
               {modelsForRun.length === 1 ? "" : "s"} × {quantity} output{quantity === 1 ? "" : "s"} ={" "}
               <b className="text-ink">{confirm.calls} API calls</b>. This spends credits on the live API.
             </p>
+            {kind === "video" && prompt && (
+              <p className="mt-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+                Each clip: {prompt.duration ?? 5}s at {prompt.resolution ?? "720p"}, {prompt.audio ? "with" : "without"} audio. Video costs
+                several times more than an image; longer, 1080p and audio clips cost more. Each model snaps to its nearest allowed length.
+              </p>
+            )}
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => setConfirm(null)} className="rounded-lg px-4 py-2 text-sm text-muted hover:text-ink">
                 Cancel

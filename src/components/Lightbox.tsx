@@ -6,6 +6,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Columns2, Download, ImageIcon,
 import { mediaSrc, uploadSrc, type Output } from "@/lib/client";
 import { ScoreControls } from "./ScoreControls";
 import { FIT, ZoomPane, type View } from "./ZoomPane";
+import { VideoSyncBar } from "./VideoSync";
 
 /**
  * One thing to look at: a generated output (scorable) or a plain image such as a reference (src only).
@@ -24,6 +25,7 @@ export type LightItem = {
 const srcOf = (it: LightItem) => (it.output ? mediaSrc(it.output) : (it.src ?? ""));
 const keyOf = (it: LightItem) => (it.output ? `o${it.output.id}` : `s${it.src}`);
 const isVideo = (it: LightItem) => it.output?.media_type === "video";
+const posterOf = (o?: Pick<Output, "poster_path">) => (o?.poster_path ? mediaSrc({ local_path: o.poster_path, remote_url: null }) : undefined);
 
 type Mode = "single" | "side" | "slider";
 
@@ -96,6 +98,7 @@ export function Lightbox({
                 key={keyOf(cur) + (showRef ? "-ref" : "")}
                 src={showRef && cur.reference ? uploadSrc(cur.reference) : srcOf(cur)}
                 video={!showRef && isVideo(cur)}
+                poster={showRef ? undefined : posterOf(cur.output)}
               />
               {showRef && (
                 <span className="pointer-events-none absolute top-3 left-3 rounded-md bg-warn px-2 py-1 text-xs font-semibold text-black">
@@ -181,10 +184,22 @@ function NavBtn({ side, onClick }: { side: "left" | "right"; onClick: () => void
   );
 }
 
-/** Plain media (no zoom) — used in cards and thumbnails. */
+/** Plain media (no zoom) — used in cards and thumbnails. Videos show their still frame and play (muted) while hovered. */
 export function Media({ o, className }: { o: Output; className?: string }) {
   if (o.media_type === "video") {
-    return <video src={mediaSrc(o)} className={className} controls loop muted playsInline autoPlay />;
+    return (
+      <video
+        src={mediaSrc(o)}
+        poster={posterOf(o)}
+        className={className}
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
+        onMouseLeave={(e) => e.currentTarget.pause()}
+      />
+    );
   }
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={mediaSrc(o)} alt="" className={className} draggable={false} />;
@@ -192,18 +207,26 @@ export function Media({ o, className }: { o: Output; className?: string }) {
 
 function SideBySide({ items }: { items: LightItem[] }) {
   const [view, setView] = useState<View>(FIT);
+  const grid = useRef<HTMLDivElement>(null);
   const cols = items.length <= 2 ? items.length : items.length <= 4 ? 2 : 3;
   const rows = Math.ceil(items.length / cols);
+  const anyVideo = items.some(isVideo);
 
   return (
     <div
-      className="grid min-h-0 flex-1 gap-2 p-3"
+      ref={grid}
+      className={`grid min-h-0 flex-1 gap-2 p-3 ${anyVideo ? "pb-16" : ""}`}
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
     >
+      {anyVideo && (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-10 -translate-x-1/2">
+          <VideoSyncBar root={grid} />
+        </div>
+      )}
       {items.map((it) => (
         <div key={keyOf(it)} className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-white/10 bg-panel">
           <div className="relative min-h-0 flex-1">
-            <ZoomPane src={srcOf(it)} video={isVideo(it)} view={view} onView={setView} controls={false} />
+            <ZoomPane src={srcOf(it)} video={isVideo(it)} poster={posterOf(it.output)} synced={isVideo(it)} view={view} onView={setView} controls={false} />
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2">
             <div className="min-w-0">

@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { get, run } from "@/lib/db";
 import { bad, handle, me, ok } from "@/lib/server";
-import { buildRequest, type AspectRatio } from "@/lib/models";
+import { buildRequest, videoUnsupported, type AspectRatio, type Resolution, type VideoInput } from "@/lib/models";
 import { getModelDef, getOverrides } from "@/lib/registry";
 import { leonardoIdFor } from "@/lib/refs";
 import { tick } from "@/lib/worker";
@@ -16,6 +16,9 @@ type PromptRow = {
   input_mode: string;
   input_image: string | null;
   kind: string;
+  duration: number | null;
+  resolution: string | null;
+  audio: number | null;
   product_id: number | null;
   ref_image: string | null;
   test_id: string;
@@ -41,7 +44,8 @@ export const POST = handle(async (req: Request) => {
     // Resolve the reference image (prompt-level upload wins over the product's image), uploading once and caching the id.
     let refId: string | null = null;
     let refFile: string | null = null;
-    if (p.input_mode === "reference") {
+    // image prompts: "reference"; video prompts: "start_frame" or "reference" — all need the product image
+    if (p.input_mode === "reference" || p.input_mode === "start_frame") {
       try {
         refFile = p.input_image ?? (p.product_id ? p.ref_image : null);
         if (refFile) {
@@ -73,6 +77,8 @@ export const POST = handle(async (req: Request) => {
         continue;
       }
       if (def.kind !== (p.kind === "video" ? "video" : "image")) continue; // image prompts → image models only
+      const isVideo = def.kind === "video";
+      const vInput: VideoInput = p.input_mode === "start_frame" ? "start_frame" : p.input_mode === "reference" ? "reference" : "text";
       const request = buildRequest({
         model: def,
         prompt: p.prompt,
@@ -80,9 +86,13 @@ export const POST = handle(async (req: Request) => {
         quantity,
         referenceImageId: refId,
         overrides: await getOverrides(key),
+        video: isVideo
+          ? { duration: p.duration ?? 5, resolution: (p.resolution as Resolution) ?? "720p", audio: !!p.audio, input: vInput }
+          : undefined,
       });
       const params = request.parameters as { width?: number; height?: number };
-      const skip = !!refId && !def.refGuidance;
+      const why = isVideo ? videoUnsupported(def, vInput, p.prompt) : refId && !def.refGuidance ? "Model has no image-reference input" : null;
+      const skip = !!why;
       await run(
         "INSERT INTO generations (run_id, prompt_id, model_key, status, request, width, height, error, ref_image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
@@ -93,7 +103,7 @@ export const POST = handle(async (req: Request) => {
           JSON.stringify(request),
           params.width ?? null,
           params.height ?? null,
-          skip ? "Model has no image-reference input" : null,
+          why,
           skip ? null : refId ? refFile : null,
         ],
       );

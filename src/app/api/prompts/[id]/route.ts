@@ -13,6 +13,9 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   for (const f of FIELDS) {
     if (b[f] !== undefined) await run(`UPDATE prompts SET ${f} = ? WHERE id = ?`, [String(b[f]), id]);
   }
+  if (b.duration !== undefined) await run("UPDATE prompts SET duration = ? WHERE id = ?", [b.duration ? Math.max(1, Math.round(Number(b.duration))) : null, id]);
+  if (b.resolution !== undefined) await run("UPDATE prompts SET resolution = ? WHERE id = ?", [["480p", "720p", "1080p"].includes(b.resolution) ? b.resolution : null, id]);
+  if (b.audio !== undefined) await run("UPDATE prompts SET audio = ? WHERE id = ?", [b.audio ? 1 : 0, id]);
   if (b.product_id !== undefined) await run("UPDATE prompts SET product_id = ? WHERE id = ?", [b.product_id ? Number(b.product_id) : null, id]);
   if (b.clearImage) await run("UPDATE prompts SET input_image = NULL, input_leonardo_id = NULL WHERE id = ?", [id]);
   return ok({ ok: true });

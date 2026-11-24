@@ -19,6 +19,8 @@ export function ZoomPane({
   onView,
   controls = true,
   className = "",
+  poster,
+  synced = false,
 }: {
   src: string;
   video?: boolean;
@@ -26,6 +28,10 @@ export function ZoomPane({
   onView?: (v: View) => void;
   controls?: boolean;
   className?: string;
+  /** still frame shown before a video plays */
+  poster?: string;
+  /** a shared control bar drives this video (side-by-side): no own controls, no autoplay */
+  synced?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [local, setLocal] = useState<View>(FIT);
@@ -117,12 +123,14 @@ export function ZoomPane({
         {video ? (
           <video
             src={src}
+            poster={poster}
             className="h-full w-full object-contain"
-            controls={view.s === 1}
+            controls={!synced && view.s === 1}
             loop
             muted
             playsInline
-            autoPlay
+            autoPlay={!synced}
+            preload="auto"
             onLoadedMetadata={(e) => setNatural({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })}
           />
         ) : (

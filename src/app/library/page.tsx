@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FileUp, FolderPlus, ImagePlus, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
-import { api, uploadSrc, type Product, type Prompt } from "@/lib/client";
+import { api, inputLabel, uploadSrc, type Product, type Prompt } from "@/lib/client";
 
 const ARS = ["1:1", "4:5", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3"];
 
@@ -152,7 +152,8 @@ export default function LibraryPage() {
                   </td>
                   <td className="px-4 py-3 text-xs whitespace-nowrap text-muted">
                     <div className="font-mono">{p.aspect_ratio}</div>
-                    <div>{p.input_mode === "reference" ? "Image → Image" : `Text → ${p.kind === "video" ? "Video" : "Image"}`}</div>
+                    <div>{inputLabel(p)}</div>
+                    {p.kind === "video" && <div className="text-faint">{p.duration ?? 5}s · {p.resolution ?? "720p"}{p.audio ? " · audio" : ""}</div>}
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">
                     <a href={`/?p=${p.id}`} className="hover:text-ink">
@@ -314,19 +315,73 @@ function PromptForm({ draft, products, onCancel, onSave }: { draft: Draft; produ
             ))}
           </select>
         </Field>
-        <Field label="Input" hint="Image → Image sends the product/prompt reference image to models that accept one.">
-          <select className={input} value={d.input_mode ?? "text"} onChange={(e) => set({ input_mode: e.target.value as Prompt["input_mode"] })}>
-            <option value="text">Text only</option>
-            <option value="reference">Text + reference image</option>
-          </select>
-        </Field>
         <Field label="Output">
-          <select className={input} value={d.kind ?? "image"} onChange={(e) => set({ kind: e.target.value as Prompt["kind"] })}>
+          <select
+            className={input}
+            value={d.kind ?? "image"}
+            onChange={(e) => {
+              const kind = e.target.value as Prompt["kind"];
+              // keep the input choice valid for the new output type
+              const mode = d.input_mode ?? "text";
+              set({
+                kind,
+                input_mode: kind === "video" ? (mode === "reference" ? "start_frame" : mode) : mode === "start_frame" ? "reference" : mode,
+                ...(kind === "video" && !d.duration ? { duration: 5, resolution: "720p", audio: 0, aspect_ratio: d.aspect_ratio === "1:1" ? "9:16" : d.aspect_ratio } : {}),
+              });
+            }}
+          >
             <option value="image">Image</option>
             <option value="video">Video</option>
           </select>
         </Field>
+        <Field
+          label="Input"
+          hint={
+            d.kind === "video"
+              ? "First frame: the clip starts on the product photo. Reference: the model keeps the product but composes its own shot."
+              : "Image → Image sends the product/prompt reference image to models that accept one."
+          }
+        >
+          <select className={input} value={d.input_mode ?? "text"} onChange={(e) => set({ input_mode: e.target.value as Prompt["input_mode"] })}>
+            <option value="text">Text only</option>
+            {d.kind === "video" ? (
+              <>
+                <option value="start_frame">Product photo as first frame</option>
+                <option value="reference">Product photo as reference</option>
+              </>
+            ) : (
+              <option value="reference">Text + reference image</option>
+            )}
+          </select>
+        </Field>
       </div>
+      {d.kind === "video" && (
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          <Field label="Duration (seconds)" hint="Snapped per model: Veo 4/6/8, Kling 3–15, Seedance 4–15.">
+            <input
+              type="number"
+              min={1}
+              max={15}
+              className={input}
+              value={d.duration ?? 5}
+              onChange={(e) => set({ duration: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Resolution" hint="720p is cheaper for testing.">
+            <select className={input} value={d.resolution ?? "720p"} onChange={(e) => set({ resolution: e.target.value })}>
+              <option value="480p">480p</option>
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+            </select>
+          </Field>
+          <Field label="Audio" hint="Generated sound/music (costs more).">
+            <select className={input} value={d.audio ? "1" : "0"} onChange={(e) => set({ audio: Number(e.target.value) })}>
+              <option value="0">Off</option>
+              <option value="1">On</option>
+            </select>
+          </Field>
+        </div>
+      )}
       <div className="mt-3 space-y-3">
         <Field label="Prompt">
           <textarea className={input} rows={6} value={d.prompt ?? ""} onChange={(e) => set({ prompt: e.target.value })} />

@@ -6,8 +6,10 @@ import { labelOf } from "./registry";
  * Every team member's vote counts once: averages are over votes, keep rate = keep votes ÷ (keep + reject votes).
  */
 
-const OVERALL = `(COALESCE(v.text_accuracy,0) + COALESCE(v.realism,0) + COALESCE(v.color,0)) * 1.0 /
-  NULLIF((v.text_accuracy IS NOT NULL) + (v.realism IS NOT NULL) + (v.color IS NOT NULL), 0)`;
+// average of whichever 1–5 scores a vote has (images: text/realism/colour; videos: fidelity/motion/adherence ± text)
+const DIMS = ["text_accuracy", "realism", "color", "motion", "adherence"];
+const OVERALL = `(${DIMS.map((d) => `COALESCE(v.${d},0)`).join(" + ")}) * 1.0 /
+  NULLIF(${DIMS.map((d) => `(v.${d} IS NOT NULL)`).join(" + ")}, 0)`;
 
 export type LeaderRow = {
   model_key: string;
@@ -28,6 +30,8 @@ export type LeaderRow = {
   text_accuracy?: number | null;
   realism?: number | null;
   color?: number | null;
+  motion?: number | null;
+  adherence?: number | null;
   keep_rate?: number | null;
   kept?: number;
   rejected?: number;
@@ -62,7 +66,7 @@ export async function leaderboard(runId: number, category = "", includeMock = fa
        COUNT(DISTINCT v.output_id) AS scored,
        COUNT(v.user_id) AS votes,
        COUNT(DISTINCT v.user_id) AS voters,
-       AVG(v.text_accuracy) AS text_accuracy, AVG(v.realism) AS realism, AVG(v.color) AS color,
+       AVG(v.text_accuracy) AS text_accuracy, AVG(v.realism) AS realism, AVG(v.color) AS color, AVG(v.motion) AS motion, AVG(v.adherence) AS adherence,
        AVG(v.keep) AS keep_rate, SUM(v.keep = 1) AS kept, SUM(v.keep = 0) AS rejected,
        AVG(${OVERALL}) AS overall
      FROM outputs o JOIN generations g ON g.id = o.generation_id JOIN prompts p ON p.id = g.prompt_id
@@ -114,6 +118,7 @@ export type MatrixCell = {
   local_path: string | null;
   remote_url: string | null;
   media_type: "image" | "video";
+  poster_path: string | null;
   votes_n: number;
   keep_yes: number;
   keep_no: number;
@@ -125,7 +130,7 @@ export type MatrixCell = {
 export async function matrixCells(runId: number, userId: number): Promise<MatrixCell[]> {
   return all<MatrixCell>(
     `SELECT g.prompt_id, g.model_key, g.status, g.ref_image, g.credit_cost, g.cost_source, g.width, g.height,
-            o.id AS output_id, o.generation_id, o.idx, o.local_path, o.remote_url, o.media_type,
+            o.id AS output_id, o.generation_id, o.idx, o.local_path, o.remote_url, o.media_type, o.poster_path,
             (SELECT COUNT(*) FROM votes v WHERE v.output_id = o.id) AS votes_n,
             (SELECT COUNT(*) FROM votes v WHERE v.output_id = o.id AND v.keep = 1) AS keep_yes,
             (SELECT COUNT(*) FROM votes v WHERE v.output_id = o.id AND v.keep = 0) AS keep_no,
@@ -153,11 +158,13 @@ export async function votesFor(outputIds: number[]) {
     text_accuracy: number | null;
     realism: number | null;
     color: number | null;
+    motion: number | null;
+    adherence: number | null;
     keep: number | null;
     notes: string | null;
     updated_at: string;
   }>(
-    `SELECT v.output_id, v.user_id, u.name, v.text_accuracy, v.realism, v.color, v.keep, v.notes, v.updated_at
+    `SELECT v.output_id, v.user_id, u.name, v.text_accuracy, v.realism, v.color, v.motion, v.adherence, v.keep, v.notes, v.updated_at
      FROM votes v JOIN users u ON u.id = v.user_id
      WHERE v.output_id IN (${outputIds.map(() => "?").join(",")}) ORDER BY u.name`,
     outputIds,
