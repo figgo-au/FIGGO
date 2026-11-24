@@ -41,9 +41,10 @@ class ZernioError(Exception):
     usable answer (not set up, unreachable, or an answer we couldn't read). The message is
     for us and the logs; the endpoints decide what the customer is told."""
 
-    def __init__(self, status: int, message: str) -> None:
+    def __init__(self, status: int, message: str, details: dict | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.details = details or {}      # Zernio's "details" on a refusal, e.g. existingProfileId
 
 
 @dataclass(frozen=True)
@@ -60,10 +61,10 @@ def is_configured() -> bool:
 
 
 def _send(method: str, url: str, *, params: dict | None = None,
-          json: dict | None = None) -> httpx.Response:
+          json: dict | None = None, headers: dict | None = None) -> httpx.Response:
     """The one network call. Tests replace this with a fake Zernio."""
     return httpx.request(method, url, params=params, json=json, timeout=TIMEOUT_SECONDS,
-                         headers={"Authorization": f"Bearer {config.ZERNIO_API_KEY}"})
+                         headers={"Authorization": f"Bearer {config.ZERNIO_API_KEY}", **(headers or {})})
 
 
 # What a refusal means, in words for us. Zernio's own error text goes to the log beside it.
@@ -77,11 +78,11 @@ _MEANING = {
 
 
 def _call(method: str, path: str, *, params: dict | None = None,
-          json: dict | None = None) -> dict:
+          json: dict | None = None, headers: dict | None = None) -> dict:
     if not is_configured():
         raise ZernioError(0, "Zernio is not set up on this server (ZERNIO_API_KEY)")
     try:
-        response = _send(method, f"{BASE_URL}{path}", params=params, json=json)
+        response = _send(method, f"{BASE_URL}{path}", params=params, json=json, headers=headers)
     except httpx.HTTPError as exc:                       # network, DNS, timeout
         raise ZernioError(0, f"could not reach Zernio: {exc}") from exc
 
@@ -89,17 +90,35 @@ def _call(method: str, path: str, *, params: dict | None = None,
         meaning = _MEANING.get(response.status_code, f"Zernio answered {response.status_code}")
         log.warning("Zernio %s %s: %s. Zernio said: %s", method, path, meaning,
                     response.text[:300])
-        raise ZernioError(response.status_code, meaning)
+        try:
+            details = (response.json() or {}).get("details")
+        except ValueError:
+            details = None
+        raise ZernioError(response.status_code, meaning,
+                          details if isinstance(details, dict) else None)
     try:
         return response.json() if response.content else {}
     except ValueError as exc:
         raise ZernioError(0, "Zernio sent an answer we couldn't read") from exc
 
 
-def create_profile(name: str) -> str:
-    """Make a business's folder at Zernio and return its id. Zernio refuses a name it
-    already has (409), so the caller makes the name unique."""
-    got = _call("POST", "/profiles", json={"name": name})
+def create_profile(name: str, business_id: str) -> str:
+    """Make a business's folder at Zernio and return its id. Safe to repeat (M3): if saving
+    the id on our side failed after Zernio made the profile, the next try must not get stuck.
+    - Idempotency-Key: Zernio answers a repeat within 24 hours with the first result.
+    - Zernio refuses a name it already has (409) and names that profile in
+      details.existingProfileId: it is this business's (the name holds the business id), so
+      it is adopted.
+    - externalId: the business id, kept by Zernio with the profile."""
+    try:
+        got = _call("POST", "/profiles", json={"name": name, "externalId": business_id},
+                    headers={"Idempotency-Key": f"figgo-profile-{business_id}"})
+    except ZernioError as exc:
+        existing = exc.details.get("existingProfileId")
+        if exc.status == 409 and isinstance(existing, str) and existing:
+            log.info("Zernio already had this business's profile; using it")
+            return existing
+        raise
     profile_id = (got.get("profile") or {}).get("_id")
     if not profile_id:
         raise ZernioError(0, "Zernio made a profile but didn't say its id")

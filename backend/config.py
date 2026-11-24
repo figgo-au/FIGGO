@@ -48,6 +48,11 @@ DATABASE_URL = os.getenv("DATABASE_URL", "")
 # to every account linked anywhere in that Zernio account. Use a development Zernio
 # account's key, never the live prototype's. Unset: linking says it isn't set up.
 ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
+# Linking a business's first account CREATES a profile at Zernio: a real change in a shared
+# Zernio account. Local servers and tests only ever read from Zernio, so creating profiles
+# needs this switched on (1) where linking is meant to work for real: the hosted prototype,
+# or a developer's deliberate test with a test Instagram account (prototype plan M3).
+ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1"
 
 # --- The app ----------------------------------------------------------------------------
 

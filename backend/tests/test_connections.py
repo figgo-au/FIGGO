@@ -13,6 +13,10 @@ Each test is one thing a customer does, through the API, as the page does it.
 
 from __future__ import annotations
 
+import hashlib
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -47,8 +51,9 @@ class FakeZernioClient:
         if self.down:
             raise zernio.ZernioError(0, "could not reach Zernio")
 
-    def create_profile(self, name):
+    def create_profile(self, name, business_id):
         self._check()
+        assert business_id in name                 # the business id makes the name unique
         self.profiles_made.append(name)
         return "prof_1"
 
@@ -86,8 +91,13 @@ def table(monkeypatch) -> dict:
         rows[business_id] = dict(row)
         return dict(row)
 
+    def linked_elsewhere(business_id, account_id):
+        return any(b != business_id and r.get("status") == "connected" and r.get("zernio_account_id") == account_id
+                   for b, r in rows.items())
+
     monkeypatch.setattr(connections, "_load", lambda business_id: rows.get(business_id))
     monkeypatch.setattr(connections, "_save", save)
+    monkeypatch.setattr(connections, "_linked_elsewhere", linked_elsewhere)
     return rows
 
 
@@ -101,14 +111,29 @@ def as_business():
 
 
 @pytest.fixture
-def client(fake_zernio, table, as_business) -> TestClient:
-    """The app, logged in as someone whose business is BUSINESS."""
+def client(fake_zernio, table, as_business, monkeypatch) -> TestClient:
+    """The app, logged in as someone whose business is BUSINESS, on a server allowed to
+    create Zernio profiles (these tests link on purpose; the switch has its own tests)."""
+    monkeypatch.setattr(config, "ZERNIO_ALLOW_PROFILE_CREATE", True)
     as_business(BUSINESS)
-    return TestClient(app_module.app)
+    client = TestClient(app_module.app)
+    client.fake = fake_zernio
+    return client
+
+
+def issued_token(client) -> str | None:
+    """The one-time token FIGGO put in the return address of the latest sign-in link."""
+    if not client.fake.sign_in_requests:
+        return None
+    return parse_qs(urlsplit(client.fake.sign_in_requests[-1][1]).query)["state"][0]
 
 
 def back_from_instagram(client, **params):
-    """Zernio sending the browser back to us, as it does after Instagram's sign-in."""
+    """Zernio sending the browser back to us, as it does after Instagram's sign-in, with the
+    token FIGGO gave it. A test can set `state` itself (state=None: no token at all)."""
+    if "state" not in params:
+        params["state"] = issued_token(client)
+    params = {name: value for name, value in params.items() if value is not None}
     return client.get(CALLBACK, params=params, follow_redirects=False)
 
 
@@ -141,8 +166,11 @@ def test_linking_instagram_end_to_end(client, fake_zernio, table):
 
 def test_zernio_is_told_to_come_back_to_app_url_never_the_requests_address(client, fake_zernio):
     client.post(START, headers={"Host": "evil.example.com"})
-    assert fake_zernio.sign_in_requests == [
-        ("prof_1", "http://localhost:5173/api/connections/instagram/callback")]
+    [(profile, address)] = fake_zernio.sign_in_requests
+    assert profile == "prof_1"
+    # ...with FIGGO's one-time token added (M3).
+    assert address.startswith("http://localhost:5173/api/connections/instagram/callback?state=")
+    assert len(issued_token(client)) >= 30
 
 
 def test_a_business_gets_one_zernio_profile_however_often_it_links(client, fake_zernio):
@@ -291,11 +319,22 @@ def test_linking_again_after_disconnecting(client):
 # --- Who may do this ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("method, path", [
-    ("get", STATUS), ("post", START), ("get", CALLBACK), ("post", DISCONNECT)])
+    ("get", STATUS), ("post", START), ("post", DISCONNECT)])
 def test_nobody_logged_in_is_refused(fake_zernio, table, method, path):
     # No fake business: the real login check runs, and there is no session cookie.
     r = getattr(TestClient(app_module.app), method)(path, follow_redirects=False)
     assert r.status_code == 401
+
+
+def test_back_from_instagram_logged_out_goes_to_log_in_and_then_back_here(fake_zernio, table):
+    # The login ran out while they were at Instagram (M3): log in, then finish linking.
+    r = TestClient(app_module.app).get(CALLBACK, params={"state": "tok", "accountId": "acc_1"},
+                                       follow_redirects=False)
+    assert r.status_code == 303
+    target = urlsplit(r.headers["location"])
+    assert target.path == "/login"
+    assert parse_qs(target.query)["next"] == [f"{CALLBACK}?state=tok&accountId=acc_1"]
+    assert table == {}                             # nothing recorded while logged out
     assert table == {} and fake_zernio.profiles_made == []
 
 
@@ -335,3 +374,92 @@ def test_the_connections_page_is_served(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "FRONTEND", tmp_path)
     r = TestClient(app_module.app).get("/settings/connections")
     assert r.status_code == 200 and "<title>FIGGO</title>" in r.text
+
+
+# --- Safer linking (prototype milestone M3) ------------------------------------------------
+
+def started(client) -> str:
+    """Start linking; returns the token FIGGO put in the return address."""
+    assert client.post(START).status_code == 200
+    return issued_token(client)
+
+
+def test_only_a_scrambled_copy_of_the_token_is_kept(client, table):
+    token = started(client)
+    assert table[BUSINESS]["connect_token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+    assert token not in str(table[BUSINESS])
+
+
+@pytest.mark.parametrize("state", [None, "", "not-the-token"])
+def test_a_return_without_the_right_token_changes_nothing(client, table, state):
+    started(client)
+    back_from_instagram(client, state=state, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json()["status"] == "pending"
+    assert table[BUSINESS]["zernio_account_id"] is None
+
+
+def test_the_token_works_once(client, table):
+    token = started(client)
+    back_from_instagram(client, connected="instagram", accountId="acc_1")
+    assert table[BUSINESS]["connect_token_hash"] is None          # a used token isn't kept
+    client.post(DISCONNECT)
+    started(client)                                  # a new link, a new token
+    back_from_instagram(client, state=token, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json()["status"] == "pending"     # the old token did nothing
+
+
+def test_a_link_left_pending_expires_after_30_minutes(client, monkeypatch):
+    started(client)
+    later = connections._now() + timedelta(minutes=31)
+    monkeypatch.setattr(connections, "_now", lambda: later)
+    assert client.get(STATUS).json() == {"status": "error", "handle": None, "error": connections.EXPIRED}
+    back_from_instagram(client, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json()["error"] == connections.EXPIRED
+    assert client.get(STATUS).json()["status"] == "error"
+
+
+def test_coming_back_within_30_minutes_still_works(client, monkeypatch):
+    started(client)
+    later = connections._now() + timedelta(minutes=29)
+    monkeypatch.setattr(connections, "_now", lambda: later)
+    back_from_instagram(client, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json()["status"] == "connected"
+
+
+def test_zernios_code_already_used_is_not_a_failure(client):
+    # Zernio's docs: code_already_redeemed means the link went through already.
+    started(client)
+    back_from_instagram(client, error="code_already_redeemed", platform="instagram")
+    assert client.get(STATUS).json() == {"status": "connected", "handle": "wren.realty", "error": None}
+
+
+def test_an_account_already_linked_to_another_business_is_refused(client, as_business):
+    as_business(OTHER_BUSINESS)
+    started(client)
+    back_from_instagram(client, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json()["status"] == "connected"
+    as_business(BUSINESS)
+    started(client)
+    back_from_instagram(client, connected="instagram", accountId="acc_1")
+    assert client.get(STATUS).json() == {"status": "error", "handle": None, "error": connections.ELSEWHERE}
+
+
+def test_a_server_not_allowed_to_create_zernio_profiles_says_so(client, fake_zernio, monkeypatch):
+    monkeypatch.setattr(config, "ZERNIO_ALLOW_PROFILE_CREATE", False)
+    r = client.post(START)
+    assert r.status_code == 503 and r.json()["detail"] == app_module.LINKING_OFF
+    assert fake_zernio.profiles_made == [] and fake_zernio.sign_in_requests == []
+
+
+def test_a_business_that_has_its_profile_can_relink_without_the_switch(client, fake_zernio, monkeypatch):
+    linked(client)
+    client.post(DISCONNECT)
+    monkeypatch.setattr(config, "ZERNIO_ALLOW_PROFILE_CREATE", False)
+    assert client.post(START).status_code == 200      # no new profile needed
+    assert fake_zernio.profiles_made == [f"FIGGO {BUSINESS}"]
+
+
+def test_an_overlong_address_value_is_refused(client):
+    started(client)
+    assert back_from_instagram(client, accountId="a" * 101).status_code == 422
+    assert client.get(STATUS).json()["status"] == "pending"

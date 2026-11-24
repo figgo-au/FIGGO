@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
 import { ApiError, api } from '@/lib/api'
 import { myBusiness } from '@/lib/businessSetup'
-import { validateLogin, type LoginField, type LoginValues } from '@/lib/loginForm'
+import { safeNext, validateLogin, type LoginField, type LoginValues } from '@/lib/loginForm'
 import { AuthFrame, FormError, textLink } from './AuthFrame'
 
 // Log in (FIGG-6). The server sets the session in httpOnly cookies; this page never sees a
@@ -47,6 +47,13 @@ export function LoginPage() {
       })
       // First login: name the business. If the server can't say, the home page will.
       const business = await myBusiness().catch(() => undefined)
+      // Sent here to log in on the way back from Instagram (M3): go back and finish. A full
+      // page load, since it may be a server address (/api/...). Only FIGGO's own paths.
+      const next = safeNext(new URLSearchParams(window.location.search).get('next'))
+      if (next && business) {
+        window.location.assign(next)
+        return
+      }
       navigate(business === null ? '/setup' : '/products', { replace: true })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message

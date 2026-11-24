@@ -14,9 +14,11 @@ import logging
 import uuid
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 
@@ -300,21 +302,41 @@ def instagram_start(business_id: Business) -> dict:
     _linking_ready()
     try:
         url = connections.start(business_id, config.APP_URL + CALLBACK)
+    except connections.ProfileCreationOff as exc:
+        log.error("linking Instagram needs ZERNIO_ALLOW_PROFILE_CREATE=1 on this server")
+        raise HTTPException(503, LINKING_OFF) from exc
     except zernio.ZernioError as exc:
         log.error("starting Instagram linking failed: %s", exc)
         raise HTTPException(502, connections.UNREACHABLE) from exc
     return {"sign_in_url": url}
 
 
+LINKING_OFF = "Linking Instagram isn't switched on for this server yet."
+
+
 @app.get(CALLBACK)
-def instagram_callback(business_id: Business, error: str | None = None,
-                       account_id: Annotated[str | None, Query(alias="accountId")] = None):
+def instagram_callback(business_id: Business, state: Annotated[str | None, Query(max_length=100)] = None,
+                       error: Annotated[str | None, Query(max_length=100)] = None,
+                       account_id: Annotated[str | None, Query(alias="accountId", max_length=100)] = None):
     """Where the customer's browser lands after Instagram, sent by Zernio with the result
-    in the address. Records it, then shows the Connections page, which reads the result
-    from the server. Nothing in this address is shown on the page as given."""
+    in the address (and our one-time token, `state`). Records it, then shows the
+    Connections page, which reads the result from the server. Nothing in this address is
+    shown on the page as given. Logged out by then: see _back_from_instagram_logged_out."""
     _linking_ready()
-    connections.finish(business_id, error=error, account_id=account_id)
+    connections.finish(business_id, state=state, error=error, account_id=account_id)
     return RedirectResponse("/settings/connections", status_code=303)
+
+
+@app.exception_handler(HTTPException)
+async def _back_from_instagram_logged_out(request: Request, exc: HTTPException):
+    """Someone whose FIGGO login ran out while they were at Instagram comes back to a 401.
+    Instead of an error page, send them to log in, and from there back to this same return
+    address, which then finishes linking (the token is good for LINK_MINUTES). Every other
+    error is answered as FastAPI always does."""
+    if request.url.path == CALLBACK and exc.status_code == 401:
+        back = CALLBACK + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(f"/login?{urlencode({'next': back})}", status_code=303)
+    return await http_exception_handler(request, exc)
 
 
 @app.post("/api/connections/instagram/disconnect")

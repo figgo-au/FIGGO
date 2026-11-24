@@ -28,16 +28,19 @@ class FakeZernio:
 
     def __init__(self):
         self.calls: list[tuple[str, str, dict | None, dict | None]] = []
+        self.headers: list[dict | None] = []          # extra headers of each call
         self.status = 200
+        self.refusal: dict = {"error": "refused"}     # the body sent with `status`
         self.fail: Exception | None = None
         self.accounts = [account("acc_1")]
 
-    def __call__(self, method, url, *, params=None, json=None):
+    def __call__(self, method, url, *, params=None, json=None, headers=None):
         self.calls.append((method, url.removeprefix(zernio.BASE_URL), params, json))
+        self.headers.append(headers)
         if self.fail:
             raise self.fail
         if self.status >= 400:
-            return httpx.Response(self.status, json={"error": "refused"})
+            return httpx.Response(self.status, json=self.refusal)
         path = url.removeprefix(zernio.BASE_URL)
         if method == "POST" and path == "/profiles":
             return httpx.Response(201, json={"message": "Profile created successfully",
@@ -61,8 +64,31 @@ def fake_zernio(monkeypatch) -> FakeZernio:
 # --- the four calls ------------------------------------------------------------------------
 
 def test_create_profile_returns_the_new_profiles_id(fake_zernio):
-    assert zernio.create_profile("Wren Realty (biz_1)") == PROFILE
-    assert fake_zernio.calls == [("POST", "/profiles", None, {"name": "Wren Realty (biz_1)"})]
+    assert zernio.create_profile("Wren Realty (biz_1)", "biz_1") == PROFILE
+    assert fake_zernio.calls == [("POST", "/profiles", None,
+                                  {"name": "Wren Realty (biz_1)", "externalId": "biz_1"})]
+
+
+def test_creating_a_profile_is_safe_to_repeat(fake_zernio):
+    # Zernio answers a repeat of the same Idempotency-Key with the first result (M3).
+    zernio.create_profile("Wren Realty (biz_1)", "biz_1")
+    assert fake_zernio.headers == [{"Idempotency-Key": "figgo-profile-biz_1"}]
+
+
+def test_a_profile_zernio_already_has_for_this_business_is_used(fake_zernio):
+    # Saving the id failed after Zernio made the profile: the next try mustn't get stuck on
+    # "that name exists" (409) forever.
+    fake_zernio.status = 409
+    fake_zernio.refusal = {"error": "Profile name already exists",
+                           "details": {"existingProfileId": "prof_existing"}}
+    assert zernio.create_profile("Wren Realty (biz_1)", "biz_1") == "prof_existing"
+
+
+def test_a_409_that_names_no_profile_is_still_an_error(fake_zernio):
+    fake_zernio.status = 409
+    with pytest.raises(zernio.ZernioError) as caught:
+        zernio.create_profile("Wren Realty (biz_1)", "biz_1")
+    assert caught.value.status == 409
 
 
 def test_the_sign_in_link_names_the_profile_and_where_to_come_back(fake_zernio):
@@ -153,7 +179,7 @@ def test_a_missing_sign_in_link_is_a_zernio_error(monkeypatch):
 def test_a_missing_profile_id_is_a_zernio_error(monkeypatch):
     monkeypatch.setattr(zernio, "_send", lambda *a, **k: httpx.Response(201, json={"profile": {}}))
     with pytest.raises(zernio.ZernioError):
-        zernio.create_profile("Wren Realty (biz_1)")
+        zernio.create_profile("Wren Realty (biz_1)", "biz_1")
 
 
 def test_zernios_own_error_text_goes_to_the_log(fake_zernio, caplog):
