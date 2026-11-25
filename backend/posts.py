@@ -15,7 +15,17 @@ How a post moves:
 
 from __future__ import annotations
 
+import logging
+import uuid
+
 import db
+import photos
+import storage
+
+log = logging.getLogger(__name__)
+
+# Instagram's caption limit; Facebook takes far more, and both get the same caption.
+CAPTION_MAX = 2200
 
 DRAFT, APPROVED, PUBLISHING = "draft", "approved", "publishing"
 PUBLISHED, PARTIAL, FAILED = "published", "partial", "failed"
@@ -140,3 +150,87 @@ def save_publication(business_id: str, post_id: str, platform: str, row: dict) -
             " media_uploaded_at = EXCLUDED.media_uploaded_at, last_error = EXCLUDED.last_error,"
             " published_at = EXCLUDED.published_at, updated_at = now()"
             f" RETURNING {_PUBLICATION}", values).fetchone()
+
+
+# --- Making a post ------------------------------------------------------------------------
+
+class NoListingCopy(Exception):
+    """The product has no saved listing copy, so there is no caption to start from."""
+
+
+class NoSuchMedia(Exception):
+    """The photo isn't one of this product's (or this business's)."""
+
+
+def caption_from(product: dict, limit: int = CAPTION_MAX) -> str | None:
+    """The caption a new post starts with: the product's saved listing copy (tagline,
+    description, then each highlight on its own line), or None if it has none. The copy can
+    run past Instagram's limit, so it is shortened without changing a word: highlights go
+    first, then the description ends at its last full sentence that fits."""
+    if not product.get("ai_enhanced_at"):
+        return None
+    body = "\n\n".join(t.strip() for t in (product.get("ai_tagline"), product.get("ai_description"))
+                       if t and t.strip())
+    highlights = "\n".join(f"• {h.strip()}" for h in product.get("ai_highlights") or [] if h and h.strip())
+    full = "\n\n".join(t for t in (body, highlights) if t)
+    if len(full) <= limit:
+        return full or None
+    if len(body) <= limit:
+        return body or None
+    return _shortened(body, limit) or None
+
+
+def _shortened(text: str, limit: int) -> str:
+    """The longest start of `text` within `limit` that ends a sentence (or, failing that, a
+    word), so nothing is cut mid-word."""
+    head = text[:limit]
+    ends = [head.rfind(mark) + len(mark) - 1 for mark in (". ", "! ", "? ", "\n")]
+    end = max(ends)
+    if end > 0:
+        return head[:end + 1].rstrip()
+    space = head.rfind(" ")
+    return head[:space].rstrip() if space > 0 else head
+
+
+def make_draft(business_id: str, product: dict, media_kind: str, media_id: str) -> dict:
+    """A new draft post for one of the business's products, captioned with its listing copy,
+    with its own copy of the chosen photo. Raises NoListingCopy, NoSuchMedia, or
+    storage.StorageError if the photo couldn't be copied (nothing is then kept)."""
+    caption = caption_from(product)
+    if caption is None:
+        raise NoListingCopy
+    if media_kind != "photo":                       # generated media arrives with M5
+        raise NoSuchMedia
+    photo = photos.get(business_id, product["id"], media_id)
+    if photo is None:
+        raise NoSuchMedia
+    post_id = str(uuid.uuid4())
+    path = f"{business_id}/posts/{post_id}.jpg"
+    storage.upload(path, storage.download(photo["storage_path"]), "image/jpeg")
+    try:
+        return create(business_id, post_id, {
+            "product_id": product["id"], "caption": caption, "media_type": "image",
+            "media_path": path, "source_kind": "photo", "source_id": photo["id"]})
+    except Exception:
+        _forget_file(path)                          # no post, so no file either
+        raise
+
+
+def _forget_file(path: str) -> None:
+    try:
+        storage.remove(path)
+    except storage.StorageError as exc:
+        log.error("couldn't remove %s after a failed post: %s", path, exc)
+
+
+def shown(post: dict, publications: list[dict]) -> dict:
+    """A post as the browser sees it. Zernio's ids, the media's storage path and who
+    approved it stay on the server."""
+    return {
+        "id": post["id"], "product_id": post["product_id"], "caption": post["caption"],
+        "media": {"kind": post["source_kind"], "id": post["source_id"], "type": post["media_type"],
+                  "url": f"/api/posts/{post['id']}/media"},
+        "status": post["status"], "approved_at": post["approved_at"], "created_at": post["created_at"],
+        "publications": [{"platform": p["platform"], "status": p["status"], "url": p["platform_post_url"],
+                          "error": p["last_error"]} for p in publications],
+    }
