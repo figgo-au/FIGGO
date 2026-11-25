@@ -19,14 +19,40 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
-# --- Accounts (Supabase) ----------------------------------------------------------------
-# Supabase holds accounts and passwords. Use the development project while developing;
-# the live project's settings only send email links back to the live app.
+# --- Supabase: accounts, database, file storage -----------------------------------------
+# One Supabase project, shared with the live prototype (README, "Database"). Accounts and
+# passwords live there; so do FIGGO's tables (figgo schema) and its files (its own bucket).
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 # The project's public "anon" (or "publishable") key. It identifies the project; it is not
 # a secret that grants access. Never put the service-role key here.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+# The project's SECRET ("service role") key: full access to the project's file storage,
+# used only by the server, only for FIGGO's own bucket (storage.py). Never sent to a page.
+# Unset: product photos say they aren't set up.
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+# --- AI (Claude) --------------------------------------------------------------------------
+# Anthropic's API key, for the AI that polishes product listings (enhance.py). A SECRET: it
+# spends money. Unset: "Enhance with AI" says it isn't set up.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+
+# --- Database ---------------------------------------------------------------------------
+# Postgres at Supabase (db.py), shared with the live prototype: FIGGO's tables are in the
+# figgo schema, never public. A secret: it holds the database password. Unset: features
+# that store things say they aren't set up.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
+# --- Linking social accounts (Zernio) ---------------------------------------------------
+# Zernio holds customers' Instagram sign-ins (zernio.py). The key is a SECRET: it can post
+# to every account linked anywhere in that Zernio account. Use a development Zernio
+# account's key, never the live prototype's. Unset: linking says it isn't set up.
+ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
+# Linking a business's first account CREATES a profile at Zernio: a real change in a shared
+# Zernio account. Local servers and tests only ever read from Zernio, so creating profiles
+# needs this switched on (1) where linking is meant to work for real: the hosted prototype,
+# or a developer's deliberate test with a test Instagram account (prototype plan M3).
+ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1"
 
 # --- The app ----------------------------------------------------------------------------
 

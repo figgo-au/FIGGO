@@ -12,8 +12,12 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 | `backend/` | The server, in Python with [FastAPI](https://fastapi.tiangolo.com/). It answers the API under `/api` and serves the built front end. |
 | `frontend/` | The web app, in React and TypeScript, built with [Vite](https://vite.dev/) and styled with [Tailwind CSS](https://tailwindcss.com/). |
 
-Today the app has a home page (which checks that the server is up) and a sign-up page.
-Accounts are held by [Supabase](https://supabase.com/): we never store passwords. Features
+Today the app has a home page (which checks that the server is up), sign-up, log in and
+out, business set-up (after the first login, name the business and say what kind it is:
+`/setup`), a Connections page for linking the business's Instagram
+(`/settings/connections`), and the Products tab (`/products`): add a product with photos,
+and let the AI write its listing, which the owner reviews and saves. Accounts are held by
+[Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 
 ## What you need installed
@@ -72,6 +76,45 @@ cp .env.example .env
 Supabase project's address and its public (anon) key: ask Kalam. Never use the live
 project's: its email links go to the live app. Without these settings everything else
 works, and the sign-up page says accounts are not set up.
+
+### Database
+
+We have one Supabase project, shared with the live prototype (CareTide, on the `old`
+branch), so `DATABASE_URL` is its database. The prototype's tables are in the `public`
+schema; **every FIGGO table is in the `figgo` schema** and is always written with it
+(`figgo.businesses`). Never touch `public`: it is live data. A test
+(`tests/test_migrations.py`) fails if our SQL names a table outside `figgo`. The files in
+`backend/migrations/` make the tables; run any that are new with:
+
+```bash
+cd backend
+.venv/Scripts/python -m db                            # Mac: .venv/bin/python
+```
+
+It runs each file once and remembers which it has run, so it is safe to run again after
+pulling. Run it whenever a pull brings a new file into `backend/migrations/`. Without
+`DATABASE_URL`, business set-up says it isn't available on this server.
+
+### Files (product photos)
+
+Photos go in FIGGO's own private bucket in the same Supabase project, `figgo-files` (the
+prototype's buckets are never touched). The server needs the project's secret key,
+`SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. Create the bucket once (safe to run again):
+
+```bash
+cd backend
+.venv/Scripts/python -m storage                       # Mac: .venv/bin/python
+```
+
+Without the key, the product page says photos aren't set up.
+
+### Trying Instagram linking
+
+Log in and set up your business first: linked accounts belong to the business. Linking
+also needs `DATABASE_URL` (above) and `ZERNIO_API_KEY` from a **development** Zernio
+account, never the live prototype's. Then open http://localhost:5173/settings/connections
+and press **Link Instagram**. Use a test Instagram account switched to Professional
+(Business or Creator), never @caretide123.
 
 ### Front end
 
@@ -157,6 +200,13 @@ Delete `frontend/node_modules` and run `npm ci` again.
 **The sign-up page says "Accounts are not set up on this server yet."** `backend/.env` is
 missing or has no Supabase settings (see Settings above). Restart the backend after
 editing it.
+
+**The Connections page says "Log in first." or "Set up your business first."** Log in
+at `/login`, then name your business at `/setup`. Linked accounts belong to the business.
+
+**The Connections page says "Linking Instagram isn't set up on this server yet."** A
+setting is missing. The backend's terminal names which (`ZERNIO_API_KEY`, `DATABASE_URL`
+or `APP_URL`).
 
 **The confirmation email never arrives, or the page says there have been too many
 attempts.** Check spam first. Supabase's built-in email sender is for trying things out

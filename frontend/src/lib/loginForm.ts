@@ -23,3 +23,21 @@ export function validateLogin(values: LoginValues): LoginErrors {
   if (!values.password) errors.password = LOGIN_MESSAGES.passwordMissing
   return errors
 }
+
+// Where to go after logging in, when the address says (?next=...): only a path on FIGGO's own
+// site, never another site. Used when someone's login ran out while they were linking
+// Instagram (M3): they log in, then go back to finish it. Anything else gives null, and the
+// page goes to its usual place.
+export function safeNext(value: string | null | undefined): string | null {
+  if (!value || value.length > 500) return null
+  // One leading slash: "//evil.example" and "/\evil.example" are other sites to a browser.
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null
+  // eslint-disable-next-line no-control-regex -- control characters are what this looks for
+  if (/[\u0000-\u001f\u007f]/.test(value)) return null      // e.g. a hidden newline
+  try {
+    const target = new URL(value, 'https://figgo.invalid')
+    return target.origin === 'https://figgo.invalid' ? target.pathname + target.search : null
+  } catch {
+    return null
+  }
+}

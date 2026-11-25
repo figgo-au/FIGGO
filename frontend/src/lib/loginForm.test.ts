@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOGIN_MESSAGES, validateLogin } from './loginForm'
+import { LOGIN_MESSAGES, safeNext, validateLogin } from './loginForm'
 
 describe('validateLogin', () => {
   it('accepts an email and a password', () => {
@@ -24,5 +24,21 @@ describe('validateLogin', () => {
 
   it('has no length rules for the password, and does not trim it', () => {
     expect(validateLogin({ email: 'priya@example.com', password: ' ' }).password).toBeUndefined()
+  })
+})
+
+describe('safeNext: where to go after logging in', () => {
+  it('keeps a path on FIGGO, with its query', () => {
+    expect(safeNext('/api/connections/instagram/callback?state=tok&accountId=acc_1'))
+      .toBe('/api/connections/instagram/callback?state=tok&accountId=acc_1')
+    expect(safeNext('/settings/connections')).toBe('/settings/connections')
+  })
+
+  it.each([
+    'https://evil.example/', '//evil.example', '/\\evil.example', '\\\\evil.example',
+    'javascript:alert(1)', 'evil.example', '/\r\nSet-Cookie:x', '/\tx',
+    '', null, undefined, '/' + 'a'.repeat(600),
+  ])('refuses %s', value => {
+    expect(safeNext(value)).toBeNull()
   })
 })
