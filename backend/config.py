@@ -43,16 +43,23 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 # that store things say they aren't set up.
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 
-# --- Linking social accounts (Zernio) ---------------------------------------------------
-# Zernio holds customers' Instagram sign-ins (zernio.py). The key is a SECRET: it can post
-# to every account linked anywhere in that Zernio account. Use a development Zernio
-# account's key, never the live prototype's. Unset: linking says it isn't set up.
+# --- Zernio (linked social accounts and their insights) ---------------------------------
+# Zernio holds customers' Instagram and Facebook sign-ins (zernio.py) and reports how their
+# posts perform (insights/zernio_analytics.py reads it, GET only). The key is a SECRET: it
+# can post to every account linked anywhere in that Zernio account. Use a development Zernio
+# account's key, never the live prototype's. Unset: linking and insights say they aren't
+# set up.
 ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
 # Linking a business's first account CREATES a profile at Zernio: a real change in a shared
 # Zernio account. Local servers and tests only ever read from Zernio, so creating profiles
 # needs this switched on (1) where linking is meant to work for real: the hosted prototype,
 # or a developer's deliberate test with a test Instagram account (prototype plan M3).
 ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1"
+
+# DEMO ONLY, until business set-up is on main (insights/demo.py): the Zernio account ids the
+# insights dashboard shows, as "instagram:<id>,facebook:<id>". Unset: no insights. Removed
+# once the dashboard takes the accounts from the signed-in person's business.
+INSIGHTS_DEMO_ACCOUNTS = os.getenv("INSIGHTS_DEMO_ACCOUNTS", "")
 
 # --- The app ----------------------------------------------------------------------------
 

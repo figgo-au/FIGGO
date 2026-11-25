@@ -8,6 +8,8 @@ import { ProductFormPage } from '@/pages/products/ProductFormPage'
 import { ProductPage } from '@/pages/products/ProductPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
 import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
+import { InsightsPage } from '@/pages/insights/InsightsPage'
+import { PlatformPostsPage } from '@/pages/insights/PlatformPostsPage'
 
 // Every page of the app. Each one is also listed in backend/app.py, so the server hands
 // out the app when someone opens that address directly.
@@ -24,6 +26,8 @@ export default function App() {
         <Route path="/products/:id" element={<ProductPage />} />
         <Route path="/products/:id/edit" element={<ProductFormPage />} />
         <Route path="/settings/connections" element={<ConnectionsPage />} />
+        <Route path="/insights" element={<InsightsPage />} />
+        <Route path="/insights/:platform" element={<PlatformPostsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>

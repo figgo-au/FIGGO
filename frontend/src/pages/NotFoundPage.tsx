@@ -3,6 +3,9 @@ import { ArrowLeft } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { brand } from '@/config/brand'
 
+// The FIGGO logo on top, like every other page, linking home. (The landing-page branch,
+// PR #10, has a fuller version of this page in its own theme; when both reach main, keep
+// that one.)
 export function NotFoundPage() {
   return (
     <main className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background px-4 text-center text-foreground">

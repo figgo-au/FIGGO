@@ -78,6 +78,17 @@ def test_an_asset_path_cannot_climb_out_of_the_assets_folder(client, built, path
     assert "outside the build" not in r.text and "<title>" not in r.text
 
 
+@pytest.mark.parametrize("path", ["/insights", "/insights/instagram", "/insights/facebook"])
+def test_the_insights_pages_are_served(client, built, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
+def test_an_unknown_insights_page_is_a_404(client, built):
+    assert client.get("/insights/tiktok").status_code == 404
+
+
 def test_an_unknown_page_is_a_404(client, built):
     assert client.get("/no-such-page").status_code == 404
 

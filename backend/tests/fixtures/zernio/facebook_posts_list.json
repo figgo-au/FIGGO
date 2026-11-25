@@ -1,0 +1,52 @@
+{
+  "_fixture_note": "NOT CAPTURED. Shaped like the Instagram reply captured on 2026-10-24 and Zernio's docs (docs.zernio.com/analytics/get-analytics). Kept for the timing tests (one post settled, one still counting at 23 Oct 20:00). \"views\" is 0 as in real Facebook replies (captured 1 Nov): the real views come as \"impressions\". The real replies are facebook_*_captured.json.",
+  "overview": {
+    "totalPosts": 2,
+    "publishedPosts": 2,
+    "scheduledPosts": 0,
+    "lastSync": "2026-10-23T19:00:00.000Z",
+    "dataStaleness": { "staleAccountCount": 0, "syncTriggered": false }
+  },
+  "posts": [
+    {
+      "_id": "fb0000000000000000000002",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-23T09:00:00.000Z",
+      "status": "published",
+      "platform": "facebook",
+      "mediaType": "image",
+      "platforms": [
+        {
+          "platform": "facebook",
+          "status": "published",
+          "platformPostId": "fbpost0002",
+          "accountId": "fbacct000000000000000001",
+          "accountUsername": "figgo_test",
+          "analytics": { "impressions": 0, "reach": 0, "likes": 0, "comments": 0, "shares": 0, "saves": 0, "clicks": 0, "views": 0, "engagementRate": 0, "lastUpdated": "2026-10-23T19:00:00Z" },
+          "platformPostUrl": "https://www.facebook.com/EXAMPLE/posts/2"
+        }
+      ]
+    },
+    {
+      "_id": "fb0000000000000000000001",
+      "content": "Sample post text (replaced)",
+      "publishedAt": "2026-10-15T09:00:00.000Z",
+      "status": "published",
+      "platform": "facebook",
+      "mediaType": "image",
+      "platforms": [
+        {
+          "platform": "facebook",
+          "status": "published",
+          "platformPostId": "fbpost0001",
+          "accountId": "fbacct000000000000000001",
+          "accountUsername": "figgo_test",
+          "analytics": { "impressions": 40, "reach": 31, "likes": 5, "comments": 2, "shares": 1, "saves": 0, "clicks": 3, "views": 0, "engagementRate": 0.25, "lastUpdated": "2026-10-23T19:00:00Z" },
+          "platformPostUrl": "https://www.facebook.com/EXAMPLE/posts/1"
+        }
+      ]
+    }
+  ],
+  "pagination": { "page": 1, "limit": 50, "total": 2, "pages": 1 },
+  "hasAnalyticsAccess": true
+}

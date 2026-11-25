@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -33,6 +34,8 @@ import products
 import security
 import storage
 import zernio
+from insights import demo, period, schema
+from insights.performance import PLATFORMS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -620,6 +623,61 @@ def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) 
     return _with_photos(business_id, [product])[0]
 
 
+# --- Insights (FIGG-25) -----------------------------------------------------------------
+# DEMO ONLY: the accounts come from a setting, not the signed-in person's business, and
+# there is no login on main yet, so these answer anyone who can reach this server. Run it on
+# your own machine only (uvicorn listens on 127.0.0.1 unless told otherwise). Once business
+# set-up is on main, the accounts come from the business and these sit behind login.
+
+def _now() -> datetime:
+    """The time now. A function so tests can set the clock."""
+    return datetime.now(timezone.utc)
+
+
+def _demo_accounts() -> dict[str, set[str]]:
+    try:
+        return demo.accounts()
+    except demo.NotSetUp as exc:
+        log.warning("insights: %s", exc)
+        raise HTTPException(503, "Insights aren't connected to any accounts on this server yet.") from exc
+
+
+def _period(range_: str | None, from_: str | None, to: str | None, now: datetime) -> period.Period:
+    """The reporting period asked for (FIGG-29). A period we can't use is a 400 whose message
+    the page shows as it is; nothing is fetched for it."""
+    try:
+        return period.resolve(range_, from_, to, now)
+    except period.PeriodError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+# ?range=7d|30d|90d, or ?from=YYYY-MM-DD&to=YYYY-MM-DD; neither: the last 30 days.
+RangeParam = Annotated[str | None, Query(alias="range", max_length=20)]
+FromParam = Annotated[str | None, Query(alias="from", max_length=20)]
+ToParam = Annotated[str | None, Query(max_length=20)]
+
+
+@app.get("/api/insights")
+def insights_dashboard(range_: RangeParam = None, from_: FromParam = None, to: ToParam = None) -> schema.DashboardOut:
+    """Every platform's card for the period, and enquiries."""
+    now = _now()
+    asked = _period(range_, from_, to, now)
+    accounts = _demo_accounts()
+    return schema.dashboard_out(asked, now, {p: demo.shown(p, accounts[p], asked, now) for p in PLATFORMS})
+
+
+@app.get("/api/insights/{platform}")
+def insights_platform(platform: str, range_: RangeParam = None, from_: FromParam = None,
+                      to: ToParam = None) -> schema.PlatformDetailOut:
+    """One platform's card and its posts, for the period."""
+    if platform not in PLATFORMS:
+        raise HTTPException(404, "not found")
+    now = _now()
+    asked = _period(range_, from_, to, now)
+    accounts = _demo_accounts()
+    return schema.detail_out(platform, asked, now, demo.shown(platform, accounts[platform], asked, now))
+
+
 # --- Pages ------------------------------------------------------------------------------
 
 def _app_built() -> bool:
@@ -639,6 +697,9 @@ def _app_built() -> bool:
 @app.get("/products/new")
 @app.get("/products/{product_id}")
 @app.get("/products/{product_id}/edit")
+@app.get("/insights")
+@app.get("/insights/instagram")
+@app.get("/insights/facebook")
 def page(product_id: str | None = None):
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
