@@ -11,6 +11,7 @@ pages and passes /api requests through to this one (frontend/vite.config.ts).
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from pathlib import Path
 from typing import Annotated, Literal
@@ -35,6 +36,20 @@ import zernio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
+
+# Facebook's headless return (connections.py) carries a temporary Facebook permission in its
+# address, and uvicorn's access log writes every address it serves. Blank those values.
+_SECRET_IN_ADDRESS = re.compile(r"((?:^|[?&])(?:tempToken|connect_token|userProfile)=)[^&\s]*")
+
+
+def _hide_secrets_in_addresses(record: logging.LogRecord) -> bool:
+    if isinstance(record.args, tuple):
+        record.args = tuple(_SECRET_IN_ADDRESS.sub(r"\1[hidden]", a) if isinstance(a, str) else a
+                            for a in record.args)
+    return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_hide_secrets_in_addresses)
 
 # Where `npm run build` puts the front end. A module-level name so tests can point it at a
 # temporary folder.
@@ -344,14 +359,59 @@ def connection_start(platform: str, business_id: Business) -> dict:
 def connection_callback(platform: str, business_id: Business,
                         state: Annotated[str | None, Query(max_length=100)] = None,
                         error: Annotated[str | None, Query(max_length=100)] = None,
-                        account_id: Annotated[str | None, Query(alias="accountId", max_length=100)] = None):
+                        account_id: Annotated[str | None, Query(alias="accountId", max_length=100)] = None,
+                        step: Annotated[str | None, Query(max_length=40)] = None,
+                        temp_token: Annotated[str | None, Query(alias="tempToken", max_length=2000)] = None,
+                        user_profile: Annotated[str | None, Query(alias="userProfile", max_length=4000)] = None,
+                        connect_token: Annotated[str | None, Query(max_length=2000)] = None):
     """Where the customer's browser lands after the platform, sent by Zernio with the result
     in the address (and our one-time token, `state`). Records it, then shows the
     Connections page, which reads the result from the server. Nothing in this address is
-    shown on the page as given. Logged out by then: see _back_from_linking_logged_out."""
+    shown on the page as given. Logged out by then: see _back_from_linking_logged_out.
+    Facebook's headless return (step=select_page) also brings a temporary token, kept on
+    the server for the Page choice below."""
     _linking_ready(_platform(platform))
-    connections.finish(business_id, platform, state=state, error=error, account_id=account_id)
+    connections.finish(business_id, platform, state=state, error=error, account_id=account_id,
+                       step=step, temp_token=temp_token, user_profile=user_profile,
+                       connect_token=connect_token)
     return RedirectResponse("/settings/connections", status_code=303)
+
+
+def _facebook_only(platform: str) -> None:
+    _platform(platform)
+    if platform != "facebook":          # only Facebook has a Page to choose
+        raise HTTPException(404, "not found")
+
+
+@app.get("/api/connections/{platform}/pages")
+def connection_pages(platform: str, business_id: Business) -> dict:
+    """The Facebook Pages this business's owner can choose from, after signing in on
+    Facebook: {"pages": [{id, name, username, category}]}. 409 with the reason if no choice
+    is waiting (the page then reads the status again)."""
+    _facebook_only(platform)
+    _linking_ready(platform)
+    try:
+        return {"pages": connections.pages(business_id)}
+    except connections.NoPageToChoose as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except zernio.ZernioError as exc:
+        raise _zernio_refused(exc, platform, "listing the Pages to link on") from exc
+
+
+class PageChoiceIn(BaseModel):
+    page_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+@app.post("/api/connections/{platform}/page")
+def connection_choose_page(platform: str, body: PageChoiceIn, business_id: Business) -> dict:
+    """Link the Facebook Page the owner chose. Answers with the new status (connected, or
+    error with the reason); 409 if no choice is waiting."""
+    _facebook_only(platform)
+    _linking_ready(platform)
+    try:
+        return connections.choose_page(business_id, body.page_id, config.APP_URL + "/settings/connections")
+    except connections.NoPageToChoose as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 _CALLBACKS = {_callback(p) for p in connections.PLATFORMS}
@@ -365,6 +425,11 @@ async def _back_from_linking_logged_out(request: Request, exc: HTTPException):
     other error is answered as FastAPI always does."""
     if request.url.path in _CALLBACKS and exc.status_code == 401:
         back = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if "tempToken" in request.query_params:
+            # Facebook's headless return carries a Facebook permission. It is not walked
+            # through the log-in page's address: the person logs in, comes back to
+            # Connections, and presses "Try again".
+            back = "/settings/connections"
         return RedirectResponse(f"/login?{urlencode({'next': back})}", status_code=303)
     return await http_exception_handler(request, exc)
 

@@ -9,9 +9,11 @@ Each business gets its own Zernio *profile*: a folder holding that business's li
 accounts. Our one API key can reach every profile, so every call names the profile it is
 about, and we check that what comes back belongs to it.
 
-Four calls, which is all linking needs (FIGG-4; Facebook Pages too since M4):
+The calls linking needs (FIGG-4; Facebook Pages too since M4):
 - create_profile: a new business's folder at Zernio (one per business, every platform)
 - sign_in_url: the link that sends the customer to Instagram or Facebook to sign in
+- facebook_pages, choose_facebook_page: Facebook's "which Page?" step, shown by FIGGO
+  rather than Zernio (headless; 25 Nov 2026)
 - accounts: the accounts of a platform linked in a profile right now
 - disconnect: unlink one account
 
@@ -129,18 +131,76 @@ def create_profile(name: str, business_id: str) -> str:
     return profile_id
 
 
-def sign_in_url(platform: str, profile_id: str, redirect_url: str) -> str:
-    """The link that takes the customer to the platform to sign in (for Facebook, Zernio's
-    own page then asks which Page). Afterwards, signed in or not, Zernio sends their browser
-    back to redirect_url with the result added to it."""
+def sign_in_url(platform: str, profile_id: str, redirect_url: str, *, headless: bool = False) -> str:
+    """The link that takes the customer to the platform to sign in. Afterwards, signed in or
+    not, Zernio sends their browser back to redirect_url with the result added to it.
+
+    headless (Facebook): Zernio doesn't show its own "which Page?" screen. It sends the
+    browser back with step=select_page and a temporary token instead, and FIGGO shows the
+    Pages itself (facebook_pages, choose_facebook_page), so the customer never sees Zernio."""
     if platform not in PLATFORMS:
         raise ValueError(f"not a platform we link: {platform!r}")
-    got = _call("GET", f"/connect/{platform}",
-                params={"profileId": profile_id, "redirect_url": redirect_url})
+    params = {"profileId": profile_id, "redirect_url": redirect_url}
+    if headless:
+        params["headless"] = "true"
+    got = _call("GET", f"/connect/{platform}", params=params)
     url = got.get("authUrl")
     if not url:
         raise ZernioError(0, "Zernio didn't send a sign-in link")
     return url
+
+
+# --- Facebook's "which Page?" step, shown by FIGGO (headless) ------------------------------
+# Zernio's docs (docs.zernio.com: connecting accounts; list and select Facebook Pages, read
+# 25 Nov 2026) disagree on how these two calls are authorised: the guide sends only our API
+# key; the reference says headless connections use X-Connect-Token (the connect_token the
+# return address carries). We send both. The temporary token goes in a header, not the
+# address, as the reference advises: addresses get written to request logs.
+
+@dataclass(frozen=True)
+class Page:
+    """A Facebook Page the customer manages, as FIGGO's Page list shows it. Its own access
+    token, which Zernio also sends, is deliberately not kept."""
+
+    id: str
+    name: str
+    username: str = ""          # the Page's @name, if it has one
+    category: str = ""          # e.g. "Real estate agent"
+
+
+def _choice_headers(temp_token: str, connect_token: str | None) -> dict:
+    headers = {"X-Temp-Token": temp_token}
+    if connect_token:
+        headers["X-Connect-Token"] = connect_token
+    return headers
+
+
+def facebook_pages(profile_id: str, temp_token: str, connect_token: str | None) -> list[Page]:
+    """The Pages the customer can link, after a headless Facebook sign-in."""
+    got = _call("GET", "/connect/facebook/select-page", params={"profileId": profile_id},
+                headers=_choice_headers(temp_token, connect_token))
+    pages = []
+    for page in got.get("pages") or []:
+        if not isinstance(page, dict) or not page.get("id") or not page.get("name"):
+            continue                    # nothing we could show or send back
+        pages.append(Page(id=str(page["id"]), name=str(page["name"]),
+                          username=str(page.get("username") or ""),
+                          category=str(page.get("category") or "")))
+    return pages
+
+
+def choose_facebook_page(profile_id: str, page_id: str, temp_token: str, user_profile: dict,
+                         connect_token: str | None, redirect_url: str) -> str:
+    """Link the Page the customer chose. Returns the new account's Zernio id. Zernio answers
+    404 if the Page isn't one this sign-in can link."""
+    got = _call("POST", "/connect/facebook/select-page",
+                json={"profileId": profile_id, "pageId": page_id, "tempToken": temp_token,
+                      "userProfile": user_profile, "redirect_url": redirect_url},
+                headers=_choice_headers(temp_token, connect_token))
+    account_id = (got.get("account") or {}).get("accountId")
+    if not account_id:
+        raise ZernioError(0, "Zernio linked the Page but didn't say its account id")
+    return str(account_id)
 
 
 def accounts(profile_id: str, platform: str) -> list[Account]:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkButtonText, statusText, type Instagram } from './connections'
+import { PLATFORM_HINT, linkButtonText, pageDetail, statusText, type Instagram } from './connections'
 
 const ig = (over: Partial<Instagram>): Instagram => ({ status: 'not_linked', handle: null, error: null, ...over })
 
@@ -49,5 +49,23 @@ describe('Facebook Pages (M4)', () => {
   it('offers to link Facebook', () => {
     expect(linkButtonText('not_linked', 'facebook')).toBe('Link Facebook')
     expect(linkButtonText('error', 'facebook')).toBe('Try again')
+  })
+})
+
+describe('Choosing a Facebook Page on FIGGO’s own list (25 Nov)', () => {
+  it('asks for the Page once Facebook’s sign-in is done', () => {
+    expect(statusText(ig({ status: 'choose_page' }), 'facebook')).toBe('Signed in on Facebook. Now choose the Page to link.')
+  })
+
+  it('describes a Page by its @name and category, leaving out what Facebook didn’t give', () => {
+    const page = { id: '1', name: 'Wren Realty', username: 'wrenrealty', category: 'Real estate agent' }
+    expect(pageDetail(page)).toBe('@wrenrealty · Real estate agent')
+    expect(pageDetail({ ...page, username: '' })).toBe('Real estate agent')
+    expect(pageDetail({ ...page, category: '' })).toBe('@wrenrealty')
+    expect(pageDetail({ ...page, username: '', category: '' })).toBe('')
+  })
+
+  it('tells the owner they choose the Page after signing in', () => {
+    expect(PLATFORM_HINT.facebook).toMatch(/you choose which Page/)
   })
 })

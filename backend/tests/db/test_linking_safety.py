@@ -8,6 +8,8 @@ Business A (conftest.world) has Instagram account "test-account" connected.
 from __future__ import annotations
 
 import hashlib
+import json
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 import psycopg
@@ -30,12 +32,13 @@ class FakeZernio:
         self.return_addresses: list[str] = []
         self.profiles_used: list[str] = []
         self.profiles_made: list[str] = []
+        self.chosen: list[tuple] = []
 
     def create_profile(self, name, business_id):
         self.profiles_made.append(business_id)
         return f"test-profile-{business_id}"
 
-    def sign_in_url(self, platform, profile_id, return_address):
+    def sign_in_url(self, platform, profile_id, return_address, *, headless=False):
         self.return_addresses.append(return_address)
         self.profiles_used.append(profile_id)
         return f"https://www.{platform}.com/oauth/authorize?state=zernio"
@@ -45,11 +48,18 @@ class FakeZernio:
             return [zernio.Account(id="test-page", username="btestpage", display_name="B Test Page")]
         return [zernio.Account(id="test-account", username="a_test_cafe")]
 
+    def facebook_pages(self, profile_id, temp_token, connect_token):
+        return [zernio.Page(id="test-page", name="B Test Page")]
+
+    def choose_facebook_page(self, profile_id, page_id, temp_token, user_profile, connect_token, redirect_url):
+        self.chosen.append((page_id, temp_token, user_profile, connect_token))
+        return page_id
+
 
 @pytest.fixture
 def fake_zernio(monkeypatch) -> FakeZernio:
     fake = FakeZernio()
-    for name in ("create_profile", "sign_in_url", "accounts"):
+    for name in ("create_profile", "sign_in_url", "accounts", "facebook_pages", "choose_facebook_page"):
         monkeypatch.setattr(zernio, name, getattr(fake, name))
     monkeypatch.setattr(config, "ZERNIO_ALLOW_PROFILE_CREATE", True)
     return fake
@@ -151,3 +161,83 @@ def test_the_same_id_on_two_platforms_is_not_a_clash(world):
                                                "zernio_account_id": "test-account", "handle": "x"})
     with db.connection() as conn:
         conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+
+
+# --- FIGGO's own "which Page?" screen (migrations/008; 25 Nov 2026) -------------------------
+
+CHOICE = {"temp_token": "EAAG-temp", "user_profile": {"id": "fb-1", "name": "Sam"}, "connect_token": "ct"}
+
+
+def facebook_row(business_id: str) -> dict | None:
+    with db.connection() as conn:
+        return conn.execute("SELECT status, page_choice FROM figgo.channel_connections"
+                            " WHERE business_id = %s AND platform = 'facebook'", (business_id,)).fetchone()
+
+
+def forget_b(world) -> None:
+    with db.connection() as conn:
+        conn.execute("DELETE FROM figgo.channel_connections WHERE business_id = %s", (world.b.id,))
+        conn.execute("UPDATE figgo.businesses SET zernio_profile_id = NULL WHERE id = %s", (world.b.id,))
+
+
+def test_the_database_keeps_a_page_choice_only_while_linking_is_pending(world):
+    with db.connection() as conn:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute("INSERT INTO figgo.channel_connections (business_id, platform, status, page_choice)"
+                         " VALUES (%s, 'facebook', 'connected', '{\"temp_token\": \"t\"}')", (world.b.id,))
+    forget_b(world)
+
+
+def test_saving_a_row_that_is_no_longer_pending_drops_its_page_choice(world):
+    connections._save(world.b.id, "facebook", {"status": "pending", "page_choice": CHOICE})
+    assert facebook_row(world.b.id)["page_choice"] == CHOICE           # kept as JSON, read back as given
+    connections._save(world.b.id, "facebook", {"status": "error", "page_choice": CHOICE, "last_error": "x"})
+    assert facebook_row(world.b.id) == {"status": "error", "page_choice": None}
+    forget_b(world)
+
+
+def test_a_page_choice_is_taken_once(world):
+    connections._save(world.b.id, "facebook", {"status": "pending", "page_choice": CHOICE})
+    assert connections._take_page_choice(world.a.id) is None           # A can't take B's
+    assert connections._take_page_choice(world.b.id) == CHOICE
+    assert connections._take_page_choice(world.b.id) is None
+    assert facebook_row(world.b.id) == {"status": "pending", "page_choice": None}
+    forget_b(world)
+
+
+def test_two_presses_at_the_same_moment_take_the_choice_once(world):
+    connections._save(world.b.id, "facebook", {"status": "pending", "page_choice": CHOICE})
+    taken, ready = [], threading.Barrier(4)
+
+    def press():
+        ready.wait()
+        taken.append(connections._take_page_choice(world.b.id))
+
+    presses = [threading.Thread(target=press) for _ in range(4)]
+    for t in presses:
+        t.start()
+    for t in presses:
+        t.join()
+    assert sorted(taken, key=json.dumps) == sorted([CHOICE, None, None, None], key=json.dumps)
+    forget_b(world)
+
+
+def test_a_page_is_chosen_on_figgos_screen_end_to_end(world, fake_zernio):
+    b = world.b.client
+    b.post("/api/connections/facebook/start")
+    token = parse_qs(urlsplit(fake_zernio.return_addresses[-1]).query)["state"][0]
+    r = b.get("/api/connections/facebook/callback", follow_redirects=False,
+              params={"state": token, "step": "select_page", "tempToken": "EAAG-temp",
+                      "userProfile": json.dumps({"id": "fb-1"}), "connect_token": "ct"})
+    assert r.status_code == 303
+    stored = facebook_row(world.b.id)
+    assert stored["status"] == "pending" and stored["page_choice"]["temp_token"] == "EAAG-temp"
+    assert b.get("/api/connections/facebook").json()["status"] == "choose_page"
+    assert world.a.client.get("/api/connections/facebook/pages").status_code == 409     # A can't see B's
+    assert b.get("/api/connections/facebook/pages").json() == {
+        "pages": [{"id": "test-page", "name": "B Test Page", "username": "", "category": ""}]}
+    chose = b.post("/api/connections/facebook/page", json={"page_id": "test-page"})
+    assert chose.json() == {"status": "connected", "handle": "B Test Page", "error": None}
+    assert fake_zernio.chosen == [("test-page", "EAAG-temp", {"id": "fb-1"}, "ct")]
+    assert facebook_row(world.b.id) == {"status": "connected", "page_choice": None}   # token gone
+    forget_b(world)

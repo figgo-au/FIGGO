@@ -14,8 +14,10 @@ Each test is one thing a customer does, through the API, as the page does it.
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 from datetime import timedelta
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -49,6 +51,14 @@ class FakeZernioClient:
         self.down = False
         self.refuse_status: int | None = None
         self.disconnect_status: int | None = None
+        self.headless: list[bool] = []
+        # Facebook's headless Page step (FIGGO's own Page screen).
+        self.page_list = [zernio.Page(id="page_1", name="Wren Realty", username="wrenrealty",
+                                      category="Real estate agent")]
+        self.page_list_status: int | None = None       # make listing the Pages fail
+        self.choose_status: int | None = None          # make choosing a Page fail
+        self.page_list_asks: list[tuple] = []          # (profile, temp token, connect token)
+        self.chosen: list[tuple] = []                  # (profile, page, temp token, user profile, connect token)
 
     def _check(self):
         if self.down:
@@ -62,13 +72,29 @@ class FakeZernioClient:
         self.profiles_made.append(name)
         return "prof_1"
 
-    def sign_in_url(self, platform, profile_id, redirect_url):
+    def sign_in_url(self, platform, profile_id, redirect_url, *, headless=False):
         self._check()
         if self.refuse_status:
             raise zernio.ZernioError(self.refuse_status, "refused")
         self.sign_in_requests.append((profile_id, redirect_url))
         self.sign_in_platforms.append(platform)
+        self.headless.append(headless)
         return f"https://www.{platform}.com/oauth/authorize?state=abc"
+
+    def facebook_pages(self, profile_id, temp_token, connect_token):
+        self._check()
+        if self.page_list_status:
+            raise zernio.ZernioError(self.page_list_status, "refused")
+        self.page_list_asks.append((profile_id, temp_token, connect_token))
+        return self.page_list
+
+    def choose_facebook_page(self, profile_id, page_id, temp_token, user_profile, connect_token, redirect_url):
+        self._check()
+        if self.choose_status:
+            raise zernio.ZernioError(self.choose_status, "refused")
+        assert redirect_url.endswith("/settings/connections")
+        self.chosen.append((profile_id, page_id, temp_token, user_profile, connect_token))
+        return page_id
 
     def linked_accounts(self, profile_id, platform):
         self._check()
@@ -89,6 +115,8 @@ def fake_zernio(monkeypatch) -> FakeZernioClient:
     monkeypatch.setattr(zernio, "sign_in_url", fake.sign_in_url)
     monkeypatch.setattr(zernio, "accounts", fake.linked_accounts)
     monkeypatch.setattr(zernio, "disconnect", fake.disconnect)
+    monkeypatch.setattr(zernio, "facebook_pages", fake.facebook_pages)
+    monkeypatch.setattr(zernio, "choose_facebook_page", fake.choose_facebook_page)
     return fake
 
 
@@ -108,10 +136,20 @@ def table(monkeypatch) -> FakeTable:
     rows = FakeTable()
 
     def save(business_id, platform, row):
+        row = {**connections.NEW, **row}
+        if row["status"] != "pending":
+            row["page_choice"] = None   # what _save and the database do (migrations/008)
         rows.rows[(business_id, platform)] = dict(row)
         if platform == "instagram":
             rows[business_id] = dict(row)
         return dict(row)
+
+    def take_page_choice(business_id):
+        row = rows.rows.get((business_id, "facebook"))
+        if not row or row["status"] != "pending" or not row.get("page_choice"):
+            return None
+        choice, row["page_choice"] = row["page_choice"], None
+        return choice
 
     def linked_elsewhere(business_id, platform, account_id):
         return any(b != business_id and p == platform and r.get("status") == "connected"
@@ -119,6 +157,7 @@ def table(monkeypatch) -> FakeTable:
 
     monkeypatch.setattr(connections, "_load", lambda business_id, platform: rows.rows.get((business_id, platform)))
     monkeypatch.setattr(connections, "_save", save)
+    monkeypatch.setattr(connections, "_take_page_choice", take_page_choice)
     monkeypatch.setattr(connections, "_linked_elsewhere", linked_elsewhere)
     monkeypatch.setattr(connections, "_business_profile", lambda business_id: rows.profiles.get(business_id))
     monkeypatch.setattr(connections, "_set_business_profile",
@@ -582,3 +621,242 @@ def test_a_page_another_business_has_is_refused(client, as_business):
     as_business(BUSINESS)
     link_facebook(client)
     assert client.get(FB).json()["error"] == connections.message("elsewhere", "facebook")
+
+
+# --- 6. FIGGO's own "which Page?" screen (headless Facebook; 25 Nov 2026) -------------------
+# Zernio no longer shows its Page screen: it sends the browser back with step=select_page and
+# a temporary token, and the Facebook card lists the Pages and links the one chosen.
+
+USER_PROFILE = {"id": "fb-user-1", "name": "Sam Wren"}
+TEMP = "EAAG-temporary-facebook-token"
+
+
+def back_with_page_step(client, *, profile_encoding="twice", **params):
+    """Start linking Facebook and come back the way Zernio's headless mode does."""
+    assert client.post(f"{FB}/start").status_code == 200
+    profile = json.dumps(USER_PROFILE)
+    if profile_encoding == "twice":            # what Zernio's docs say it does
+        profile = quote(profile, safe="")
+    values = {"state": issued_token(client), "profileId": "prof_1", "tempToken": TEMP,
+              "userProfile": profile, "platform": "facebook", "step": "select_page",
+              "connect_token": "ct_1", **params}
+    values = {name: value for name, value in values.items() if value is not None}
+    return client.get(f"{FB}/callback", params=values, follow_redirects=False)
+
+
+def test_facebook_sign_in_skips_zernios_page_screen_and_instagram_is_unchanged(client, fake_zernio):
+    client.post(START)
+    client.post(f"{FB}/start")
+    assert fake_zernio.headless == [False, True]
+
+
+def test_choosing_a_page_on_figgos_own_screen_end_to_end(client, fake_zernio, table):
+    back = back_with_page_step(client)
+    assert back.status_code == 303 and back.headers["location"] == "/settings/connections"
+    assert client.get(FB).json() == {"status": "choose_page", "handle": None, "error": None}
+
+    listed = client.get(f"{FB}/pages")
+    assert listed.status_code == 200
+    assert listed.json() == {"pages": [{"id": "page_1", "name": "Wren Realty", "username": "wrenrealty",
+                                        "category": "Real estate agent"}]}
+    assert fake_zernio.page_list_asks == [("prof_1", TEMP, "ct_1")]
+
+    chose = client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert chose.status_code == 200
+    assert chose.json() == {"status": "connected", "handle": "Wren Realty", "error": None}
+    assert fake_zernio.chosen == [("prof_1", "page_1", TEMP, USER_PROFILE, "ct_1")]
+    # The temporary token is gone once the Page is chosen.
+    assert table.rows[(BUSINESS, "facebook")]["page_choice"] is None
+
+
+@pytest.mark.parametrize("encoding", ["once", "twice"])
+def test_zernios_user_profile_is_read_however_many_times_it_was_encoded(client, fake_zernio, encoding):
+    back_with_page_step(client, profile_encoding=encoding)
+    client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert fake_zernio.chosen[0][3] == USER_PROFILE
+
+
+def test_the_temporary_token_never_reaches_the_browser(client):
+    back_with_page_step(client)
+    for answer in (client.get(FB), client.get(f"{FB}/pages"), client.get(STATUS)):
+        assert TEMP not in answer.text and "ct_1" not in answer.text and "fb-user-1" not in answer.text
+
+
+def test_a_page_step_without_figgos_one_time_token_changes_nothing(client, table):
+    back_with_page_step(client, state="forged")
+    row = table.rows[(BUSINESS, "facebook")]
+    assert row["page_choice"] is None and row["status"] == "pending"
+    assert client.get(f"{FB}/pages").status_code == 409
+
+
+@pytest.mark.parametrize("params", [{"tempToken": None}, {"userProfile": None},
+                                    {"userProfile": "not json"}, {"userProfile": quote('["a list"]')}])
+def test_a_page_step_missing_what_it_needs_says_linking_didnt_finish(client, params):
+    back_with_page_step(client, **params)
+    assert client.get(FB).json() == {"status": "error", "handle": None,
+                                     "error": connections.message("failed", "facebook")}
+
+
+def test_a_platforms_error_wins_over_a_page_step(client):
+    back_with_page_step(client, error="oauth_denied")
+    assert client.get(FB).json()["error"] == connections.message("denied", "facebook")
+
+
+@pytest.mark.parametrize("call", ["list", "choose"])
+def test_with_no_page_choice_waiting_the_page_routes_say_so(client, fake_zernio, call):
+    r = client.get(f"{FB}/pages") if call == "list" else client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == connections.message("nothing_to_choose", "facebook")
+    assert fake_zernio.chosen == []
+
+
+def test_a_page_is_linked_once_however_often_the_button_is_pressed(client, fake_zernio):
+    back_with_page_step(client)
+    assert client.post(f"{FB}/page", json={"page_id": "page_1"}).status_code == 200
+    again = client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert again.status_code == 409
+    assert len(fake_zernio.chosen) == 1
+    assert client.get(FB).json()["status"] == "connected"
+
+
+def test_two_presses_at_once_link_once(client, fake_zernio, monkeypatch):
+    # Both presses pass the first check; the choice is then taken in one step
+    # (_take_page_choice), and the other press got there first, so this one finds nothing
+    # and must not call Zernio. (The real database's side of this: tests/db.)
+    back_with_page_step(client)
+    monkeypatch.setattr(connections, "_take_page_choice", lambda business_id: None)
+    r = client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert r.status_code == 409 and fake_zernio.chosen == []
+
+
+def test_the_page_choice_runs_out_after_30_minutes(client, fake_zernio, monkeypatch):
+    back_with_page_step(client)
+    later = connections._now() + timedelta(minutes=connections.LINK_MINUTES + 1)
+    monkeypatch.setattr(connections, "_now", lambda: later)
+    assert client.get(FB).json()["error"] == connections.message("expired", "facebook")
+    r = client.get(f"{FB}/pages")
+    assert r.status_code == 409 and r.json()["detail"] == connections.message("expired", "facebook")
+    assert client.post(f"{FB}/page", json={"page_id": "page_1"}).status_code == 409
+    assert fake_zernio.page_list_asks == [] and fake_zernio.chosen == []
+
+
+def test_the_30_minutes_to_choose_start_when_facebook_sends_them_back(client, fake_zernio, monkeypatch):
+    # 20 minutes on Facebook, then 20 choosing: still fine, the clock restarted on return.
+    start = connections._now()
+    monkeypatch.setattr(connections, "_now", lambda: start)
+    client.post(f"{FB}/start")
+    monkeypatch.setattr(connections, "_now", lambda: start + timedelta(minutes=20))
+    token = issued_token(client)
+    client.get(f"{FB}/callback", params={"state": token, "tempToken": TEMP, "step": "select_page",
+                                          "userProfile": json.dumps(USER_PROFILE)}, follow_redirects=False)
+    monkeypatch.setattr(connections, "_now", lambda: start + timedelta(minutes=40))
+    assert client.post(f"{FB}/page", json={"page_id": "page_1"}).json()["status"] == "connected"
+
+
+def test_zernio_saying_the_sign_in_ran_out_asks_to_start_again(client, fake_zernio):
+    back_with_page_step(client)
+    fake_zernio.page_list_status = 400
+    r = client.get(f"{FB}/pages")
+    assert r.status_code == 409 and r.json()["detail"] == connections.message("expired", "facebook")
+    assert client.get(FB).json()["status"] == "error"
+
+
+def test_zernio_unreachable_while_listing_keeps_the_choice_to_try_again(client, fake_zernio):
+    back_with_page_step(client)
+    fake_zernio.down = True
+    r = client.get(f"{FB}/pages")
+    assert r.status_code == 502 and r.json()["detail"] == connections.message("unreachable", "facebook")
+    fake_zernio.down = False
+    assert client.get(FB).json()["status"] == "choose_page"
+    assert client.get(f"{FB}/pages").status_code == 200
+
+
+def test_a_facebook_account_with_no_pages_on_figgos_screen_is_told_what_to_do(client, fake_zernio):
+    back_with_page_step(client)
+    fake_zernio.page_list = []
+    r = client.get(f"{FB}/pages")
+    assert r.status_code == 409 and r.json()["detail"] == connections.message("no_pages", "facebook")
+    assert client.get(FB).json()["error"] == connections.message("no_pages", "facebook")
+
+
+@pytest.mark.parametrize("refusal, kind", [(404, "failed"), (403, "failed"), (400, "expired")])
+def test_zernio_refusing_the_chosen_page_says_why(client, fake_zernio, refusal, kind):
+    back_with_page_step(client)
+    fake_zernio.choose_status = refusal
+    r = client.post(f"{FB}/page", json={"page_id": "page_9"})
+    assert r.status_code == 200
+    assert r.json() == {"status": "error", "handle": None, "error": connections.message(kind, "facebook")}
+
+
+def test_zernios_plan_limit_when_choosing_is_told_plainly(client, fake_zernio):
+    back_with_page_step(client)
+    fake_zernio.choose_status = 402
+    assert client.post(f"{FB}/page", json={"page_id": "page_1"}).json()["error"] == \
+        connections.message("plan_limit", "facebook")
+
+
+def test_a_chosen_page_another_business_has_is_refused(client, as_business):
+    as_business(OTHER_BUSINESS)
+    back_with_page_step(client)
+    client.post(f"{FB}/page", json={"page_id": "page_1"})
+    as_business(BUSINESS)
+    back_with_page_step(client)
+    r = client.post(f"{FB}/page", json={"page_id": "page_1"})
+    assert r.json()["error"] == connections.message("elsewhere", "facebook")
+
+
+def test_one_business_cannot_see_or_use_another_business_s_page_choice(client, as_business, fake_zernio):
+    back_with_page_step(client)                         # BUSINESS is choosing
+    as_business(OTHER_BUSINESS)
+    assert client.get(f"{FB}/pages").status_code == 409
+    assert client.post(f"{FB}/page", json={"page_id": "page_1"}).status_code == 409
+    assert fake_zernio.page_list_asks == [] and fake_zernio.chosen == []
+    as_business(BUSINESS)
+    assert client.get(FB).json()["status"] == "choose_page"      # untouched
+
+
+def test_starting_again_drops_a_waiting_choice(client, table):
+    back_with_page_step(client)
+    client.post(f"{FB}/start")
+    assert table.rows[(BUSINESS, "facebook")]["page_choice"] is None
+    assert client.get(FB).json()["status"] == "pending"
+
+
+@pytest.mark.parametrize("method, path", [("get", "/api/connections/instagram/pages"),
+                                          ("post", "/api/connections/instagram/page"),
+                                          ("get", "/api/connections/tiktok/pages")])
+def test_only_facebook_has_a_page_to_choose(client, method, path):
+    r = client.get(path) if method == "get" else client.post(path, json={"page_id": "page_1"})
+    assert r.status_code == 404
+
+
+@pytest.mark.parametrize("body", [{}, {"page_id": ""}, {"page_id": "   "}, {"page_id": "x" * 101}])
+def test_a_missing_or_overlong_page_id_is_refused(client, body):
+    back_with_page_step(client)
+    assert client.post(f"{FB}/page", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("method, path", [("get", f"{FB}/pages"), ("post", f"{FB}/page")])
+def test_the_page_routes_need_a_login(fake_zernio, table, method, path):
+    c = TestClient(app_module.app)
+    r = c.get(path) if method == "get" else c.post(path, json={"page_id": "page_1"})
+    assert r.status_code == 401
+
+
+def test_back_from_facebook_logged_out_does_not_walk_the_token_through_log_in(fake_zernio, table):
+    r = TestClient(app_module.app).get(f"{FB}/callback", follow_redirects=False,
+                                       params={"state": "tok", "tempToken": TEMP, "step": "select_page"})
+    assert r.status_code == 303
+    assert TEMP not in r.headers["location"]
+    assert parse_qs(urlsplit(r.headers["location"]).query)["next"] == ["/settings/connections"]
+
+
+def test_the_access_log_never_shows_the_temporary_token():
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                               ("127.0.0.1:5000", "GET",
+                                f"{FB}/callback?state=s&tempToken={TEMP}&userProfile=%7B%7D&connect_token=ct_1&step=select_page",
+                                "1.1", 303), None)
+    assert app_module._hide_secrets_in_addresses(record)
+    line = record.getMessage()
+    assert TEMP not in line and "ct_1" not in line and "%7B%7D" not in line
+    assert "state=s" in line and "step=select_page" in line and "tempToken=[hidden]" in line
