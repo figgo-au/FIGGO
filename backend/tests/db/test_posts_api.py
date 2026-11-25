@@ -70,3 +70,22 @@ def test_business_b_can_t_make_a_post_from_a_s_product_or_photo(world):
     with db.connection() as conn:
         n = conn.execute("SELECT count(*) AS n FROM figgo.posts WHERE business_id = %s", (world.b.id,)).fetchone()
     assert n["n"] == 0
+
+
+def test_an_approved_post_publishes_with_dry_run_to_a_s_own_linked_account(world, post):
+    # DryRun (the default, and forced in tests): nothing leaves the server.
+    a = world.a.client
+    assert a.post(f"/api/posts/{post['id']}/publish", json={"platforms": ["instagram"]}).status_code == 409
+    a.post(f"/api/posts/{post['id']}/approve")
+    assert world.b.client.post(f"/api/posts/{post['id']}/publish", json={"platforms": ["instagram"]}).status_code == 404
+    r = a.post(f"/api/posts/{post['id']}/publish", json={"platforms": ["facebook"]})
+    assert r.status_code == 409 and "Link Facebook first" in r.json()["detail"]      # A linked only Instagram
+    r = a.post(f"/api/posts/{post['id']}/publish", json={"platforms": ["instagram"]})
+    assert r.status_code == 200 and r.json()["status"] == "published"
+    with db.connection() as conn:
+        row = conn.execute("SELECT pp.zernio_account_id, pp.status, pp.zernio_post_id, pp.published_at, p.attempts"
+                           " FROM figgo.post_publications pp JOIN figgo.posts p ON p.id = pp.post_id"
+                           " WHERE pp.post_id = %s", (post["id"],)).fetchone()
+    assert row["zernio_account_id"] == "test-account" and row["status"] == "published"
+    assert row["zernio_post_id"] == f"dry-figgo-{post['id']}-instagram" and row["published_at"] and row["attempts"] == 1
+    assert a.post(f"/api/posts/{post['id']}/publish", json={}).status_code == 409    # published once

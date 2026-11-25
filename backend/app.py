@@ -33,6 +33,8 @@ import enhance
 import photos
 import posts
 import products
+import publishing
+from publishing import flow as publishing_flow
 import security
 import storage
 import zernio
@@ -782,6 +784,25 @@ def approve_post(post_id: uuid.UUID, business_id: Business, user: User) -> dict:
         _post_or_404(business_id, post_id)
         raise HTTPException(409, "This post is already approved.")
     return _shown_post(business_id, post)
+
+
+class PublishIn(BaseModel):
+    # Where to publish. Left out (or empty) on a retry: the platforms not yet published.
+    platforms: list[Literal["instagram", "facebook"]] = Field(default_factory=list, max_length=2)
+
+
+@app.post("/api/posts/{post_id}/publish")
+def publish_post(post_id: uuid.UUID, body: PublishIn, business_id: Business) -> dict:
+    """Publish the approved post now to the business's own linked accounts, or retry the
+    platforms that didn't publish. DryRun (nothing really posted) unless PUBLISHER=zernio."""
+    _posts_ready()
+    try:
+        return publishing_flow.publish(business_id, str(post_id), body.platforms or None)
+    except publishing_flow.Refused as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    except publishing.PublisherUnavailable as exc:
+        log.error("publishing is switched on but can't run: %s", exc)
+        raise HTTPException(503, "Publishing isn't available on this server yet.") from exc
 
 
 @app.get("/api/posts/{post_id}/media")

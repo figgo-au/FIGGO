@@ -55,6 +55,11 @@ ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
 # needs this switched on (1) where linking is meant to work for real: the hosted prototype,
 # or a developer's deliberate test with a test Instagram account (prototype plan M3).
 ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1"
+# Who publishes approved posts (publishing/, prototype M6): "dryrun" (the default) posts
+# NOTHING and records what it would have sent; "zernio" posts for real to the business's
+# linked Instagram and Facebook Page. Set "zernio" only where real posting is meant: the
+# hosted prototype, or one approved live test. Tests always run with dryrun.
+PUBLISHER = os.getenv("PUBLISHER", "dryrun").strip().lower()
 
 # DEMO ONLY, until business set-up is on main (insights/demo.py): the Zernio account ids the
 # insights dashboard shows, as "instagram:<id>,facebook:<id>". Unset: no insights. Removed

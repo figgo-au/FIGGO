@@ -84,6 +84,15 @@ def no_real_storage(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_publishing(monkeypatch):
+    # Every test publishes with DryRun, whatever PUBLISHER says in a developer's .env, and
+    # starts with a fresh one (nothing recorded from an earlier test).
+    import publishing
+    monkeypatch.setattr(config, "PUBLISHER", "dryrun")
+    monkeypatch.setattr(publishing, "_dryrun", None)
+
+
+@pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-anthropic-key")
 

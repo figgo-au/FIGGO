@@ -16,10 +16,14 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 import config
+import connections
 import photos
 import posts
 import products
+import publishing
 import storage
+from publishing import flow
+from publishing.base import FAILED, PROCESSING, PUBLISHED, Publisher, Result
 
 WREN = "8c1d6f3e-1a2b-4c3d-9e8f-000000000001"            # a business id
 OTHER = "5e2a9b7c-1a2b-4c3d-9e8f-000000000002"
@@ -85,14 +89,43 @@ class Table:
         return dict(row)
 
     def publications_for(self, business_id, post_ids):
-        return {p: list(self.publications.get((business_id, p), [])) for p in post_ids}
+        return {p: [dict(r) for r in self.publications.get((business_id, p), [])] for p in post_ids}
+
+    def claim(self, business_id, post_id):
+        row = self.posts.get((business_id, post_id))
+        if not row or row["status"] not in posts.PUBLISHABLE:
+            return None
+        row["status"] = posts.PUBLISHING
+        row["attempts"] += 1
+        return dict(row)
+
+    def finish(self, business_id, post_id, status):
+        row = self.posts.get((business_id, post_id))
+        if not row or row["status"] != posts.PUBLISHING:
+            return None
+        row["status"] = status
+        return dict(row)
+
+    def save_publication(self, business_id, post_id, platform, row):
+        assert (business_id, post_id) in self.posts              # the database's foreign key
+        full = {"platform": platform, "zernio_post_id": None, "status": posts.P_PENDING,
+                "platform_post_url": None, "media_url": None, "media_uploaded_at": None,
+                "last_error": None, "published_at": None, **row}
+        kept = [r for r in self.publications.get((business_id, post_id), []) if r["platform"] != platform]
+        self.publications[(business_id, post_id)] = sorted(kept + [full], key=lambda r: r["platform"])
+        return dict(full)
 
 
 @pytest.fixture
 def table(monkeypatch) -> Table:
     t = Table()
-    for name in ("create", "get", "list_for", "update_caption", "approve"):
+    for name in ("create", "get", "list_for", "update_caption", "approve", "claim", "finish", "save_publication"):
         monkeypatch.setattr(posts, name, getattr(t, name))
+    # Each business's linked accounts (connections.accounts_for).
+    t.linked = {WREN: {"instagram": {"zernio_account_id": "wren-ig", "handle": "wren"},
+                       "facebook": {"zernio_account_id": "wren-fb", "handle": "Wren"}},
+                OTHER: {"instagram": {"zernio_account_id": "other-ig", "handle": "other"}}}
+    monkeypatch.setattr(connections, "accounts_for", lambda business_id: dict(t.linked.get(business_id, {})))
     monkeypatch.setattr(posts, "publications", t.publications_for)
     monkeypatch.setattr(products, "get", lambda business_id, product_id: t.products.get((business_id, product_id)))
     monkeypatch.setattr(photos, "get", lambda business_id, product_id, photo_id:
@@ -316,7 +349,7 @@ def test_a_business_never_sees_or_changes_another_business_s_posts(client, as_bu
 @pytest.mark.parametrize("method, path", [
     ("post", f"/api/products/{PRODUCT}/posts"), ("get", "/api/posts"), ("get", f"/api/posts/{PRODUCT}"),
     ("patch", f"/api/posts/{PRODUCT}"), ("post", f"/api/posts/{PRODUCT}/approve"),
-    ("get", f"/api/posts/{PRODUCT}/media")])
+    ("get", f"/api/posts/{PRODUCT}/media"), ("post", f"/api/posts/{PRODUCT}/publish")])
 def test_nobody_logged_in_is_refused(table, files, method, path):
     r = getattr(TestClient(app_module.app), method)(path, **({"json": {}} if method in ("post", "patch") else {}))
     assert r.status_code == 401
@@ -355,3 +388,210 @@ def test_an_overlong_description_ends_at_its_last_full_sentence():
 def test_with_no_sentence_end_it_ends_at_a_whole_word():
     got = caption(ai_description=("word " * 600).strip())
     assert len(got) <= posts.CAPTION_MAX and got.endswith("word") and "  " not in got
+
+
+# --- 6. Publish (M6 step 3) -----------------------------------------------------------------
+# The publisher is FAKED (`publisher`): each test says what each platform answers. The real
+# default, DryRun, has its own tests at the end.
+
+class FakePublisher(Publisher):
+    name = "fake"
+
+    def __init__(self):
+        self.sent: list[dict] = []
+        self.answers: dict[str, object] = {}          # platform -> Result, or an exception to raise
+
+    def publish(self, *, platform, account_id, caption, media, key, media_url=None):
+        self.sent.append({"platform": platform, "account_id": account_id, "caption": caption,
+                          "media": media.path, "key": key})
+        answer = self.answers.get(platform, Result(status=PUBLISHED, external_id=f"zp-{platform}",
+                                                   url=f"https://{platform}.example/p/1"))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def refresh(self, *, platform, external_id):
+        return Result(status=PUBLISHED, external_id=external_id)
+
+
+@pytest.fixture
+def publisher(monkeypatch) -> FakePublisher:
+    fake = FakePublisher()
+    monkeypatch.setattr(flow, "get_publisher", lambda: fake)
+    return fake
+
+
+def approved(client) -> dict:
+    post = make(client).json()
+    client.post(f"/api/posts/{post['id']}/approve")
+    return post
+
+
+def publish(client, post, platforms=None):
+    return client.post(f"/api/posts/{post['id']}/publish", json={} if platforms is None else {"platforms": platforms})
+
+
+def test_publishing_to_both_platforms_with_the_business_s_own_accounts(client, publisher):
+    post = approved(client)
+    r = publish(client, post, ["instagram", "facebook"])
+    assert r.status_code == 200 and r.json()["status"] == "published"
+    assert r.json()["publications"] == [
+        {"platform": "facebook", "status": "published", "url": "https://facebook.example/p/1", "error": None},
+        {"platform": "instagram", "status": "published", "url": "https://instagram.example/p/1", "error": None}]
+    assert [(s["platform"], s["account_id"], s["key"]) for s in publisher.sent] == [
+        ("instagram", "wren-ig", f"figgo-{post['id']}-instagram"), ("facebook", "wren-fb", f"figgo-{post['id']}-facebook")]
+    assert publisher.sent[0]["caption"] == CAPTION and publisher.sent[0]["media"] == f"{WREN}/posts/{post['id']}.jpg"
+
+
+def test_a_draft_can_t_be_published(client, publisher):
+    post = make(client).json()
+    r = publish(client, post, ["instagram"])
+    assert r.status_code == 409 and r.json()["detail"] == "Approve the post first." and publisher.sent == []
+
+
+def test_a_platform_the_business_hasn_t_linked_is_refused_before_anything_changes(client, publisher, table):
+    table.linked[WREN].pop("facebook")
+    post = approved(client)
+    r = publish(client, post, ["instagram", "facebook"])
+    assert r.status_code == 409 and r.json()["detail"] == "Link Facebook first, in Settings > Connections."
+    assert publisher.sent == [] and table.posts[(WREN, post["id"])]["status"] == "approved"
+    assert table.posts[(WREN, post["id"])]["attempts"] == 0
+
+
+def test_the_accounts_are_read_when_publishing_not_when_approving(client, publisher, table):
+    post = approved(client)
+    table.linked[WREN] = {}                                # unlinked since approval
+    assert publish(client, post, ["instagram"]).status_code == 409 and publisher.sent == []
+
+
+@pytest.mark.parametrize("body", [{}, {"platforms": []}, {"platforms": ["tiktok"]},
+                                  {"platforms": ["instagram", "facebook", "instagram"]}])
+def test_where_to_publish_must_be_given_and_known(client, publisher, body):
+    post = approved(client)
+    assert client.post(f"/api/posts/{post['id']}/publish", json=body).status_code == 422
+    assert publisher.sent == []
+
+
+def test_one_platform_failing_makes_it_partial_and_a_retry_sends_only_that_one(client, publisher, table):
+    post = approved(client)
+    publisher.answers["facebook"] = Result(status=FAILED, error="Reconnect Facebook.")
+    r = publish(client, post, ["instagram", "facebook"]).json()
+    assert r["status"] == "partial"
+    assert {p["platform"]: (p["status"], p["error"]) for p in r["publications"]} == {
+        "instagram": ("published", None), "facebook": ("failed", "Reconnect Facebook.")}
+    publisher.answers.clear()
+    publisher.sent.clear()
+    again = publish(client, post).json()                    # a retry: no platforms given
+    assert again["status"] == "published"
+    assert [(s["platform"], s["key"]) for s in publisher.sent] == [("facebook", f"figgo-{post['id']}-facebook")]
+    assert table.posts[(WREN, post["id"])]["attempts"] == 2
+
+
+def test_every_platform_failing_makes_it_failed_and_retries_stop_after_five(client, publisher):
+    post = approved(client)
+    publisher.answers["instagram"] = Result(status=FAILED, error="Instagram said no.")
+    assert publish(client, post, ["instagram"]).json()["status"] == "failed"
+    for _ in range(4):
+        assert publish(client, post).json()["status"] == "failed"
+    r = publish(client, post)
+    assert r.status_code == 409 and "after 5 tries" in r.json()["detail"]
+    assert len(publisher.sent) == 5
+
+
+def test_a_crash_on_one_platform_is_that_platform_s_failure_not_the_request_s(client, publisher):
+    post = approved(client)
+    publisher.answers["instagram"] = RuntimeError("the provider's answer made no sense")
+    r = publish(client, post, ["instagram", "facebook"])
+    assert r.status_code == 200 and r.json()["status"] == "partial"
+    failed = next(p for p in r.json()["publications"] if p["platform"] == "instagram")
+    assert failed["status"] == "failed" and "Try again" in failed["error"]
+    assert "made no sense" not in r.text                     # the crash's own words stay in the log
+
+
+def test_a_platform_still_processing_keeps_the_post_publishing(client, publisher, table):
+    post = approved(client)
+    publisher.answers["instagram"] = Result(status=PROCESSING, external_id="zp-1")
+    assert publish(client, post, ["instagram"]).json()["status"] == "publishing"
+    assert table.publications[(WREN, post["id"])][0]["zernio_post_id"] == "zp-1"
+    again = publish(client, post)
+    assert again.status_code == 409 and again.json()["detail"] == "This post is already publishing."
+    assert len(publisher.sent) == 1
+
+
+def test_a_second_click_while_the_first_publishes_sends_nothing(client, publisher, table, monkeypatch):
+    post = approved(client)
+
+    def the_other_click_won(business_id, post_id):
+        table.posts[(business_id, post_id)]["status"] = posts.PUBLISHING
+        return None
+    monkeypatch.setattr(posts, "claim", the_other_click_won)
+    r = publish(client, post, ["instagram"])
+    assert r.status_code == 409 and r.json()["detail"] == "This post is already publishing." and publisher.sent == []
+
+
+def test_a_published_post_is_not_published_again(client, publisher):
+    post = approved(client)
+    publish(client, post, ["instagram"])
+    for again in (publish(client, post), publish(client, post, ["instagram"])):
+        assert again.status_code == 409 and again.json()["detail"] == "This post is already published."
+    assert len(publisher.sent) == 1
+
+
+def test_a_business_can_t_publish_another_business_s_post(client, publisher, as_business):
+    post = approved(client)
+    as_business(OTHER)
+    r = publish(client, post, ["instagram"])
+    assert r.status_code == 404 and publisher.sent == []
+
+
+def test_the_default_is_dry_run_and_nothing_leaves_the_server(client):
+    post = approved(client)
+    r = publish(client, post, ["instagram", "facebook"])
+    assert r.status_code == 200 and r.json()["status"] == "published"
+    assert all(p["url"] is None for p in r.json()["publications"])      # no made-up link
+    assert [s["platform"] for s in publishing._dryrun.sent] == ["instagram", "facebook"]
+    assert publishing.get_publisher().live is False
+
+
+def test_an_unknown_publisher_setting_still_posts_nothing(monkeypatch):
+    monkeypatch.setattr(config, "PUBLISHER", "zernoi")              # a typo
+    assert publishing.get_publisher().name == "dryrun"
+
+
+def test_zernio_publishing_before_it_exists_refuses_rather_than_pretending(client, table, monkeypatch):
+    post = approved(client)
+    monkeypatch.setattr(config, "PUBLISHER", "zernio")
+    r = publish(client, post, ["instagram"])
+    assert r.status_code == 503 and table.posts[(WREN, post["id"])]["status"] == "approved"
+
+
+@pytest.mark.parametrize("results, expected", [
+    ({"instagram": PUBLISHED, "facebook": PUBLISHED}, "published"),
+    ({"instagram": PUBLISHED, "facebook": FAILED}, "partial"),
+    ({"instagram": FAILED, "facebook": FAILED}, "failed"),
+    ({"instagram": PUBLISHED, "facebook": PROCESSING}, "publishing"),
+    ({"instagram": "pending"}, "publishing"),
+    ({}, "failed")])
+def test_the_post_s_status_comes_from_its_platforms(results, expected):
+    assert flow.overall(results) == expected
+
+
+def test_a_draft_is_told_to_be_approved_first_even_with_an_unlinked_platform(client, publisher, table):
+    table.linked[WREN] = {}
+    post = make(client).json()
+    r = publish(client, post, ["instagram"])
+    assert r.status_code == 409 and r.json()["detail"] == "Approve the post first."
+
+
+def test_a_developer_s_publisher_setting_never_reaches_the_tests():
+    # Run one publishing test in a fresh process WITH PUBLISHER=zernio, as a developer's
+    # .env might have it: the conftest guard must make it dry-run anyway.
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    backend = Path(__file__).resolve().parent.parent
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=line",
+                          "tests/test_posts.py", "-k", "test_the_default_is_dry_run_and_nothing_leaves_the_server"],
+                         cwd=backend, capture_output=True, text=True, env={**os.environ, "PUBLISHER": "zernio"})
+    assert run.returncode == 0 and "1 passed" in run.stdout, run.stdout[-600:]
