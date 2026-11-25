@@ -30,6 +30,7 @@ import db
 import enhance
 import photos
 import products
+import security
 import storage
 import zernio
 
@@ -40,7 +41,9 @@ log = logging.getLogger(__name__)
 # temporary folder.
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
-app = FastAPI(title="FIGGO")
+app = FastAPI(title="FIGGO", lifespan=security.lifespan)
+# Session cookies on every answer, and refusing other websites' requests (security.py).
+app.middleware("http")(security.middleware)
 
 
 # --- API --------------------------------------------------------------------------------
@@ -118,10 +121,10 @@ def signup(body: SignupIn) -> dict:
 # --- Logging in and out -----------------------------------------------------------------
 # The session lives in two httpOnly cookies, which page scripts cannot read, so a script
 # injected into a page cannot steal it. The browser sends them with every request to us.
+# How they are written, and why every answer carries changes to them: security.py.
 
-SESSION_COOKIE = "figgo_session"          # Supabase's access token, about an hour
-REFRESH_COOKIE = "figgo_refresh"          # trades in for a new access token
-REFRESH_MAX_AGE = 30 * 24 * 3600          # stay logged in for 30 days of not visiting
+SESSION_COOKIE = security.SESSION_COOKIE
+REFRESH_COOKIE = security.REFRESH_COOKIE
 
 # One answer for a wrong password and for an email with no account, so nobody can find
 # out which addresses are registered.
@@ -131,16 +134,6 @@ WRONG_LOGIN = "Email or password is incorrect."
 class LoginIn(BaseModel):
     email: EmailStr
     password: Annotated[str, StringConstraints(min_length=1)]
-
-
-def _set_session(response: Response, session: dict) -> None:
-    # secure: sent only over https, once the app runs on https (not on localhost).
-    common = dict(httponly=True, secure=config.APP_URL.startswith("https://"),
-                  samesite="lax", path="/")
-    response.set_cookie(SESSION_COOKIE, session["access_token"],
-                        max_age=int(session.get("expires_in") or 3600), **common)
-    response.set_cookie(REFRESH_COOKIE, session["refresh_token"], max_age=REFRESH_MAX_AGE,
-                        **common)
 
 
 def _person(user: dict) -> dict:
@@ -169,14 +162,16 @@ def login(body: LoginIn, response: Response) -> dict:
         if exc.kind != "invalid_credentials":
             log.warning("login refused by the auth service: %s", exc)
         raise HTTPException(400, WRONG_LOGIN) from exc
-    _set_session(response, session)
+    security.set_session(response, session)
     person = _person(session["user"])
     return {"email": person["email"], "name": person["name"]}
 
 
-def current_user(request: Request, response: Response) -> dict:
+def current_user(request: Request) -> dict:
     """The signed-in person ({id, email, name}), or 401 "Log in first.". An expired
-    session is renewed with the refresh cookie, so people stay logged in."""
+    session is renewed with the refresh cookie, so people stay logged in; cookies that no
+    longer work are removed. Either change goes out with the answer, whatever the answer is
+    (security.py)."""
     if not auth.is_configured():
         raise HTTPException(401, "Log in first.")
     token = request.cookies.get(SESSION_COOKIE)
@@ -197,8 +192,10 @@ def current_user(request: Request, response: Response) -> dict:
                 raise HTTPException(503, "We couldn't reach our accounts service. Please "
                                          "try again in a minute.") from exc
         else:
-            _set_session(response, session)
+            security.renew(request, session)
             return _person(session["user"])
+    if token or refresh_token:
+        security.end(request)
     raise HTTPException(401, "Log in first.")
 
 
@@ -217,8 +214,7 @@ def logout(request: Request, response: Response) -> dict:
     token = request.cookies.get(SESSION_COOKIE)
     if token and auth.is_configured():
         auth.logout(token)
-    for name in (SESSION_COOKIE, REFRESH_COOKIE):
-        response.delete_cookie(name, path="/")
+    security.clear_session(response)
     return {"ok": True}
 
 
