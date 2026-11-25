@@ -38,18 +38,30 @@ Made safer for the prototype (M3, 24 Nov 2026):
 
 Facebook Pages (M4, 25 Nov 2026): the same steps; the business's Zernio profile is kept on
 the business (migrations/007) so both platforms share it; a Page is shown by its name.
+
+FIGGO's own "which Page?" step (25 Nov 2026), so the customer never sees Zernio's screen:
+- start asks Zernio for a headless Facebook sign-in. Zernio then sends the browser back
+  with step=select_page and a temporary token instead of showing its own Page list.
+- finish keeps that token (with Zernio's userProfile and connect_token) in the row's
+  page_choice, only while the link is pending (migrations/008), and the page shows
+  "choose_page". The token is a Facebook permission: it never goes to the browser.
+- pages lists the Pages (name, @name, category; never their access tokens).
+- choose_page takes the waiting token in one database step (a second click finds nothing),
+  links the chosen Page at Zernio, and records it like any other return.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 import config
 import db
@@ -66,6 +78,12 @@ MAX_RETURN_ADDRESS = 258
 
 class ProfileCreationOff(Exception):
     """This server isn't allowed to create Zernio profiles (ZERNIO_ALLOW_PROFILE_CREATE)."""
+
+
+class NoPageToChoose(Exception):
+    """There is no Facebook Page choice waiting (never started, expired, already chosen,
+    or Zernio no longer accepts the sign-in). The message says what to do; the row says
+    why too."""
 
 
 # What the customer reads when something goes wrong. Fixed sentences: nothing from the
@@ -89,6 +107,7 @@ _MESSAGES = {
     "expired": "Linking {name} took too long, so nothing was linked. Please try again.",
     "elsewhere": ("That {name} account is already linked to another FIGGO business. Unlink it "
                   "there first, or link a different account."),
+    "nothing_to_choose": "There's no Facebook Page waiting to be chosen. Start linking Facebook again.",
 }
 
 
@@ -112,10 +131,11 @@ PLAN_LIMIT = message("plan_limit", "instagram")
 
 # A business with no row yet.
 NEW = {"status": "not_linked", "zernio_profile_id": None, "zernio_account_id": None,
-       "handle": None, "last_error": None, "connect_token_hash": None, "connect_started_at": None}
+       "handle": None, "last_error": None, "connect_token_hash": None, "connect_started_at": None,
+       "page_choice": None}
 
 _COLUMNS = ("status, zernio_profile_id, zernio_account_id, handle, last_error,"
-            " connect_token_hash, connect_started_at")
+            " connect_token_hash, connect_started_at, page_choice")
 
 
 # --- Storage ------------------------------------------------------------------------------
@@ -133,21 +153,46 @@ def _load(business_id: str, platform: str) -> dict | None:
 
 def _save(business_id: str, platform: str, row: dict) -> dict:
     """Write this business's row for the platform (creating it the first time). Returns it.
-    Raises psycopg's UniqueViolation if the account is connected to another business."""
+    Raises psycopg's UniqueViolation if the account is connected to another business.
+    A Page choice is kept only while the row is pending (the database insists too)."""
+    values = {**NEW, **row, "business_id": business_id, "platform": platform}
+    choice = values["page_choice"] if values["status"] == "pending" else None
+    values["page_choice"] = Jsonb(choice) if choice else None
     with db.connection() as conn:
         return conn.execute(
             "INSERT INTO figgo.channel_connections (business_id, platform, status, zernio_profile_id,"
-            " zernio_account_id, handle, last_error, connect_token_hash, connect_started_at)"
+            " zernio_account_id, handle, last_error, connect_token_hash, connect_started_at,"
+            " page_choice)"
             " VALUES (%(business_id)s, %(platform)s, %(status)s, %(zernio_profile_id)s,"
             " %(zernio_account_id)s, %(handle)s, %(last_error)s, %(connect_token_hash)s,"
-            " %(connect_started_at)s)"
+            " %(connect_started_at)s, %(page_choice)s)"
             " ON CONFLICT (business_id, platform) DO UPDATE SET status = EXCLUDED.status,"
             " zernio_profile_id = EXCLUDED.zernio_profile_id,"
             " zernio_account_id = EXCLUDED.zernio_account_id, handle = EXCLUDED.handle,"
             " last_error = EXCLUDED.last_error, connect_token_hash = EXCLUDED.connect_token_hash,"
-            " connect_started_at = EXCLUDED.connect_started_at, updated_at = now()"
+            " connect_started_at = EXCLUDED.connect_started_at,"
+            " page_choice = EXCLUDED.page_choice, updated_at = now()"
             f" RETURNING {_COLUMNS}",
-            {**NEW, **row, "business_id": business_id, "platform": platform}).fetchone()
+            values).fetchone()
+
+
+def _take_page_choice(business_id: str) -> dict | None:
+    """Take the business's waiting Facebook Page choice, clearing it, in one step: of two
+    clicks at once, only one gets it (the other waits for the row, then finds it empty).
+    None if there is none."""
+    with db.connection() as conn:
+        row = conn.execute(
+            # The row joined to itself: `before` is the row as it was, so RETURNING gives
+            # the choice just cleared. A second click waits for the row, re-checks it, finds
+            # page_choice empty, and updates (and returns) nothing.
+            "UPDATE figgo.channel_connections c SET page_choice = NULL, updated_at = now()"
+            " FROM figgo.channel_connections before"
+            " WHERE c.business_id = %s AND c.platform = 'facebook' AND c.status = 'pending'"
+            " AND c.page_choice IS NOT NULL"
+            " AND before.business_id = c.business_id AND before.platform = c.platform"
+            " RETURNING before.page_choice",
+            (business_id,)).fetchone()
+    return row["page_choice"] if row else None
 
 
 def _linked_elsewhere(business_id: str, platform: str, account_id: str) -> bool:
@@ -249,20 +294,26 @@ def start(business_id: str, platform: str, callback_url: str) -> str:
             # same business would split its accounts.
             _set_business_profile(business_id, profile_id)
         row = {**row, "zernio_profile_id": profile_id}
-        url = zernio.sign_in_url(platform, profile_id, return_address)
+        # Facebook: headless, so the Page is chosen on FIGGO's page, not Zernio's.
+        url = zernio.sign_in_url(platform, profile_id, return_address, headless=platform == "facebook")
     except zernio.ZernioError as exc:
         _save(business_id, platform, {**row, "status": "error", "last_error": message_for(exc, platform)})
         raise
-    _save(business_id, platform, {**row, "status": "pending", "last_error": None,
+    _save(business_id, platform, {**row, "status": "pending", "last_error": None, "page_choice": None,
                                   "connect_token_hash": _hash(token), "connect_started_at": _now()})
     return url
 
 
 def finish(business_id: str, platform: str, *, state: str | None, error: str | None,
-           account_id: str | None) -> dict:
+           account_id: str | None, step: str | None = None, temp_token: str | None = None,
+           user_profile: str | None = None, connect_token: str | None = None) -> dict:
     """The customer is back from the platform. `state` is the token start put in the return
     address; `error` is Zernio's code if it didn't work; `account_id` is the account Zernio
-    says was linked. Records the result."""
+    says was linked. Records the result.
+
+    Facebook, headless: `step` is "select_page" and the temporary token, userProfile and
+    connect_token come with it. They are kept for choose_page, and the page shows
+    "choose_page"."""
     _check(platform)
     row = _load(business_id, platform)
     if row is None or row["status"] != "pending":
@@ -289,6 +340,42 @@ def finish(business_id: str, platform: str, *, state: str | None, error: str | N
         if error == "no_facebook_pages" and platform == "facebook":
             return failed("no_pages")
         return failed("failed")
+    if platform == "facebook" and step == "select_page":
+        choice = _page_choice(temp_token, user_profile, connect_token)
+        if choice is None:
+            log.warning("Facebook return for %s with an unusable Page step: ignored", business_id)
+            return failed("failed")
+        # The customer gets LINK_MINUTES from now to choose.
+        return _shown(_save(business_id, platform, {**row, "page_choice": choice,
+                                                    "connect_started_at": _now()}))
+    return _record_linked(business_id, platform, row, account_id)
+
+
+def _page_choice(temp_token: str | None, user_profile: str | None,
+                 connect_token: str | None) -> dict | None:
+    """What a headless Facebook return carries, ready to keep, or None if it's unusable.
+    Zernio encodes userProfile (JSON) once more than the address itself does (docs: get
+    connect URL), so after the usual decoding it may still need one more."""
+    if not temp_token or not user_profile:
+        return None
+    profile = None
+    for text in (user_profile, unquote(user_profile)):
+        try:
+            profile = json.loads(text)
+            break
+        except ValueError:
+            continue
+    if not isinstance(profile, dict):
+        return None
+    return {"temp_token": temp_token, "user_profile": profile, "connect_token": connect_token or None}
+
+
+def _record_linked(business_id: str, platform: str, row: dict, account_id: str | None) -> dict:
+    """Ask Zernio what is linked in the business's profile now, and record it. Used after a
+    return from the platform and after a Page is chosen."""
+    def failed(kind: str) -> dict:
+        return _shown(_save(business_id, platform, {**row, "status": "error", "last_error": message(kind, platform)}))
+
     try:
         found = zernio.accounts(row["zernio_profile_id"], platform)
     except zernio.ZernioError as exc:
@@ -308,6 +395,66 @@ def finish(business_id: str, platform: str, *, state: str | None, error: str | N
     except psycopg.errors.UniqueViolation:
         # Another business linked it in the moment since the check above (migrations/006).
         return failed("elsewhere")
+
+
+def _waiting_choice(business_id: str) -> dict:
+    """The Facebook row with a Page choice waiting, or NoPageToChoose."""
+    row = _load(business_id, "facebook")
+    if row is None or row["status"] != "pending" or not row.get("page_choice"):
+        raise NoPageToChoose(message("nothing_to_choose", "facebook"))
+    row = {**NEW, **row}
+    if _expired(row):
+        _save(business_id, "facebook", {**row, "status": "error", "last_error": message("expired", "facebook")})
+        raise NoPageToChoose(message("expired", "facebook"))
+    return row
+
+
+def _choice_refused(business_id: str, row: dict, exc: zernio.ZernioError) -> str:
+    """Zernio refused a Page step: record why on the row (the choice is gone) and return the
+    sentence. 400: the sign-in's token no longer works (Zernio's docs give it no lifetime);
+    403 or 404: not a Page or sign-in this business can use."""
+    kind = {400: "expired", 403: "failed", 404: "failed"}.get(exc.status)
+    said = message(kind, "facebook") if kind else message_for(exc, "facebook")
+    log.warning("Facebook Page step for %s refused by Zernio (%s): %s", business_id, exc.status, exc)
+    _save(business_id, "facebook", {**row, "status": "error", "last_error": said})
+    return said
+
+
+def pages(business_id: str) -> list[dict]:
+    """The Facebook Pages the customer can choose from: [{id, name, username, category}].
+    Raises NoPageToChoose if none is waiting (or Zernio says the sign-in has run out, or
+    there are no Pages), or ZernioError if Zernio can't be reached (the choice then stays,
+    so the page can ask again)."""
+    row = _waiting_choice(business_id)
+    choice = row["page_choice"]
+    try:
+        found = zernio.facebook_pages(row["zernio_profile_id"], choice["temp_token"], choice.get("connect_token"))
+    except zernio.ZernioError as exc:
+        if exc.status in (400, 403):
+            raise NoPageToChoose(_choice_refused(business_id, row, exc)) from exc
+        raise
+    if not found:
+        _save(business_id, "facebook", {**row, "status": "error", "last_error": message("no_pages", "facebook")})
+        raise NoPageToChoose(message("no_pages", "facebook"))
+    return [{"id": p.id, "name": p.name, "username": p.username, "category": p.category} for p in found]
+
+
+def choose_page(business_id: str, page_id: str, done_url: str) -> dict:
+    """Link the Page the customer chose, and record it. `done_url` is where Zernio would send
+    a browser afterwards (it doesn't here: FIGGO's server makes the call). Answers with the
+    new status, success or not. Raises NoPageToChoose if no choice is waiting."""
+    row = _waiting_choice(business_id)
+    choice = _take_page_choice(business_id)
+    if choice is None:                   # another click took it a moment ago
+        raise NoPageToChoose(message("nothing_to_choose", "facebook"))
+    row = {**row, "page_choice": None}
+    try:
+        account_id = zernio.choose_facebook_page(row["zernio_profile_id"], page_id, choice["temp_token"],
+                                                 choice["user_profile"], choice.get("connect_token"), done_url)
+    except zernio.ZernioError as exc:
+        _choice_refused(business_id, row, exc)
+        return status(business_id, "facebook")
+    return _record_linked(business_id, "facebook", row, account_id)
 
 
 def disconnect(business_id: str, platform: str) -> dict:
@@ -330,5 +477,7 @@ def disconnect(business_id: str, platform: str) -> dict:
 
 
 def _shown(row: dict) -> dict:
-    # Only what the page needs. The Zernio ids stay on the server.
-    return {"status": row["status"], "handle": row["handle"], "error": row["last_error"]}
+    # Only what the page needs. The Zernio ids and any Page-choice token stay on the server.
+    # A pending link with a Page choice waiting shows as "choose_page".
+    shown = "choose_page" if row["status"] == "pending" and row.get("page_choice") else row["status"]
+    return {"status": shown, "handle": row["handle"], "error": row["last_error"]}

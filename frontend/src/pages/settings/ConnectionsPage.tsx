@@ -3,9 +3,10 @@ import { CircleCheck, Link2, LoaderCircle, Unlink } from 'lucide-react'
 import { AppLayout } from '@/components/AppLayout'
 import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
-import { api } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
 import {
-  PLATFORMS, PLATFORM_HINT, PLATFORM_NAME, linkButtonText, statusText, type Connection, type Platform,
+  PLATFORMS, PLATFORM_HINT, PLATFORM_NAME, linkButtonText, pageDetail, statusText,
+  type Connection, type FacebookPage, type Platform,
 } from '@/lib/connections'
 
 // Settings > Connections (FIGG-4; Facebook Pages since M4): link the business's Instagram
@@ -13,6 +14,8 @@ import {
 // the platform's own page. Afterwards Zernio sends the browser to our server, which records
 // the result and sends it back here, so this page only ever reads the result from the
 // server. Each platform is its own card: one failing never hides the other.
+// Facebook: after signing in, the owner chooses the Page here, on FIGGO's own list
+// (PagePicker), so they never see Zernio's screen.
 
 type Load =
   | { kind: 'loading' }
@@ -105,6 +108,19 @@ function PlatformCard({ platform }: { platform: Platform }) {
         const c = load.connection
         const connected = c.status === 'connected'
         const error = actionError ?? c.error
+        if (c.status === 'choose_page') {
+          return (
+            <>
+              <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
+              <PagePicker
+                onResult={connection => setLoad({ kind: 'ready', connection })}
+                onGone={refresh}
+                onStartAgain={() => void link()}
+                startingAgain={busy}
+              />
+            </>
+          )
+        }
         return (
           <>
             <p role="status" className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -130,5 +146,98 @@ function PlatformCard({ platform }: { platform: Platform }) {
         )
       })()}
     </section>
+  )
+}
+
+// Facebook's "which Page?" step, on FIGGO's own page. The list comes from our server, which
+// holds Facebook's temporary permission; this page only ever sees each Page's id, name,
+// @name and category. 409 from the server means no choice is waiting any more (it ran out,
+// or was used): the card then reads the status again, which says why.
+function PagePicker({ onResult, onGone, onStartAgain, startingAgain }: {
+  onResult: (connection: Connection) => void
+  onGone: () => void
+  onStartAgain: () => void
+  startingAgain: boolean
+}) {
+  const legendId = useId()
+  const [pages, setPages] = useState<FacebookPage[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [chosen, setChosen] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const loadPages = useCallback((signal?: AbortSignal) => {
+    api<{ pages: FacebookPage[] }>('/api/connections/facebook/pages', { signal })
+      .then(({ pages }) => {
+        setPages(pages)
+        if (pages.length === 1) setChosen(pages[0].id)     // one Page: nothing to choose
+      })
+      .catch((err: unknown) => {
+        if (signal?.aborted) return
+        if (err instanceof ApiError && err.status === 409) onGone()
+        else setLoadError(describe(err))
+      })
+  }, [onGone])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadPages(controller.signal)
+    return () => controller.abort()
+  }, [loadPages])
+
+  async function linkPage() {
+    setBusy(true)
+    setError(null)
+    try {
+      onResult(await api<Connection>('/api/connections/facebook/page', { method: 'POST', json: { page_id: chosen } }))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) onGone()
+      else setError(describe(err))
+      setBusy(false)
+    }
+  }
+
+  const spinner = <LoaderCircle aria-hidden className="animate-spin" />
+  if (loadError) {
+    return (
+      <div className="mt-4">
+        <p role="alert" className="rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{loadError}</p>
+        <Button variant="outline" className="mt-3 h-10 px-4" onClick={() => { setLoadError(null); loadPages() }}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
+  if (pages === null) {
+    return <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">{spinner}Getting your Pages…</p>
+  }
+  return (
+    <div className="mt-4">
+      <fieldset aria-labelledby={legendId} disabled={busy || startingAgain}>
+        <legend id={legendId} className="text-sm font-medium">Which Page should {brand.name} post to?</legend>
+        <div className="mt-2 space-y-2">
+          {pages.map(page => (
+            <label key={page.id}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-muted">
+              <input type="radio" name="facebook-page" value={page.id} checked={chosen === page.id}
+                onChange={() => setChosen(page.id)} className="mt-1 accent-primary" />
+              <span className="min-w-0">
+                <span className="block font-medium wrap-break-word">{page.name}</span>
+                {pageDetail(page) && <span className="block text-xs wrap-break-word text-muted-foreground">{pageDetail(page)}</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {error && <p role="alert" className="mt-3 rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{error}</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button className="h-10 px-4" disabled={!chosen || busy || startingAgain} onClick={() => void linkPage()}>
+          {busy ? spinner : <Link2 aria-hidden />}Link this Page
+        </Button>
+        <Button variant="outline" className="h-10 px-4" disabled={busy || startingAgain} onClick={onStartAgain}>
+          {startingAgain && spinner}Use a different Facebook account
+        </Button>
+      </div>
+    </div>
   )
 }

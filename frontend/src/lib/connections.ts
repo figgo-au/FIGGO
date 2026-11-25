@@ -5,7 +5,18 @@ export type Platform = 'instagram' | 'facebook'
 export const PLATFORMS: Platform[] = ['instagram', 'facebook']
 export const PLATFORM_NAME: Record<Platform, string> = { instagram: 'Instagram', facebook: 'Facebook' }
 
-export type ConnectionStatus = 'not_linked' | 'pending' | 'connected' | 'error' | 'disconnected'
+// choose_page: back from Facebook's sign-in; the owner picks which Page to link here, on
+// FIGGO's own list (GET /pages, POST /page), not on Zernio's.
+export type ConnectionStatus = 'not_linked' | 'pending' | 'choose_page' | 'connected' | 'error' | 'disconnected'
+
+// A Facebook Page the owner can link, from GET /api/connections/facebook/pages.
+export type FacebookPage = { id: string; name: string; username: string; category: string }
+
+// What a Page's row says under its name: "@wrenrealty · Real estate agent", or "" if
+// Facebook gave neither.
+export function pageDetail({ username, category }: FacebookPage): string {
+  return [username && `@${username}`, category].filter(Boolean).join(' · ')
+}
 
 // GET /api/connections/{platform}. `handle`: an Instagram handle (no @), or a Facebook Page's
 // name. `error` is a sentence for the customer, written by the server (why the last try
@@ -30,6 +41,8 @@ export function statusText({ status, handle }: Connection, platform: Platform = 
     case 'pending':
       // Back here without finishing on the platform (the tab was closed, say).
       return `Not linked yet: signing in on ${name} didn’t finish.`
+    case 'choose_page':
+      return 'Signed in on Facebook. Now choose the Page to link.'
     case 'disconnected':
       return handle ? `Disconnected. ${shownAs(platform, handle)} is no longer linked.` : 'Disconnected'
     default:
@@ -45,5 +58,5 @@ export function linkButtonText(status: ConnectionStatus, platform: Platform = 'i
 // What each platform needs, under its button.
 export const PLATFORM_HINT: Record<Platform, string> = {
   instagram: 'Needs an Instagram professional account (Business or Creator). You can switch for free in Instagram’s settings.',
-  facebook: 'Needs a Facebook Page you manage. Facebook asks which Page to link.',
+  facebook: 'Needs a Facebook Page you manage. After signing in on Facebook, you choose which Page to link.',
 }

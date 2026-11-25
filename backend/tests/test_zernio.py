@@ -33,6 +33,10 @@ class FakeZernio:
         self.refusal: dict = {"error": "refused"}     # the body sent with `status`
         self.fail: Exception | None = None
         self.accounts = [account("acc_1")]
+        # Facebook's headless Page step, as docs.zernio.com shows it (read 25 Nov 2026).
+        self.pages = [{"id": "123456789", "name": "Wren Realty", "username": "wrenrealty",
+                       "access_token": "EAAG-page-secret", "category": "Real estate agent",
+                       "tasks": ["CREATE_CONTENT"]}]
 
     def __call__(self, method, url, *, params=None, json=None, headers=None):
         self.calls.append((method, url.removeprefix(zernio.BASE_URL), params, json))
@@ -51,6 +55,14 @@ class FakeZernio:
             return httpx.Response(200, json={"accounts": self.accounts})
         if method == "DELETE" and path.startswith("/accounts/"):
             return httpx.Response(200, json={"message": "Account disconnected successfully"})
+        if method == "GET" and path == "/connect/facebook/select-page":
+            return httpx.Response(200, json={"pages": self.pages, "truncated": False})
+        if method == "POST" and path == "/connect/facebook/select-page":
+            return httpx.Response(200, json={
+                "message": "Facebook page connected successfully",
+                "redirect_url": "https://figgo.example/settings/connections?accountId=acc_fb",
+                "account": {"accountId": "acc_fb", "platform": "facebook", "username": "wrenrealty",
+                            "isActive": True, "selectedPageName": "Wren Realty"}})
         return httpx.Response(404, json={"error": "Not found"})
 
 
@@ -216,3 +228,62 @@ def test_a_401_says_our_api_key_was_rejected(fake_zernio):
     assert caught.value.status == 401
     assert "API key" in str(caught.value)             # str(...) is the error's message
 
+
+# --- Facebook's "which Page?" step, shown by FIGGO (headless; 25 Nov 2026) -----------------
+
+def test_facebook_sign_in_can_ask_zernio_not_to_show_its_page_screen(fake_zernio):
+    zernio.sign_in_url("facebook", PROFILE, "https://figgo.example/back", headless=True)
+    assert fake_zernio.calls[-1][2] == {"profileId": PROFILE, "redirect_url": "https://figgo.example/back",
+                                        "headless": "true"}
+
+
+def test_without_headless_the_sign_in_is_asked_for_as_before(fake_zernio):
+    zernio.sign_in_url("instagram", PROFILE, "https://figgo.example/back")
+    assert "headless" not in fake_zernio.calls[-1][2]
+
+
+def test_the_pages_are_listed_without_their_access_tokens(fake_zernio):
+    pages = zernio.facebook_pages(PROFILE, "temp-tok", "connect-tok")
+    assert pages == [zernio.Page(id="123456789", name="Wren Realty", username="wrenrealty",
+                                 category="Real estate agent")]
+    assert "EAAG-page-secret" not in repr(pages)
+    method, path, params, _ = fake_zernio.calls[-1]
+    assert (method, path, params) == ("GET", "/connect/facebook/select-page", {"profileId": PROFILE})
+    # The temporary token goes in a header, never the address (addresses get logged).
+    assert fake_zernio.headers[-1] == {"X-Temp-Token": "temp-tok", "X-Connect-Token": "connect-tok"}
+
+
+def test_without_a_connect_token_only_the_temporary_token_is_sent(fake_zernio):
+    zernio.facebook_pages(PROFILE, "temp-tok", None)
+    assert fake_zernio.headers[-1] == {"X-Temp-Token": "temp-tok"}
+
+
+def test_a_page_zernio_sends_without_an_id_or_name_is_skipped(fake_zernio):
+    fake_zernio.pages = [{"id": "", "name": "No id"}, {"id": "1"}, "junk",
+                         {"id": 42, "name": "Wren Realty", "username": None}]
+    assert zernio.facebook_pages(PROFILE, "t", None) == [zernio.Page(id="42", name="Wren Realty")]
+
+
+def test_choosing_a_page_sends_what_zernio_asks_for_and_returns_the_account(fake_zernio):
+    profile = {"id": "fb-user-1", "name": "Sam"}
+    account_id = zernio.choose_facebook_page(PROFILE, "123456789", "temp-tok", profile, "connect-tok",
+                                             "https://figgo.example/settings/connections")
+    assert account_id == "acc_fb"
+    assert fake_zernio.calls[-1] == ("POST", "/connect/facebook/select-page", None,
+                                     {"profileId": PROFILE, "pageId": "123456789", "tempToken": "temp-tok",
+                                      "userProfile": profile,
+                                      "redirect_url": "https://figgo.example/settings/connections"})
+    assert fake_zernio.headers[-1] == {"X-Temp-Token": "temp-tok", "X-Connect-Token": "connect-tok"}
+
+
+def test_a_page_choice_answer_without_an_account_id_is_a_zernio_error(monkeypatch):
+    monkeypatch.setattr(zernio, "_send", lambda *a, **k: httpx.Response(200, json={"message": "ok"}))
+    with pytest.raises(zernio.ZernioError):
+        zernio.choose_facebook_page(PROFILE, "1", "t", {}, None, "https://figgo.example/x")
+
+
+def test_zernio_refusing_the_page_is_a_zernio_error_with_its_status(fake_zernio):
+    fake_zernio.status = 404
+    with pytest.raises(zernio.ZernioError) as refused:
+        zernio.choose_facebook_page(PROFILE, "999", "t", {}, None, "https://figgo.example/x")
+    assert refused.value.status == 404
