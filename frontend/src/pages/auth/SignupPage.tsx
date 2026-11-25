@@ -90,16 +90,14 @@ export function SignupPage() {
           <Input id="name" name="name" autoComplete="name" maxLength={NAME_MAX + 20}
             ref={el => { inputs.current.name = el }}
             value={values.name} onChange={change('name')} onBlur={leave('name')}
-            aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-error' : undefined}
-            className="h-10" />
+            aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-error' : undefined} />
         </Field>
 
         <Field id="email" label="Email" error={shown('email')}>
           <Input id="email" name="email" type="email" autoComplete="email" inputMode="email"
             ref={el => { inputs.current.email = el }}
             value={values.email} onChange={change('email')} onBlur={leave('email')}
-            aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-error' : undefined}
-            className="h-10" />
+            aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-error' : undefined} />
         </Field>
 
         <Field id="password" label="Password" error={shown('password')}
@@ -109,8 +107,7 @@ export function SignupPage() {
             shown={passwordsShown} onShownChange={setPasswordsShown}
             value={values.password} onChange={change('password')} onBlur={leave('password')}
             aria-invalid={!!shown('password')}
-            aria-describedby={shown('password') ? 'password-error' : 'password-hint'}
-            className="h-10" />
+            aria-describedby={shown('password') ? 'password-error' : 'password-hint'} />
         </Field>
 
         <Field id="confirmPassword" label="Confirm password" error={shown('confirmPassword')}>
@@ -119,11 +116,10 @@ export function SignupPage() {
             shown={passwordsShown} onShownChange={setPasswordsShown}
             value={values.confirmPassword} onChange={change('confirmPassword')} onBlur={leave('confirmPassword')}
             aria-invalid={!!shown('confirmPassword')}
-            aria-describedby={shown('confirmPassword') ? 'confirmPassword-error' : undefined}
-            className="h-10" />
+            aria-describedby={shown('confirmPassword') ? 'confirmPassword-error' : undefined} />
         </Field>
 
-        <Button type="submit" disabled={busy} className="h-10 w-full">
+        <Button type="submit" size="lg" disabled={busy} className="w-full">
           {busy ? 'Creating your account…' : 'Create account'}
         </Button>
       </form>
@@ -149,7 +145,7 @@ function CheckEmail({ result, email, onStartOver }:
   if (!result.confirm_email) {
     return (
       <AuthFrame title="Your account is ready" subtitle={result.message}>
-        <Link to="/login" className={buttonVariants({ className: 'h-10 w-full' })}>Log in</Link>
+        <Link to="/login" className={buttonVariants({ size: 'lg', className: 'w-full' })}>Log in</Link>
       </AuthFrame>
     )
   }

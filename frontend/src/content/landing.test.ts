@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import * as landing from './landing'
+import { BUSINESS_TYPES, CLOSING, DEMO, FAQ, FEATURES, HERO, KNOWN_PAGES, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
+
+// Every string on the page, wherever it sits in the content file.
+function allText(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(allText)
+  if (value && typeof value === 'object') return Object.values(value).flatMap(allText)
+  return []
+}
+const words = allText(Object.values(landing))
+
+describe('the landing page copy', () => {
+  it('has no numbers: no prices, percentages, counts or results', () => {
+    expect(words.filter(w => /\d|%|\$/.test(w) && !w.startsWith('/') && !w.startsWith('#'))).toEqual([])
+  })
+
+  it('never says "small business"', () => {
+    expect(words.filter(w => /small business/i.test(w))).toEqual([])
+  })
+
+  it('writes FIGGO in capitals', () => {
+    expect(words.filter(w => /\bfiggo\b/i.test(w) && !/\bFIGGO\b/.test(w))).toEqual([])
+  })
+
+  it('stays out of the directory and marketplace, which are not in the agreed scope', () => {
+    expect(words.filter(w => /directory|marketplace|discover (amazing )?businesses|explore businesses/i.test(w))).toEqual([])
+  })
+
+  it('says for each feature whether it is available yet', () => {
+    for (const f of FEATURES) expect(Object.keys(STATUS_LABEL)).toContain(f.status)
+    expect(new Set(FEATURES.map(f => f.key)).size).toBe(FEATURES.length)
+  })
+
+  it('describes the product in the future tense while nothing is available', () => {
+    if (FEATURES.every(f => f.status === 'coming_soon')) expect(HERO.body).toMatch(/\bwill\b/)
+  })
+
+  it('introduces the demo video as a concept preview while nothing is available', () => {
+    if (FEATURES.every(f => f.status === 'coming_soon')) {
+      expect(DEMO.note).toMatch(/concept preview/i)
+      expect(DEMO.note).toMatch(/in development/i)
+      expect(DEMO.label).toMatch(/concept preview/i)
+    }
+  })
+})
+
+describe('the landing page links', () => {
+  it('lead only to pages that exist', () => {
+    for (const link of [HERO.primary, CLOSING.cta]) expect(KNOWN_PAGES).toContain(link.to)
+  })
+
+  it('jump only to sections the page has', () => {
+    const sections = ['#how-it-works', '#features', '#faq']
+    for (const link of [...NAV, HERO.secondary]) expect(sections).toContain(link.href)
+  })
+
+  it('has content in every section', () => {
+    for (const list of [BUSINESS_TYPES, STEPS, FEATURES, TRUST, FAQ]) expect(list.length).toBeGreaterThan(0)
+  })
+})
