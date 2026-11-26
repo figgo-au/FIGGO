@@ -89,3 +89,26 @@ def test_an_approved_post_publishes_with_dry_run_to_a_s_own_linked_account(world
     assert row["zernio_account_id"] == "test-account" and row["status"] == "published"
     assert row["zernio_post_id"] == f"dry-figgo-{post['id']}-instagram" and row["published_at"] and row["attempts"] == 1
     assert a.post(f"/api/posts/{post['id']}/publish", json={}).status_code == 409    # published once
+
+
+def test_a_processing_post_is_checked_back_and_lands_on_the_real_database(world, post, monkeypatch):
+    # The publisher is FAKED: it answers "processing", then "published" when asked again.
+    from publishing import flow
+    from publishing.base import PROCESSING, PUBLISHED, Publisher, Result
+
+    class Slow(Publisher):
+        def publish(self, **kw):
+            return Result(status=PROCESSING, external_id="zp-slow")
+
+        def refresh(self, *, platform, external_id):
+            return Result(status=PUBLISHED, external_id=external_id, url="https://www.instagram.com/p/slow/")
+    monkeypatch.setattr(flow, "get_publisher", lambda: Slow())
+    a = world.a.client
+    a.post(f"/api/posts/{post['id']}/approve")
+    assert a.post(f"/api/posts/{post['id']}/publish", json={"platforms": ["instagram"]}).json()["status"] == "publishing"
+    assert a.get(f"/api/posts/{post['id']}").json()["status"] == "publishing"           # checked under 10 s ago
+    with db.connection() as conn:
+        conn.execute("UPDATE figgo.post_publications SET updated_at = now() - interval '11 seconds'"
+                     " WHERE post_id = %s", (post["id"],))
+    shown = a.get(f"/api/posts/{post['id']}").json()
+    assert shown["status"] == "published" and shown["publications"][0]["url"] == "https://www.instagram.com/p/slow/"

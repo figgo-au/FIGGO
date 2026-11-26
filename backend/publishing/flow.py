@@ -15,7 +15,7 @@ one key per platform, the rollup), without its calendar or the shared-account fa
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import connections
 import posts
@@ -26,6 +26,8 @@ log = logging.getLogger(__name__)
 
 PLATFORMS = ("instagram", "facebook")
 MAX_ATTEMPTS = 5
+CHECK_EVERY = timedelta(seconds=10)   # how often a post still processing is asked about
+STALE = timedelta(minutes=10)         # a post "publishing" this long, with nothing to ask about, was cut off
 NAMES = {"instagram": "Instagram", "facebook": "Facebook"}
 
 
@@ -79,6 +81,44 @@ def publish(business_id: str, post_id: str, platforms: list[str] | None) -> dict
         if outcome != posts.PUBLISHING:
             posts.finish(business_id, post_id, outcome)
     return _shown(business_id, post_id)
+
+
+def refresh(business_id: str, post: dict) -> dict:
+    """Bring a post that is publishing up to date, and return it. A platform still
+    processing at the provider is asked again (at most every CHECK_EVERY); once none is,
+    the post lands as published, partial or failed. A post left publishing for STALE with
+    nothing to ask about was cut off mid-publish (the server stopped): it lands too, so the
+    owner can retry, and the same keys make a retry safe if a platform did go out."""
+    if post["status"] != posts.PUBLISHING:
+        return post
+    now = datetime.now(timezone.utc)
+    rows = posts.publications(business_id, [post["id"]])[post["id"]]
+    waiting = [r for r in rows if r["status"] == PROCESSING and r.get("zernio_post_id")]
+    if waiting:
+        due = [r for r in waiting if not r.get("updated_at") or now - r["updated_at"] >= CHECK_EVERY]
+        if not due:
+            return post
+        publisher = get_publisher()
+        for r in due:
+            got = publisher.refresh(platform=r["platform"], external_id=r["zernio_post_id"])
+            changes = {"status": got.status, "platform_post_url": got.url or r.get("platform_post_url"),
+                       "last_error": got.error}
+            if got.status == PUBLISHED:
+                changes["published_at"] = now
+            posts.save_publication(business_id, post["id"], r["platform"], {**_kept(r), **changes})
+        rows = posts.publications(business_id, [post["id"]])[post["id"]]
+    elif post.get("updated_at") and now - post["updated_at"] < STALE:
+        return post                       # another request is publishing it right now
+    outcome = overall({r["platform"]: r["status"] for r in rows})
+    if outcome == posts.PUBLISHING:
+        return post
+    return posts.finish(business_id, post["id"], outcome) or posts.get(business_id, post["id"])
+
+
+def _kept(row: dict) -> dict:
+    """A publication's columns as stored, to write it back with a few changed."""
+    return {k: row.get(k) for k in ("zernio_account_id", "zernio_post_id", "status", "platform_post_url",
+                                    "media_url", "media_uploaded_at", "last_error", "published_at")}
 
 
 def overall(results: dict[str, str]) -> str:

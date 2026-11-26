@@ -57,6 +57,8 @@ def no_real_zernio(monkeypatch):
         raise AssertionError(f"a test tried to call the real Zernio: {method} {url}")
 
     monkeypatch.setattr(zernio, "_send", refuse)
+    # The upload to Zernio's storage (publishing) has its own door: refused too.
+    monkeypatch.setattr(zernio, "_put", lambda url, data, content_type: refuse("PUT", url))
 
 
 @pytest.fixture(autouse=True)

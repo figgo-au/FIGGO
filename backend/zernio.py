@@ -43,10 +43,13 @@ class ZernioError(Exception):
     usable answer (not set up, unreachable, or an answer we couldn't read). The message is
     for us and the logs; the endpoints decide what the customer is told."""
 
-    def __init__(self, status: int, message: str, details: dict | None = None) -> None:
+    def __init__(self, status: int, message: str, details: dict | None = None,
+                 code: str | None = None, said: str = "") -> None:
         super().__init__(message)
         self.status = status
         self.details = details or {}      # Zernio's "details" on a refusal, e.g. existingProfileId
+        self.code = code                  # Zernio's error code, when it sends one (not always)
+        self.said = said                  # Zernio's own words, for the log and for map_error
 
 
 PLATFORMS = ("instagram", "facebook")
@@ -97,11 +100,16 @@ def _call(method: str, path: str, *, params: dict | None = None,
         log.warning("Zernio %s %s: %s. Zernio said: %s", method, path, meaning,
                     response.text[:300])
         try:
-            details = (response.json() or {}).get("details")
+            body = response.json()
         except ValueError:
-            details = None
-        raise ZernioError(response.status_code, meaning,
-                          details if isinstance(details, dict) else None)
+            body = None
+        body = body if isinstance(body, dict) else {}
+        details = body.get("details")
+        error = body.get("error")
+        code = body.get("code") or (error.get("code") if isinstance(error, dict) else None)
+        said = body.get("message") or (error.get("message") if isinstance(error, dict) else error) or ""
+        raise ZernioError(response.status_code, meaning, details if isinstance(details, dict) else None,
+                          code=str(code) if code else None, said=str(said))
     try:
         return response.json() if response.content else {}
     except ValueError as exc:
@@ -241,3 +249,40 @@ def _profile_of(account: dict) -> str | None:
     # a plain id in places; accept either.
     profile = account.get("profileId")
     return profile.get("_id") if isinstance(profile, dict) else profile
+
+
+# --- Publishing (prototype M6) ------------------------------------------------------------
+# The four calls Kalam's live test of 22 Sep used (old:v1/docs/PUBLISHING.md): presign,
+# upload, post with publishNow, and read the post back while it is processing.
+
+def presign(filename: str, content_type: str, size: int) -> tuple[str, str]:
+    """Where to upload a file for a post: (upload address, Zernio's public address for it)."""
+    got = _call("POST", "/media/presign", json={"filename": filename, "contentType": content_type, "size": size})
+    upload_url, public_url = got.get("uploadUrl"), got.get("publicUrl")
+    if not upload_url or not public_url:
+        raise ZernioError(0, "Zernio didn't send an upload address")
+    return upload_url, public_url
+
+
+def _put(url: str, data: bytes, content_type: str) -> httpx.Response:
+    """The upload itself, to Zernio's storage. Deliberately NOT _send: our API key must never
+    go to the storage address. Tests replace this with a fake."""
+    return httpx.put(url, content=data, headers={"Content-Type": content_type}, timeout=60)
+
+
+def upload(upload_url: str, data: bytes, content_type: str) -> None:
+    try:
+        response = _put(upload_url, data, content_type)
+    except httpx.HTTPError as exc:
+        raise ZernioError(0, f"could not upload to Zernio: {exc}") from exc
+    if response.status_code >= 400:
+        raise ZernioError(response.status_code, f"Zernio's storage refused the upload ({response.status_code})")
+
+
+def create_post(body: dict, key: str) -> dict:
+    """POST /v1/posts with our key, so a repeat within 24 hours returns the first post."""
+    return _call("POST", "/posts", json=body, headers={"Idempotency-Key": key})
+
+
+def get_post(post_id: str) -> dict:
+    return _call("GET", f"/posts/{quote(post_id, safe='')}")

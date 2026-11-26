@@ -22,9 +22,13 @@ def get_publisher() -> Publisher:
     global _dryrun
     choice = config.PUBLISHER
     if choice == "zernio":
-        # M6 step 4 brings the Zernio publisher. Until then, refusing is the safe answer:
-        # quietly dry-running would show posts as published that never went out.
-        raise PublisherUnavailable("Zernio publishing isn't built yet (M6 step 4)")
+        import zernio
+        if not zernio.is_configured():
+            # Refusing is the safe answer: quietly dry-running would show posts as
+            # published that never went out.
+            raise PublisherUnavailable("PUBLISHER=zernio but ZERNIO_API_KEY isn't set")
+        from publishing.zernio import ZernioPublisher
+        return ZernioPublisher()
     if choice not in ("", "dryrun"):
         log.warning("PUBLISHER=%r isn't a publisher we know: nothing will be posted (dry run)", choice)
     if _dryrun is None:

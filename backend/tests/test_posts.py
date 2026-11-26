@@ -9,7 +9,7 @@ through FastAPI's dependency_overrides (test_business.py tests the real ones).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -97,6 +97,7 @@ class Table:
             return None
         row["status"] = posts.PUBLISHING
         row["attempts"] += 1
+        row["updated_at"] = datetime.now(timezone.utc)
         return dict(row)
 
     def finish(self, business_id, post_id, status):
@@ -104,13 +105,14 @@ class Table:
         if not row or row["status"] != posts.PUBLISHING:
             return None
         row["status"] = status
+        row["updated_at"] = datetime.now(timezone.utc)
         return dict(row)
 
     def save_publication(self, business_id, post_id, platform, row):
         assert (business_id, post_id) in self.posts              # the database's foreign key
         full = {"platform": platform, "zernio_post_id": None, "status": posts.P_PENDING,
                 "platform_post_url": None, "media_url": None, "media_uploaded_at": None,
-                "last_error": None, "published_at": None, **row}
+                "last_error": None, "published_at": None, **row, "updated_at": datetime.now(timezone.utc)}
         kept = [r for r in self.publications.get((business_id, post_id), []) if r["platform"] != platform]
         self.publications[(business_id, post_id)] = sorted(kept + [full], key=lambda r: r["platform"])
         return dict(full)
@@ -400,6 +402,8 @@ class FakePublisher(Publisher):
     def __init__(self):
         self.sent: list[dict] = []
         self.answers: dict[str, object] = {}          # platform -> Result, or an exception to raise
+        self.later: dict[str, Result] = {}            # platform -> what a check finds later
+        self.asked: list[tuple] = []
 
     def publish(self, *, platform, account_id, caption, media, key, media_url=None):
         self.sent.append({"platform": platform, "account_id": account_id, "caption": caption,
@@ -411,7 +415,9 @@ class FakePublisher(Publisher):
         return answer
 
     def refresh(self, *, platform, external_id):
-        return Result(status=PUBLISHED, external_id=external_id)
+        self.asked.append((platform, external_id))
+        return self.later.get(platform, Result(status=PUBLISHED, external_id=external_id,
+                                               url=f"https://{platform}.example/p/later"))
 
 
 @pytest.fixture
@@ -558,9 +564,10 @@ def test_an_unknown_publisher_setting_still_posts_nothing(monkeypatch):
     assert publishing.get_publisher().name == "dryrun"
 
 
-def test_zernio_publishing_before_it_exists_refuses_rather_than_pretending(client, table, monkeypatch):
+def test_zernio_publishing_without_its_key_refuses_rather_than_pretending(client, table, monkeypatch):
     post = approved(client)
     monkeypatch.setattr(config, "PUBLISHER", "zernio")
+    monkeypatch.setattr(config, "ZERNIO_API_KEY", "")
     r = publish(client, post, ["instagram"])
     assert r.status_code == 503 and table.posts[(WREN, post["id"])]["status"] == "approved"
 
@@ -595,3 +602,104 @@ def test_a_developer_s_publisher_setting_never_reaches_the_tests():
                           "tests/test_posts.py", "-k", "test_the_default_is_dry_run_and_nothing_leaves_the_server"],
                          cwd=backend, capture_output=True, text=True, env={**os.environ, "PUBLISHER": "zernio"})
     assert run.returncode == 0 and "1 passed" in run.stdout, run.stdout[-600:]
+
+
+# --- 7. Checking back on a post still processing (M6 step 4) ---------------------------------
+
+def processing(client, publisher, table, platforms=("instagram",)):
+    """An approved post whose platforms all answered "processing", their last check 11 s ago."""
+    post = approved(client)
+    for p in platforms:
+        publisher.answers[p] = Result(status=PROCESSING, external_id=f"zp-{p}")
+    publish(client, post, list(platforms))
+    for row in table.publications[(WREN, post["id"])]:
+        row["updated_at"] = datetime.now(timezone.utc) - flow.CHECK_EVERY - timedelta(seconds=1)
+    return post
+
+
+def test_viewing_a_processing_post_checks_back_and_lands_it(client, publisher, table):
+    post = processing(client, publisher, table)
+    shown = client.get(f"/api/posts/{post['id']}").json()
+    assert shown["status"] == "published" and publisher.asked == [("instagram", "zp-instagram")]
+    assert shown["publications"][0]["url"] == "https://instagram.example/p/later"
+    assert table.publications[(WREN, post["id"])][0]["published_at"] is not None
+
+
+def test_checks_are_at_most_every_ten_seconds(client, publisher, table):
+    post = processing(client, publisher, table)
+    publisher.later["instagram"] = Result(status=PROCESSING, external_id="zp-instagram")
+    client.get(f"/api/posts/{post['id']}")
+    client.get(f"/api/posts/{post['id']}")                    # straight after: not asked again
+    assert len(publisher.asked) == 1
+    assert client.get(f"/api/posts/{post['id']}").json()["status"] == "publishing"
+
+
+def test_a_platform_found_failed_later_makes_the_post_partial(client, publisher, table):
+    post = processing(client, publisher, table, ("instagram", "facebook"))
+    publisher.later["facebook"] = Result(status=FAILED, error="Facebook didn't accept the post.")
+    shown = client.get(f"/api/posts/{post['id']}").json()
+    assert shown["status"] == "partial"
+    assert {p["platform"]: p["status"] for p in shown["publications"]} == {"instagram": "published", "facebook": "failed"}
+
+
+def test_a_post_cut_off_mid_publish_lands_after_ten_minutes_so_it_can_be_retried(client, publisher, table):
+    post = approved(client)
+    row = table.posts[(WREN, post["id"])]
+    row.update(status=posts.PUBLISHING, updated_at=datetime.now(timezone.utc) - timedelta(minutes=5))
+    assert client.get(f"/api/posts/{post['id']}").json()["status"] == "publishing"     # maybe still going
+    row["updated_at"] = datetime.now(timezone.utc) - flow.STALE - timedelta(seconds=1)
+    assert client.get(f"/api/posts/{post['id']}").json()["status"] == "failed"
+    assert publish(client, post, ["instagram"]).json()["status"] == "published"      # and retried, same key
+    assert publisher.sent[-1]["key"] == f"figgo-{post['id']}-instagram"
+
+
+def test_a_post_not_publishing_is_never_checked(client, publisher):
+    post = approved(client)
+    client.get(f"/api/posts/{post['id']}")
+    assert publisher.asked == []
+
+
+def test_if_publishing_can_t_run_the_post_still_shows(client, publisher, table, monkeypatch):
+    post = processing(client, publisher, table)
+
+    def unavailable():
+        raise publishing.PublisherUnavailable("no key")
+    monkeypatch.setattr(flow, "get_publisher", unavailable)
+    r = client.get(f"/api/posts/{post['id']}")
+    assert r.status_code == 200 and r.json()["status"] == "publishing"
+
+
+def test_with_publisher_zernio_the_route_publishes_through_zernio_s_calls(client, table, files, monkeypatch):
+    # The whole path: route -> flow -> ZernioPublisher -> zernio.py, with Zernio FAKED.
+    import io
+
+    import httpx
+    from PIL import Image
+
+    import zernio
+    picture = io.BytesIO()
+    Image.new("RGB", (800, 1000), (10, 20, 30)).save(picture, "JPEG")
+    files.files[f"{WREN}/{PRODUCT}/{PHOTO}.jpg"] = picture.getvalue()
+    calls = []
+
+    def fake_send(method, url, *, params=None, json=None, headers=None):
+        path = url.removeprefix(zernio.BASE_URL)
+        calls.append((method, path, json, headers))
+        if path == "/media/presign":
+            return httpx.Response(200, json={"uploadUrl": "https://up.example/x", "publicUrl": "https://media.example/x.jpg"})
+        if path == "/posts":
+            platform = json["platforms"][0]["platform"]
+            return httpx.Response(201, json={"post": {"_id": f"zp-{platform}", "status": "published", "platforms": [
+                {"platform": platform, "status": "published", "platformPostUrl": f"https://{platform}.com/p/1"}]}})
+        return httpx.Response(404, json={})
+    monkeypatch.setattr(zernio, "_send", fake_send)
+    monkeypatch.setattr(zernio, "_put", lambda url, data, content_type: httpx.Response(200))
+    monkeypatch.setattr(config, "PUBLISHER", "zernio")
+    post = approved(client)
+    shown = publish(client, post, ["instagram", "facebook"]).json()
+    assert shown["status"] == "published"
+    assert {p["platform"]: p["url"] for p in shown["publications"]} == {
+        "instagram": "https://instagram.com/p/1", "facebook": "https://facebook.com/p/1"}
+    posted = [c for c in calls if c[1] == "/posts"]
+    assert [(c[2]["platforms"][0]["accountId"], c[3]["Idempotency-Key"]) for c in posted] == [
+        ("wren-ig", f"figgo-{post['id']}-instagram"), ("wren-fb", f"figgo-{post['id']}-facebook")]

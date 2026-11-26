@@ -762,7 +762,14 @@ def list_posts(business_id: Business, product_id: uuid.UUID | None = None) -> di
 
 @app.get("/api/posts/{post_id}")
 def view_post(post_id: uuid.UUID, business_id: Business) -> dict:
-    return _shown_post(business_id, _post_or_404(business_id, post_id))
+    """One post. While it is publishing, this also checks with the provider (at most every
+    10 s per platform), so the screen polling it sees it land."""
+    post = _post_or_404(business_id, post_id)
+    try:
+        post = publishing_flow.refresh(business_id, post)
+    except publishing.PublisherUnavailable as exc:
+        log.error("a post is publishing but publishing can't run: %s", exc)
+    return _shown_post(business_id, post)
 
 
 @app.patch("/api/posts/{post_id}")
