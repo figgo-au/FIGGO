@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ImageOff, Plus } from 'lucide-react'
-import { AppLayout } from '@/components/AppLayout'
+import { ImageOff, Package, Plus } from 'lucide-react'
+import { EmptyState, Loading, Notice, PageHeader } from '@/components/app/page'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { Pill } from '@/components/ui/pill'
+import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
-import { availabilityLabel, type Product } from '@/lib/products'
+import { AVAILABILITY_TONE, availabilityLabel, type Product } from '@/lib/products'
 
 // The Products tab (FIGG-11): the business's catalogue, newest first.
 
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; products: Product[] }
 
 export function ProductsPage() {
-  return <AppLayout>{() => <ProductList />}</AppLayout>
+  return <ProductList />
 }
 
 function ProductList() {
@@ -28,33 +30,29 @@ function ProductList() {
   }, [])
 
   const addButton = (
-    <Link to="/products/new" className={buttonVariants({ className: 'h-10 px-4' })}>
-      <Plus aria-hidden />Add product
+    <Link to="/products/new" className={buttonVariants()}>
+      <Plus aria-hidden="true" />Add product
     </Link>
   )
+  const hasProducts = load.kind === 'ready' && load.products.length > 0
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-[-0.02em]">Products</h1>
-        {load.kind === 'ready' && load.products.length > 0 && addButton}
-      </div>
+      <PageHeader title="Products"
+        description={`What you sell. ${brand.name} writes each one's listing from the details you give it.`}
+        actions={hasProducts && addButton} />
 
-      {load.kind === 'loading' && <p className="mt-6 text-muted-foreground">Loading your products…</p>}
-      {load.kind === 'failed' && <p role="alert" className="mt-6 text-destructive">{load.message}</p>}
+      {load.kind === 'loading' && <Loading label="Loading your products…" cards={3} />}
+      {load.kind === 'failed' && <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>}
 
       {load.kind === 'ready' && load.products.length === 0 && (
-        <div className="mt-6 rounded-xl border bg-card p-8 text-center">
-          <h2 className="font-medium">No products yet</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Add what you sell. FIGGO can then polish the listing and post it for you.
-          </p>
-          <div className="mt-4 flex justify-center">{addButton}</div>
-        </div>
+        <EmptyState icon={Package} title="No products yet" action={addButton}>
+          Add what you sell. {brand.name} can then polish the listing and post it for you.
+        </EmptyState>
       )}
 
-      {load.kind === 'ready' && load.products.length > 0 && (
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {hasProducts && (
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-5 md:grid-cols-3">
           {load.products.map(p => <li key={p.id}><ProductCard product={p} /></li>)}
         </ul>
       )}
@@ -67,19 +65,22 @@ function ProductCard({ product }: { product: Product }) {
   const availability = availabilityLabel(product.availability)
   return (
     <Link to={`/products/${product.id}`}
-      className="block overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring">
-      <div className="grid aspect-[4/3] place-items-center bg-muted">
+      className="group flex h-full items-center gap-4 overflow-hidden rounded-3xl border bg-card p-3 shadow-soft transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block sm:p-0 sm:hover:-translate-y-1">
+      {/* Phones: a small square photo beside the words. Wider: the photo across the top. */}
+      <div className="grid size-22 shrink-0 place-items-center overflow-hidden rounded-2xl bg-muted sm:aspect-[4/3] sm:size-auto sm:rounded-none">
         {photo
-          ? <img src={`/api/products/${product.id}/photos/${photo.id}`} alt="" className="size-full object-cover" />
-          : <ImageOff aria-hidden className="size-6 text-muted-foreground" />}
+          ? <img src={`/api/products/${product.id}/photos/${photo.id}`} alt="" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          : <ImageOff aria-hidden="true" className="size-7 text-muted-foreground" />}
       </div>
-      <div className="space-y-1 p-4">
-        <p className="font-medium">{product.name}</p>
-        <p className="text-sm text-muted-foreground">{product.category}</p>
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          {product.price_text && <span>{product.price_text}</span>}
-          {availability && <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{availability}</span>}
-        </p>
+      <div className="min-w-0 flex-1 sm:p-5">
+        <p className="font-display text-base leading-snug font-semibold sm:text-lg">{product.name}</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{product.category}</p>
+        {(product.price_text || availability) && (
+          <p className="mt-2 flex flex-wrap items-center gap-2 sm:mt-3">
+            {product.price_text && <span className="font-medium">{product.price_text}</span>}
+            {availability && product.availability && <Pill tone={AVAILABILITY_TONE[product.availability]}>{availability}</Pill>}
+          </p>
+        )}
       </div>
     </Link>
   )

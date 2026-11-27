@@ -158,6 +158,28 @@
   transform: none;
 }
 
+/* The app: each page fades up a little as you move to it, and the phone sheet rises. */
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px) }
+  to { opacity: 1; transform: none }
+}
+@keyframes slide-up {
+  from { transform: translateY(100%) }
+  to { transform: none }
+}
+@keyframes fade-in {
+  from { opacity: 0 }
+  to { opacity: 1 }
+}
+.page-enter { animation: page-enter 300ms ease-out both; }
+.slide-up { animation: slide-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* The business's initial: deep green to fig in both themes (white on it is 6.8:1 or more). */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, var(--figgo-green), var(--figgo-fig));
+}
+.fade-in { animation: fade-in 250ms ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
   /* Shown straight away rather than faded in, and nothing keeps moving. */
   .reveal { opacity: 1; transform: none; }

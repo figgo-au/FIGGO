@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
+import { Check, LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
 import { textareaClass } from '@/components/FormField'
+import { Notice, Panel } from '@/components/app/page'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -59,9 +61,9 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
   }
 
   return (
-    <section aria-labelledby="listing" className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
-      <h2 id="listing" className="font-medium">Listing</h2>
-      {error && <p role="alert" className="rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{error}</p>}
+    <Panel id="listing" title="Listing">
+      <div className="space-y-4">
+      {error && <Notice>{error}</Notice>}
 
       {mode.kind === 'view' && !saved && (
         <>
@@ -70,8 +72,8 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
             you’ve told us, and you check it before anything is saved.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button className="h-10 px-4" onClick={() => void write(false)}><Sparkles aria-hidden />Enhance with AI</Button>
-            <Button variant="outline" className="h-10 px-4"
+            <Button onClick={() => void write(false)}><Sparkles aria-hidden />Enhance with AI</Button>
+            <Button variant="outline"
               onClick={() => setMode({ kind: 'editing', draft: EMPTY, missing: [], fromAi: false })}>
               Write it myself
             </Button>
@@ -83,11 +85,11 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
         <>
           <ListingText listing={saved} />
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="h-10 px-4"
+            <Button variant="outline"
               onClick={() => setMode({ kind: 'editing', draft: saved, missing: [], fromAi: false })}>
               Edit listing
             </Button>
-            <Button variant="outline" className="h-10 px-4" onClick={() => void write(false)}>
+            <Button variant="outline" onClick={() => void write(false)}>
               <Sparkles aria-hidden />Write it again with AI
             </Button>
           </div>
@@ -106,18 +108,18 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
           <p className="text-sm">To write a good listing, a few more details would help:</p>
           <ul className="space-y-2">
             {mode.missing.map((m, i) => (
-              <li key={i} className="rounded-md bg-muted px-3 py-2 text-sm">
+              <li key={i} className="rounded-2xl bg-muted px-4 py-2.5 text-sm">
                 {m.question} <span className="text-muted-foreground">({missingLabel(m.field)})</span>
               </li>
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">Everything you’ve entered is kept.</p>
           <div className="flex flex-wrap gap-2">
-            <Link to={`/products/${product.id}/edit`} className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/80">
+            <Link to={`/products/${product.id}/edit`} className={buttonVariants()}>
               Add these details
             </Link>
-            <Button variant="outline" className="h-10 px-4" onClick={() => void write(true)}>Write it anyway</Button>
-            <Button variant="ghost" className="h-10 px-3" onClick={() => setMode({ kind: 'view' })}>Cancel</Button>
+            <Button variant="outline" onClick={() => void write(true)}>Write it anyway</Button>
+            <Button variant="ghost" onClick={() => setMode({ kind: 'view' })}>Cancel</Button>
           </div>
         </div>
       )}
@@ -126,17 +128,22 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
         <ListingEditor key={mode.fromAi ? 'ai' : 'own'} initial={mode.draft} missing={mode.missing} fromAi={mode.fromAi}
           saving={saving} onSave={d => void save(d)} onCancel={() => setMode({ kind: 'view' })} />
       )}
-    </section>
+      </div>
+    </Panel>
   )
 }
 
 function ListingText({ listing }: { listing: Draft }) {
   return (
     <div className="space-y-2">
-      {listing.tagline && <p className="text-lg font-medium">{listing.tagline}</p>}
-      {listing.description && <p className="whitespace-pre-line">{listing.description}</p>}
+      {listing.tagline && <p className="font-display text-xl leading-snug font-semibold">{listing.tagline}</p>}
+      {listing.description && <p className="leading-relaxed whitespace-pre-line">{listing.description}</p>}
       {listing.highlights.length > 0 && (
-        <ul className="list-disc space-y-1 pl-5">{listing.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>
+        <ul className="space-y-1.5">
+          {listing.highlights.map((h, i) => (
+            <li key={i} className="flex gap-2"><Check aria-hidden className="mt-1 size-4 shrink-0 text-leaf-ink" />{h}</li>
+          ))}
+        </ul>
       )}
     </div>
   )
@@ -153,14 +160,14 @@ function ListingEditor({ initial, missing, fromAi, saving, onSave, onCancel }: {
   return (
     <div className="space-y-4">
       {fromAi && (
-        <p className="rounded-md bg-muted px-3 py-2 text-sm">
+        <Notice tone="attention" icon={Sparkles}>
           Check it before saving: the AI only used what you told us, but you know your product best.
           Change anything you like.
-        </p>
+        </Notice>
       )}
       <div className="space-y-2">
         <label htmlFor="tagline" className="text-sm font-medium">Tagline</label>
-        <Input id="tagline" value={draft.tagline} maxLength={120} className="h-10"
+        <Input id="tagline" value={draft.tagline} maxLength={120}
           onChange={e => setDraft(d => ({ ...d, tagline: e.target.value }))} />
       </div>
       <div className="space-y-2">
@@ -172,17 +179,17 @@ function ListingEditor({ initial, missing, fromAi, saving, onSave, onCancel }: {
         <legend className="text-sm font-medium">Highlights</legend>
         {draft.highlights.map((h, i) => (
           <div key={i} className="flex gap-2">
-            <Input aria-label={`Highlight ${i + 1}`} value={h} maxLength={200} className="h-10" onChange={e => setHighlight(i, e.target.value)} />
+            <Input aria-label={`Highlight ${i + 1}`} value={h} maxLength={200} onChange={e => setHighlight(i, e.target.value)} />
             <button type="button" aria-label={`Remove highlight ${i + 1}`}
               onClick={() => setDraft(d => ({ ...d, highlights: d.highlights.filter((_, n) => n !== i) }))}
-              className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+              className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'size-10' })}>
               <X aria-hidden className="size-4" />
             </button>
           </div>
         ))}
         {draft.highlights.length < 8 && (
           <button type="button" onClick={() => setDraft(d => ({ ...d, highlights: [...d.highlights, ''] }))}
-            className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-brand hover:underline">
+            className={buttonVariants({ variant: 'link' })}>
             <Plus aria-hidden className="size-4" />Add a highlight
           </button>
         )}
@@ -193,11 +200,11 @@ function ListingEditor({ initial, missing, fromAi, saving, onSave, onCancel }: {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button className="h-10 px-5" disabled={saving || !(draft.tagline.trim() || draft.description.trim())}
+        <Button disabled={saving || !(draft.tagline.trim() || draft.description.trim())}
           onClick={() => onSave(draft)}>
           {saving ? 'Saving…' : 'Save listing'}
         </Button>
-        <Button variant="ghost" className="h-10 px-3" onClick={onCancel}>Cancel</Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   )

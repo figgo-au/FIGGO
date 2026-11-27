@@ -13,6 +13,7 @@ what the person is told, and Supabase's own wording never reaches the screen unc
 from __future__ import annotations
 
 import logging
+import threading
 from urllib.parse import quote
 
 import httpx
@@ -45,6 +46,28 @@ def is_configured() -> bool:
     return bool(config.SUPABASE_URL and config.SUPABASE_ANON_KEY)
 
 
+# One client for the whole server, so its connections to Supabase stay open and are reused.
+# Every request behind login asks Supabase who is logged in (`user` below), and opening a
+# new secure connection each time costs several extra trips: measured 7 Nov from Kalam's
+# machine, about 1 second a check on a new connection against 0.3 seconds on a reused one.
+# An unused connection is kept for a minute (the library's default is 5 seconds, too short
+# for someone clicking between pages). Made on first use, not at import, like db.py's pool.
+KEEP_IDLE_SECONDS = 60
+_client: httpx.Client | None = None
+_client_lock = threading.Lock()
+
+
+def _http() -> httpx.Client:
+    global _client
+    with _client_lock:                     # two first requests at once make one client
+        if _client is None:
+            # The library's usual caps, with only the idle time changed.
+            limits = httpx.Limits(max_connections=100, max_keepalive_connections=20,
+                                  keepalive_expiry=KEEP_IDLE_SECONDS)
+            _client = httpx.Client(timeout=TIMEOUT_SECONDS, limits=limits)
+        return _client
+
+
 def _send(url: str, payload: dict | None, token: str | None = None) -> httpx.Response:
     """The one network call: POST the payload, or GET when there is none. `token` is a
     signed-in person's access token, for calls about them. Tests replace this with a
@@ -53,8 +76,8 @@ def _send(url: str, payload: dict | None, token: str | None = None) -> httpx.Res
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if payload is None:
-        return httpx.get(url, timeout=TIMEOUT_SECONDS, headers=headers)
-    return httpx.post(url, json=payload, timeout=TIMEOUT_SECONDS, headers=headers)
+        return _http().get(url, headers=headers)
+    return _http().post(url, json=payload, headers=headers)
 
 
 def _reason(response: httpx.Response) -> tuple[str, str]:
