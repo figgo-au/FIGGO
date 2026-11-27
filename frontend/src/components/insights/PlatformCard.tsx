@@ -1,9 +1,11 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
+import { StatTile } from '@/components/app/page'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import { PostPreview } from '@/components/insights/PostPreview'
+import { buttonVariants } from '@/components/ui/button-variants'
 import {
   PLATFORM_LABEL, accountHeading, accountRows, cardStatus, delayedNote, freshnessLine,
   groupLine, hasPosts, showsAccount, showsGroups, stageRows,
@@ -29,7 +31,7 @@ export function PlatformCard({ card, period, search, onChoosePeriod }:
 
   return (
     <section aria-labelledby={headingId}
-      className="flex flex-col rounded-3xl border bg-card p-5 shadow-[0_1px_2px_rgb(14_77_60/0.05),0_12px_32px_-16px_rgb(14_77_60/0.25)] sm:p-7">
+      className="flex flex-col rounded-3xl border bg-card p-5 shadow-soft sm:p-7">
       <header className="flex items-start gap-3">
         <PlatformIcon platform={card.platform} />
         <div className="min-w-0">
@@ -108,7 +110,7 @@ export function PlatformCard({ card, period, search, onChoosePeriod }:
 
       {hasPosts(card) && (
         <Link to={withPeriod(`/insights/${card.platform}`, search)}
-          className="mt-6 inline-flex items-center gap-2 self-start rounded-full border border-primary/25 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          className={buttonVariants({ variant: 'outline', className: 'mt-6 self-start' })}>
           See {name} posts <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       )}
@@ -126,15 +128,13 @@ export function ChoosePeriod({ onClick }: { onClick: () => void }) {
   )
 }
 
+// Two numbers a row, three when the card has room (its own width, not the screen's).
 function Tiles({ rows }: { rows: Row[] }) {
   return (
-    <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {rows.map(row => (
-        <div key={row.key} className="rounded-2xl bg-background px-4 py-3.5">
-          <dt className="text-sm text-muted-foreground">{row.label}</dt>
-          <dd className="mt-0.5 font-display text-3xl font-semibold tracking-tight">{row.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="@container">
+      <dl className="mt-3 grid grid-cols-2 gap-3 @[26rem]:grid-cols-3">
+        {rows.map(row => <StatTile key={row.key} label={row.label} value={row.value} />)}
+      </dl>
+    </div>
   )
 }

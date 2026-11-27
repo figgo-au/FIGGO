@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogOut, Menu, X } from 'lucide-react'
+import { ArrowRight, LogOut, Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { brand } from '@/config/brand'
+import { APP_HOME } from '@/config/nav'
 import { NAV } from '@/content/landing'
 import { api } from '@/lib/api'
 
-// Who is logged in, from GET /api/auth/me (401 when nobody is). Login (FIG-6) brings people
-// back to this page, so it says who they are, as the old home page did.
+// Who is logged in, from GET /api/auth/me (401 when nobody is). Logged in, the header offers
+// the way into the app instead of "Log in" and "Get started" (Kalam, 7 Nov).
 type Me = { email: string; name: string }
 
 const solidPill = buttonVariants()
@@ -33,10 +34,12 @@ export function LandingHeader() {
 
   const account = me === undefined ? null : me ? (
     <>
-      <span className="text-sm text-muted-foreground">Logged in as <strong className="text-foreground">{me.name || me.email}</strong></span>
-      <button type="button" onClick={() => void logOut()} className={outlinePill}>
+      <button type="button" onClick={() => void logOut()} className={outlinePill} title={`Logged in as ${me.name || me.email}`}>
         <LogOut className="size-4" aria-hidden="true" /> Log out
       </button>
+      <Link to={APP_HOME} className={solidPill}>
+        Open {brand.name} <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
     </>
   ) : (
     <>

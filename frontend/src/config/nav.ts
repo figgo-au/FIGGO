@@ -1,0 +1,30 @@
+import { ChartColumn, Link2, Package, type LucideIcon } from 'lucide-react'
+
+// The app's menu (the desktop sidebar, and the bottom tab bar on phones and tablets, which
+// shows the entries without their groups). A new screen that belongs in the menu
+// adds one line here and nothing else (DESIGN.md, "Adding a screen"). Only screens that
+// work are listed: no "coming soon" entries.
+//
+// Groups follow how an owner thinks about the week (the old branch's menu): the people
+// getting in touch, the marketing going out, how it's working, then settings. A group
+// with no title sits at the top.
+
+export type NavItem = { to: string; label: string; icon: LucideIcon }
+export type NavGroup = { title?: string; items: NavItem[] }
+
+export const NAV: NavGroup[] = [
+  { items: [
+    { to: '/products', label: 'Products', icon: Package },
+    { to: '/insights', label: 'Insights', icon: ChartColumn },
+  ] },
+  { title: 'Settings', items: [
+    { to: '/settings/connections', label: 'Connections', icon: Link2 },
+  ] },
+]
+
+// Where logging in lands, and the landing page's way back into the app.
+export const APP_HOME = '/products'
+
+// The logo inside the app goes to the landing page (Kalam, 28 Nov), like the logo on every
+// other page. Logged in, the landing page's header offers the way back into the app.
+export const LOGO_LINK = '/'

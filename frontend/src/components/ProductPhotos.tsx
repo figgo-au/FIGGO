@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import { ImagePlus, LoaderCircle, X } from 'lucide-react'
+import { Panel } from '@/components/app/page'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { Pill } from '@/components/ui/pill'
 import { api } from '@/lib/api'
 import {
   MAX_PHOTOS, PHOTO_TYPES, photoProblem, photoUrl, uploadPhoto, type Photo,
@@ -55,24 +58,21 @@ export function ProductPhotos({ productId, photos: initial, problems: initialPro
   }
 
   return (
-    <section aria-labelledby="photos" className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
-      <div>
-        <h2 id="photos" className="font-medium">Photos</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          One or two clear photos are enough (up to {MAX_PHOTOS}). They’re shown as they are:
-          we only make them smaller and remove the location your phone saves inside them.
-        </p>
-      </div>
+    <Panel id="photos" title="Photos" description={<>
+      One or two clear photos are enough (up to {MAX_PHOTOS}). They’re shown as they are:
+      we only make them smaller and remove the location your phone saves inside them.
+    </>}>
+      <div className="space-y-4">
 
       {photos.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {photos.map((photo, i) => (
-            <li key={photo.id} className="relative overflow-hidden rounded-lg border bg-muted">
+            <li key={photo.id} className="relative overflow-hidden rounded-2xl border bg-muted">
               <img src={photoUrl(productId, photo.id)} alt={i === 0 ? 'Cover photo' : `Photo ${i + 1}`}
                 className="aspect-square w-full object-cover" />
-              {i === 0 && <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-xs">Cover</span>}
+              {i === 0 && <Pill className="absolute top-2 left-2 bg-card/95 text-foreground shadow-sm">Cover</Pill>}
               <button type="button" onClick={() => void remove(photo)} aria-label={`Remove ${i === 0 ? 'the cover photo' : `photo ${i + 1}`}`}
-                className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-background/90 hover:bg-background">
+                className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-card/95 text-foreground shadow-sm hover:bg-card focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-10">
                 <X aria-hidden className="size-4" />
               </button>
             </li>
@@ -81,19 +81,20 @@ export function ProductPhotos({ productId, photos: initial, problems: initialPro
       )}
 
       {problems.length > 0 && (
-        <ul role="alert" className="space-y-1 rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">
+        <ul role="alert" className="space-y-1 rounded-2xl bg-error-soft px-4 py-3 text-sm text-destructive">
           {problems.map((p, i) => <li key={i}>{p}</li>)}
         </ul>
       )}
 
       {photos.length < MAX_PHOTOS && (
-        <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm font-medium hover:bg-muted has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+        <label className={buttonVariants({ variant: 'outline', className: 'cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring' })}>
           {busy ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <ImagePlus aria-hidden className="size-4" />}
           {busy ? 'Adding…' : photos.length ? 'Add more photos' : 'Add photos'}
           <input ref={input} type="file" multiple accept={PHOTO_TYPES.join(',')} disabled={busy}
             onChange={e => void add(e.target.files)} className="sr-only" />
         </label>
       )}
-    </section>
+      </div>
+    </Panel>
   )
 }

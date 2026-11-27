@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { fieldClass } from '@/components/ui/field-class'
 import { Label } from '@/components/ui/label'
 
 // A labelled form field with its hint or its error underneath. The error replaces the hint,
@@ -17,7 +18,6 @@ export function FormField({ id, label, error, hint, children }:
   )
 }
 
-// Plain <select> and <textarea>, looking like the Input component. text-base on phones so
-// iPhones don't zoom in while typing.
-export const selectClass = 'h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm dark:bg-input/30'
-export const textareaClass = 'min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm dark:bg-input/30'
+// Plain <select> and <textarea>, looking like the Input component (components/ui/field-class).
+export const selectClass = `${fieldClass} h-10 pointer-coarse:h-11`
+export const textareaClass = `${fieldClass} min-h-28 py-2.5 leading-relaxed`

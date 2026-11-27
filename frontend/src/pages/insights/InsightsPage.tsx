@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MessageCircle } from 'lucide-react'
-import { InsightsFrame, Loading, Problem } from '@/components/insights/InsightsFrame'
+import { PageHeader } from '@/components/app/page'
+import { DemoBadge, Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PeriodPicker } from '@/components/insights/PeriodPicker'
 import { PlatformCard } from '@/components/insights/PlatformCard'
 import { useInsights } from '@/components/insights/useInsights'
@@ -18,28 +19,26 @@ export function InsightsPage() {
   const choose = (choice: Choice | null) => setParams(searchFor(choice))
 
   return (
-    <InsightsFrame>
-      <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">Insights</p>
-      <h1 className="mt-2 font-display text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl">
-        Your posts, <span className="text-leaf-ink">figured</span> <span className="text-fig">out.</span>
-      </h1>
-      <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
-        {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
-        {PERIOD_NOTE} Each platform is counted on its own. A number the platform hasn't reported shows as —, never 0.
-      </p>
+    <>
+      <PageHeader eyebrow="Insights" actions={<DemoBadge />}
+        title={<>Your posts, <span className="text-leaf-ink">figured</span> <span className="text-fig">out.</span></>}
+        description={<>
+          {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
+          {PERIOD_NOTE} Each platform is counted on its own. A number the platform hasn't reported shows as —, never 0.
+        </>} />
 
       {state.kind === 'ready' && (
-        <div className="mt-6">
+        <div className="mb-8">
           <PeriodPicker period={state.data.period} choice={choiceFrom(params)} onChoose={choose} updating={updating} />
         </div>
       )}
 
-      <div className="mt-8" aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
+      <div aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
         {state.kind === 'loading' && <Loading />}
         {state.kind === 'problem' && <Problem problem={state.problem} onRetry={retry} onResetPeriod={() => choose(null)} />}
         {state.kind === 'ready' && (
           <>
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 xl:grid-cols-2">
               {state.data.platforms.map(card => (
                 <PlatformCard key={card.platform} card={card} period={state.data.period} search={query}
                   onChoosePeriod={focusPeriodPicker} />
@@ -58,6 +57,6 @@ export function InsightsPage() {
           </>
         )}
       </div>
-    </InsightsFrame>
+    </>
   )
 }
