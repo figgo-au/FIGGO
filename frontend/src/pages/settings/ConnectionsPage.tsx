@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { CircleCheck, Link2, LoaderCircle, Unlink } from 'lucide-react'
-import { AppLayout } from '@/components/AppLayout'
+import { Notice, PageHeader, Panel } from '@/components/app/page'
+import { FacebookMark, InstagramMark } from '@/components/landing/SocialMarks'
 import { Button } from '@/components/ui/button'
+import { Pill } from '@/components/ui/pill'
 import { brand } from '@/config/brand'
 import { ApiError, api } from '@/lib/api'
 import {
@@ -27,19 +29,16 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.'
 }
 
-export function ConnectionsPage() {
-  return <AppLayout>{() => <Connections />}</AppLayout>
-}
+const MARK = { instagram: InstagramMark, facebook: FacebookMark } as const
 
-function Connections() {
+export function ConnectionsPage() {
   return (
-    <div className="mx-auto max-w-md">
-      <h1 className="text-2xl font-semibold tracking-[-0.02em]">Connections</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        The accounts {brand.name} posts to. You sign in on Instagram’s and Facebook’s own pages:
-        we never see your password.
-      </p>
-      {PLATFORMS.map(platform => <PlatformCard key={platform} platform={platform} />)}
+    <div className="mx-auto max-w-3xl">
+      <PageHeader eyebrow="Settings" title="Connections"
+        description={`The accounts ${brand.name} posts to. You sign in on Instagram’s and Facebook’s own pages: we never see your password.`} />
+      <div className="space-y-5">
+        {PLATFORMS.map(platform => <PlatformCard key={platform} platform={platform} />)}
+      </div>
     </div>
   )
 }
@@ -97,55 +96,61 @@ function PlatformCard({ platform }: { platform: Platform }) {
   }
 
   const spinner = <LoaderCircle aria-hidden className="animate-spin" />
+  const Mark = MARK[platform]
+  const linked = load.kind === 'ready' && load.connection.status === 'connected'
   return (
-    <section aria-labelledby={headingId} className="mt-6 rounded-xl border bg-card p-5 shadow-sm">
-      <h2 id={headingId} className="font-medium">{name}</h2>
+    <Panel>
+      {/* One group per platform, named after it, so a screen reader hears "Instagram" first. */}
+      <div role="group" aria-labelledby={headingId} className="flex items-start gap-4">
+        <Mark className="size-11 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={headingId} className="text-lg font-semibold">{name}</h2>
+            {linked && <Pill tone="good"><CircleCheck aria-hidden="true" />Linked</Pill>}
+          </div>
 
-      {load.kind === 'loading' && <p className="mt-1 text-sm text-muted-foreground">Checking…</p>}
-      {load.kind === 'failed' && <p role="alert" className="mt-1 text-sm text-destructive">{load.message}</p>}
+          {load.kind === 'loading' && <p className="mt-1 text-sm text-muted-foreground">Checking…</p>}
+          {load.kind === 'failed' && <Notice className="mt-3" onRetry={() => refresh()}>{load.message}</Notice>}
 
-      {load.kind === 'ready' && (() => {
-        const c = load.connection
-        const connected = c.status === 'connected'
-        const error = actionError ?? c.error
-        if (c.status === 'choose_page') {
-          return (
-            <>
-              <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
-              <PagePicker
-                onResult={connection => setLoad({ kind: 'ready', connection })}
-                onGone={refresh}
-                onStartAgain={() => void link()}
-                startingAgain={busy}
-              />
-            </>
-          )
-        }
-        return (
-          <>
-            <p role="status" className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-              {connected && <CircleCheck aria-hidden className="size-4 text-ok" />}
-              {statusText(c, platform)}
-            </p>
-            {error && (
-              <p role="alert" className="mt-3 rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{error}</p>
-            )}
-            <div className="mt-4">
-              {connected ? (
-                <Button variant="outline" className="h-10 px-4" disabled={busy} onClick={() => void disconnect(c.handle)}>
-                  {busy ? spinner : <Unlink aria-hidden />}Disconnect
-                </Button>
-              ) : (
-                <Button className="h-10 px-4" disabled={busy} onClick={() => void link()}>
-                  {busy ? spinner : <Link2 aria-hidden />}{linkButtonText(c.status, platform)}
-                </Button>
-              )}
-            </div>
-            {!connected && <p className="mt-3 text-xs text-muted-foreground">{PLATFORM_HINT[platform]}</p>}
-          </>
-        )
-      })()}
-    </section>
+          {load.kind === 'ready' && (() => {
+            const c = load.connection
+            const connected = c.status === 'connected'
+            const error = actionError ?? c.error
+            if (c.status === 'choose_page') {
+              return (
+                <>
+                  <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
+                  <PagePicker
+                    onResult={connection => setLoad({ kind: 'ready', connection })}
+                    onGone={refresh}
+                    onStartAgain={() => void link()}
+                    startingAgain={busy}
+                  />
+                </>
+              )
+            }
+            return (
+              <>
+                <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
+                {error && <Notice className="mt-4">{error}</Notice>}
+                <div className="mt-5">
+                  {connected ? (
+                    <Button variant="outline" disabled={busy} onClick={() => void disconnect(c.handle)}>
+                      {busy ? spinner : <Unlink aria-hidden />}Disconnect
+                    </Button>
+                  ) : (
+                    <Button disabled={busy} onClick={() => void link()}>
+                      {busy ? spinner : <Link2 aria-hidden />}{linkButtonText(c.status, platform)}
+                    </Button>
+                  )}
+                </div>
+                {!connected && <p className="mt-4 text-sm text-muted-foreground">{PLATFORM_HINT[platform]}</p>}
+              </>
+            )
+          })()}
+        </div>
+      </div>
+    </Panel>
   )
 }
 
@@ -199,14 +204,7 @@ function PagePicker({ onResult, onGone, onStartAgain, startingAgain }: {
 
   const spinner = <LoaderCircle aria-hidden className="animate-spin" />
   if (loadError) {
-    return (
-      <div className="mt-4">
-        <p role="alert" className="rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{loadError}</p>
-        <Button variant="outline" className="mt-3 h-10 px-4" onClick={() => { setLoadError(null); loadPages() }}>
-          Try again
-        </Button>
-      </div>
-    )
+    return <Notice className="mt-4" onRetry={() => { setLoadError(null); loadPages() }}>{loadError}</Notice>
   }
   if (pages === null) {
     return <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">{spinner}Getting your Pages…</p>
@@ -218,7 +216,7 @@ function PagePicker({ onResult, onGone, onStartAgain, startingAgain }: {
         <div className="mt-2 space-y-2">
           {pages.map(page => (
             <label key={page.id}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-primary has-checked:bg-muted">
+              className="flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 has-checked:border-primary has-checked:bg-leaf-soft">
               <input type="radio" name="facebook-page" value={page.id} checked={chosen === page.id}
                 onChange={() => setChosen(page.id)} className="mt-1 accent-primary" />
               <span className="min-w-0">
@@ -229,12 +227,12 @@ function PagePicker({ onResult, onGone, onStartAgain, startingAgain }: {
           ))}
         </div>
       </fieldset>
-      {error && <p role="alert" className="mt-3 rounded-md bg-error-soft px-3 py-2.5 text-sm text-destructive">{error}</p>}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button className="h-10 px-4" disabled={!chosen || busy || startingAgain} onClick={() => void linkPage()}>
+      {error && <Notice className="mt-4">{error}</Notice>}
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button disabled={!chosen || busy || startingAgain} onClick={() => void linkPage()}>
           {busy ? spinner : <Link2 aria-hidden />}Link this Page
         </Button>
-        <Button variant="outline" className="h-10 px-4" disabled={busy || startingAgain} onClick={onStartAgain}>
+        <Button variant="outline" disabled={busy || startingAgain} onClick={onStartAgain}>
           {startingAgain && spinner}Use a different Facebook account
         </Button>
       </div>

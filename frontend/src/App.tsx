@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { AppLayout } from '@/components/AppLayout'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
@@ -21,13 +22,17 @@ export default function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/setup" element={<SetupPage />} />
-        <Route path="/products" element={<ProductsPage />} />
-        <Route path="/products/new" element={<ProductFormPage />} />
-        <Route path="/products/:id" element={<ProductPage />} />
-        <Route path="/products/:id/edit" element={<ProductFormPage />} />
-        <Route path="/settings/connections" element={<ConnectionsPage />} />
-        <Route path="/insights" element={<InsightsPage />} />
-        <Route path="/insights/:platform" element={<PlatformPostsPage />} />
+        {/* The app, behind login: one frame that stays while the page inside it changes
+            (DESIGN.md, "Adding a screen"). */}
+        <Route element={<AppLayout />}>
+          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/products/new" element={<ProductFormPage />} />
+          <Route path="/products/:id" element={<ProductPage />} />
+          <Route path="/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="/settings/connections" element={<ConnectionsPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
+          <Route path="/insights/:platform" element={<PlatformPostsPage />} />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>

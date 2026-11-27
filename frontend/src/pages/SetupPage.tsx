@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { selectClass } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -67,8 +68,7 @@ export function SetupPage() {
           <Input id="name" name="organization" autoComplete="organization" ref={nameInput}
             maxLength={BUSINESS_NAME_MAX + 20} value={values.name}
             onChange={e => setValues(v => ({ ...v, name: e.target.value }))}
-            aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-error' : undefined}
-            className="h-10" />
+            aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-error' : undefined} />
           {shown('name') && <p id="name-error" className="text-sm text-destructive">{shown('name')}</p>}
         </div>
 
@@ -77,14 +77,14 @@ export function SetupPage() {
           <select id="category" name="category" ref={categoryInput} value={values.category}
             onChange={e => setValues(v => ({ ...v, category: e.target.value as BusinessValues['category'] }))}
             aria-invalid={!!shown('category')} aria-describedby={shown('category') ? 'category-error' : undefined}
-            className="h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm dark:bg-input/30">
+            className={selectClass}>
             <option value="" disabled>Choose one</option>
             {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
           {shown('category') && <p id="category-error" className="text-sm text-destructive">{shown('category')}</p>}
         </div>
 
-        <Button type="submit" disabled={busy} className="h-10 w-full">
+        <Button type="submit" size="lg" disabled={busy} className="w-full">
           {busy ? 'Setting up…' : 'Continue'}
         </Button>
       </form>

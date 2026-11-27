@@ -13,6 +13,13 @@ export const AVAILABILITY = [
 ] as const
 
 export type Availability = (typeof AVAILABILITY)[number]['value']
+
+// How each availability shows as a status pill (components/ui/pill): in stock is good news,
+// out of stock needs the owner's attention, the others are plain facts.
+export const AVAILABILITY_TONE: Record<Availability, 'good' | 'attention' | 'neutral'> = {
+  in_stock: 'good', out_of_stock: 'attention', made_to_order: 'neutral', seasonal: 'neutral',
+}
+
 export type CustomField = { label: string; value: string }
 export type Photo = { id: string; width: number; height: number }
 

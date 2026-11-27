@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Clock, ExternalLink, Hourglass, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Hourglass, SearchX, TriangleAlert } from 'lucide-react'
+import { BackLink, EmptyState } from '@/components/app/page'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
-import { InsightsFrame, Loading, Problem } from '@/components/insights/InsightsFrame'
+import { DemoBadge, Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PeriodPicker } from '@/components/insights/PeriodPicker'
 import { ChoosePeriod } from '@/components/insights/PlatformCard'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
@@ -13,17 +14,26 @@ import {
   periodLabel, postView, postsIn, type GroupName, type Platform, type PlatformDetail, type Post,
 } from '@/lib/insights'
 import { PERIOD_NOTE, choiceFrom, focusPeriodPicker, periodQuery, searchFor, withPeriod, type Choice } from '@/lib/period'
+import { Pill } from '@/components/ui/pill'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { cn } from '@/lib/utils'
-import { NotFoundPage } from '@/pages/NotFoundPage'
 
 // One platform's posts, each with its own numbers (FIGG-25). /insights/instagram and
 // /insights/facebook; any other platform is "page not found". For the period in the address,
 // the same as the dashboard's (FIGG-29).
 export function PlatformPostsPage() {
   const { platform } = useParams()
-  if (!isPlatform(platform)) return <NotFoundPage />
+  // Inside the app frame, so "not found" is said here rather than with the full-page 404.
+  if (!isPlatform(platform)) {
+    return (
+      <EmptyState icon={SearchX} title="There's no insights page for that"
+        action={<Link to="/insights" className={buttonVariants({ variant: 'outline' })}><ArrowLeft aria-hidden="true" />Back to Insights</Link>}>
+        Insights cover Instagram and Facebook so far.
+      </EmptyState>
+    )
+  }
   // Keyed by platform: moving from one platform's page to the other starts afresh.
-  return <InsightsFrame><Posts key={platform} platform={platform} /></InsightsFrame>
+  return <Posts key={platform} platform={platform} />
 }
 
 function Posts({ platform }: { platform: Platform }) {
@@ -36,13 +46,13 @@ function Posts({ platform }: { platform: Platform }) {
 
   return (
     <>
-      <Link to={withPeriod('/insights', query)}
-        className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <ArrowLeft className="size-4" aria-hidden="true" /> All insights
-      </Link>
-      <div className="mt-6 flex items-center gap-3">
-        <PlatformIcon platform={platform} className="size-10" />
-        <h1 className="font-display text-4xl leading-tight font-bold tracking-tight">{name} posts</h1>
+      <BackLink to={withPeriod('/insights', query)}>All insights</BackLink>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <PlatformIcon platform={platform} className="size-10" />
+          <h1 className="text-3xl leading-tight font-bold sm:text-4xl">{name} posts</h1>
+        </div>
+        <DemoBadge />
       </div>
       <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
         {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
@@ -82,7 +92,7 @@ function PostList({ detail }: { detail: PlatformDetail }) {
         </p>
       )}
       {status && (
-        <div className="mt-4 max-w-2xl rounded-2xl bg-card px-4 py-3.5">
+        <div className="mt-4 max-w-2xl rounded-2xl border bg-card px-4 py-3.5">
           <p className="text-[15px] leading-relaxed">{status}</p>
           {detail.state === 'no_posts' && <ChoosePeriod onClick={focusPeriodPicker} />}
         </div>
@@ -108,22 +118,15 @@ function PostList({ detail }: { detail: PlatformDetail }) {
 function PostRow({ platform, post }: { platform: Platform; post: Post }) {
   const view = postView(platform, post)
   return (
-    <li className="rounded-3xl border bg-card p-5 shadow-[0_1px_2px_rgb(14_77_60/0.05),0_12px_32px_-18px_rgb(14_77_60/0.22)] sm:p-6">
+    <li className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
       <div className="flex items-start gap-4">
       <PostPicture post={post} platform={platform} className="size-20 sm:size-24" />
       <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <time dateTime={post.published_at ?? undefined} className="font-medium">{view.when}</time>
         <span className="text-muted-foreground">· {view.kind}</span>
-        <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium',
-          post.origin === 'figgo' ? 'bg-leaf-soft text-leaf-ink' : 'bg-fig-soft/70 text-fig')}>
-          {view.origin}
-        </span>
-        {view.status && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-            <Hourglass className="size-3" aria-hidden="true" /> {view.status}
-          </span>
-        )}
+        <Pill tone={post.origin === 'figgo' ? 'good' : 'attention'}>{view.origin}</Pill>
+        {view.status && <Pill><Hourglass aria-hidden="true" /> {view.status}</Pill>}
       </div>
       <p className={cn('mt-2 line-clamp-2 leading-relaxed', !post.caption && 'text-muted-foreground italic')}>{view.caption}</p>
       {view.url && (
@@ -136,14 +139,17 @@ function PostRow({ platform, post }: { platform: Platform; post: Post }) {
       </div>
       </div>
       {view.rows.length > 0 && (
-        <dl className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {view.rows.map(row => (
-            <div key={row.key} className="rounded-2xl bg-background px-3 py-2.5">
-              <dt className="text-xs text-muted-foreground">{row.label}</dt>
-              <dd className="font-display text-xl font-semibold">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
+        // Columns by the room the card has (a container query), not the screen.
+        <div className="@container mt-4">
+          <dl className="grid grid-cols-2 gap-2 @[20rem]:grid-cols-3 @[42rem]:grid-cols-6">
+            {view.rows.map(row => (
+              <div key={row.key} className="rounded-2xl bg-background px-3 py-2.5">
+                <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                <dd className="font-display text-xl font-semibold">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
     </li>
   )

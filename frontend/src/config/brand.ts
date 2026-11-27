@@ -2,6 +2,7 @@
 // once and every page follows. Nothing else in the code spells the name out.
 
 import logoSrc from '@/assets/brand/figgo-logo.png'
+import logoDarkSrc from '@/assets/brand/figgo-logo-dark.png'
 import logoFullSrc from '@/assets/brand/figgo-logo-full.png'
 import markSrc from '@/assets/brand/figgo-mark.png'
 
@@ -17,6 +18,10 @@ export const brand = {
   logo: {
     // The fig and the word FIGGO, without the tagline: small sizes (header, account pages).
     wordmark: { src: logoSrc, width: 348, height: 120 },
+    // The same with cream lettering, for the dark theme. Made 7 Nov from the wordmark (its
+    // dark green lettering recoloured; fig and leaf untouched): a stand-in until Sadaf
+    // supplies an official light-lettering version.
+    wordmarkDark: { src: logoDarkSrc, width: 348, height: 120 },
     // With "EVERYTHING, FIGURED OUT!" underneath: only where it is shown big enough to read.
     // textInset: how far in (pixels of this file) that line starts, so text set under the
     // logo can line up with it. Measure it again if the file changes.

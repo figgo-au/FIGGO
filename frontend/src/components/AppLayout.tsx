@@ -1,75 +1,287 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Link2, LogOut, Package } from 'lucide-react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Monitor, Moon, MoreHorizontal, Sun } from 'lucide-react'
+import { Loading, Notice } from '@/components/app/page'
 import { Logo } from '@/components/brand/Logo'
-import { buttonVariants } from '@/components/ui/button-variants'
+import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
+import { LOGO_LINK, NAV, type NavItem } from '@/config/nav'
 import { ApiError, api } from '@/lib/api'
 import { myBusiness, type Business } from '@/lib/businessSetup'
+import { useAppTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
-// The frame for every page behind login: the menu in a sidebar, the page beside it. Not
-// logged in: sent to log in. No business yet: sent to set it up. The page itself is given
-// the business, so it never has to ask again.
+// The frame for every page behind login (DESIGN.md, section 5). Phones first, because most
+// owners will use FIGGO on one (Kalam, 7 Nov):
+// - phones and tablets: a top bar (logo; the business's initial opens the account sheet:
+//   theme and log out) and a tab bar along the bottom, in reach of a thumb;
+// - desktops (lg, 1024px and up): a light sidebar with the menu and the account.
+// Not logged in: sent to log in. No business yet: sent to set it up. While it is open, the
+// light or dark choice applies.
+//
+// It is a layout route (App.tsx): it stays on screen while the person moves between the
+// pages inside it, and only the page in the middle (<Outlet />) changes. So the business is
+// fetched once, when the person enters the app, not again on every page (7 Nov: each page
+// used to draw its own frame, and each new frame asked the server again). Pages get it with
+// useBusiness().
 
-const tab = ({ isActive }: { isActive: boolean }) => cn(
-  'flex shrink-0 items-center gap-2 rounded-md px-3 py-2 font-medium',
-  isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')
+type Me = { email: string; name: string }
 
-export function AppLayout({ children }: { children: (business: Business) => ReactNode }) {
+// The bottom bar holds at most this many; past that, the last tab is "More".
+const MAX_TABS = 5
+const ITEMS: NavItem[] = NAV.flatMap(group => group.items)
+const TABS = ITEMS.length > MAX_TABS ? ITEMS.slice(0, MAX_TABS - 1) : ITEMS
+const MORE = ITEMS.slice(TABS.length)
+
+export function AppLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [business, setBusiness] = useState<Business | null>(null)
+  const [me, setMe] = useState<Me | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  // The page the account sheet was opened on: moving to another page closes it.
+  const [sheetOpenOn, setSheetOpenOn] = useState<string | null>(null)
+  const [theme, setTheme] = useAppTheme()
 
+  // React Router makes a new `navigate` every time the address changes. An effect that
+  // listed it would run again on every page, and fetch the business again: the very thing
+  // this frame exists to avoid. An effect event always calls the current one without being
+  // a reason to re-run.
+  const sendTo = useEffectEvent((to: string) => navigate(to, { replace: true }))
+
+  // Once, when the person enters the app.
   useEffect(() => {
     const controller = new AbortController()
     myBusiness(controller.signal)
       .then(found => {
         if (found) setBusiness(found)
-        else navigate('/setup', { replace: true })
+        else sendTo('/setup')
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        if (error instanceof ApiError && error.status === 401) navigate('/login', { replace: true })
+        if (error instanceof ApiError && error.status === 401) sendTo('/login')
         else setProblem(error instanceof Error ? error.message : 'Something went wrong.')
       })
+    // Only for the "who's logged in" line; the page works without it.
+    api<Me>('/api/auth/me', { signal: controller.signal }).then(setMe).catch(() => undefined)
     return () => controller.abort()
-  }, [navigate])
+  }, [])
+
+  // One function for the sheet's whole life: the sheet re-runs its set-up when it changes.
+  const closeSheet = useCallback(() => setSheetOpenOn(null), [])
 
   async function logOut() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
     navigate('/login', { replace: true })
   }
 
-  const logOutButton = (
-    <button type="button" onClick={() => void logOut()}
-      className={buttonVariants({ variant: 'outline', className: 'h-8 px-3' })}>
-      <LogOut aria-hidden />Log out
-    </button>
-  )
+  const account = { business, me, theme, onTheme: setTheme, onLogOut: () => void logOut() }
 
-  // A sidebar on the left on wider screens; on phones the same menu runs across the top.
   return (
-    <div className="min-h-svh bg-background md:flex">
-      <aside className="border-b bg-card md:sticky md:top-0 md:flex md:h-svh md:w-60 md:shrink-0 md:flex-col md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-5 md:py-5">
-          <Link to="/products" className="rounded-md" aria-label={`${brand.name}: your products`}><Logo /></Link>
-          <div className="md:hidden">{logOutButton}</div>
+    <div className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
+        Skip to content
+      </a>
+
+      <Sidebar {...account} />
+
+      {/* Phones and tablets: the top bar. */}
+      <header className="sticky top-0 z-30 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+          <Link to={LOGO_LINK} aria-label={`${brand.name} home page`} className="rounded-md"><Logo /></Link>
+          <button type="button" onClick={() => setSheetOpenOn(pathname)} aria-label="Your account and settings"
+            aria-expanded={sheetOpenOn === pathname} aria-haspopup="dialog"
+            className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <Avatar name={business?.name} className="size-9" />
+          </button>
         </div>
-        <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 text-sm md:flex-col md:pb-0">
-          <NavLink to="/products" className={tab}><Package aria-hidden className="size-4" />Products</NavLink>
-          <NavLink to="/settings/connections" className={tab}><Link2 aria-hidden className="size-4" />Connections</NavLink>
-        </nav>
-        <div className="hidden space-y-3 border-t p-4 text-sm md:mt-auto md:block">
-          {business && <p className="truncate text-muted-foreground" title={business.name}>{business.name}</p>}
-          {logOutButton}
+      </header>
+
+      <main id="main" tabIndex={-1} className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0">
+        {/* Keyed on the address, so each screen fades in as you move to it. */}
+        <div key={pathname} className="page-enter mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-12">
+          {problem && <Notice title={`${brand.name} couldn't open your business`} onRetry={() => window.location.reload()}>{problem}</Notice>}
+          {!problem && !business && <Loading label="Opening your business…" />}
+          {business && <Outlet context={business} />}
         </div>
-      </aside>
-      <main className="mx-auto w-full max-w-5xl min-w-0 flex-1 px-4 py-8 md:px-8">
-        {problem && <p role="alert" className="text-destructive">{problem}</p>}
-        {!problem && !business && <p className="text-muted-foreground">Loading…</p>}
-        {business && children(business)}
       </main>
+
+      <TabBar onMore={() => setSheetOpenOn(pathname)} />
+      {sheetOpenOn === pathname && <AccountSheet {...account} onClose={closeSheet} />}
+    </div>
+  )
+}
+
+type AccountProps = {
+  business: Business | null; me: Me | null; theme: ThemeChoice
+  onTheme: (choice: ThemeChoice) => void; onLogOut: () => void
+}
+
+// Desktop: white, like a card, with a line between it and the page. The page you're on is
+// a soft leaf band with deep-green text.
+function Sidebar({ business, me, theme, onTheme, onLogOut }: AccountProps) {
+  return (
+    <aside aria-label="App" className="sticky top-0 hidden h-dvh flex-col border-r bg-card lg:flex">
+      {/* px-7: the logo starts where the menu's icons, the "Settings" label and the account
+          initial do (16px to the boxes, 12px inside them), so the sidebar has one left edge. */}
+      <div className="px-7 pt-7 pb-6">
+        <Link to={LOGO_LINK} aria-label={`${brand.name} home page`} className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+          <Logo size="large" />
+        </Link>
+      </div>
+
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-2">
+        {NAV.map((group, gi) => (
+          <div key={group.title ?? gi}>
+            {group.title && <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">{group.title}</p>}
+            <ul className="space-y-1">
+              {group.items.map(item => (
+                <li key={item.to}>
+                  <NavLink to={item.to}
+                    className={({ isActive }) => cn(
+                      'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                      isActive ? 'bg-leaf-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )}>
+                    <item.icon className="size-[18px] shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="space-y-3 p-4">
+        <ThemeSwitch value={theme} onChange={onTheme} />
+        <div className="flex items-center gap-3 rounded-2xl border bg-background px-3 py-2.5">
+          <Avatar name={business?.name} className="size-9" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold" title={business?.name}>{business?.name ?? '…'}</p>
+            {me && <p className="truncate text-xs text-muted-foreground" title={me.email}>{me.email}</p>}
+          </div>
+          <button type="button" onClick={onLogOut} aria-label="Log out" title="Log out"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <LogOut className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+// Phones and tablets: the menu along the bottom, each tab at least 56px tall, above the
+// phone's home bar.
+function TabBar({ onMore }: { onMore: () => void }) {
+  const tab = 'flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+  const iconPill = 'grid h-8 w-14 place-items-center rounded-full transition-colors'
+  return (
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <ul className="mx-auto grid max-w-xl px-2 py-1.5" style={{ gridTemplateColumns: `repeat(${TABS.length + (MORE.length ? 1 : 0)}, minmax(0, 1fr))` }}>
+        {TABS.map(item => (
+          <li key={item.to}>
+            <NavLink to={item.to} className={({ isActive }) => cn(tab, isActive ? 'text-foreground' : 'text-muted-foreground')}>
+              {({ isActive }) => (<>
+                <span className={cn(iconPill, isActive && 'bg-leaf-soft text-primary')}><item.icon className="size-5" aria-hidden="true" /></span>
+                <span className={cn(isActive && 'font-semibold')}>{item.label}</span>
+              </>)}
+            </NavLink>
+          </li>
+        ))}
+        {MORE.length > 0 && (
+          <li>
+            <button type="button" onClick={onMore} className={cn(tab, 'w-full text-muted-foreground')}>
+              <span className={iconPill}><MoreHorizontal className="size-5" aria-hidden="true" /></span>More
+            </button>
+          </li>
+        )}
+      </ul>
+    </nav>
+  )
+}
+
+// Phones and tablets: the account, the theme, log out (and any menu entries the tab bar
+// had no room for), in a sheet that rises from the bottom. Escape or a tap outside closes
+// it; focus moves in when it opens and back when it closes; the page behind doesn't scroll.
+function AccountSheet({ business, me, theme, onTheme, onLogOut, onClose }: AccountProps & { onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    panel.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+      opener?.focus()
+    }
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Your account and settings">
+      <button type="button" tabIndex={-1} aria-hidden="true" className="fade-in absolute inset-0 bg-black/40" onClick={onClose} />
+      <div ref={panel} tabIndex={-1}
+        className="slide-up absolute inset-x-0 bottom-0 mx-auto max-w-xl rounded-t-3xl border-t bg-card px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lift outline-none">
+        <div aria-hidden="true" className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border" />
+        <div className="flex items-center gap-3">
+          <Avatar name={business?.name} className="size-11 text-base" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{business?.name ?? '…'}</p>
+            {me && <p className="truncate text-sm text-muted-foreground">{me.email}</p>}
+          </div>
+        </div>
+
+        {MORE.length > 0 && (
+          <ul className="mt-5 space-y-1">
+            {MORE.map(item => (
+              <li key={item.to}>
+                <NavLink to={item.to} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-[15px] hover:bg-muted">
+                  <item.icon className="size-5 text-muted-foreground" aria-hidden="true" />{item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="mt-6 mb-2 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Appearance</p>
+        <ThemeSwitch value={theme} onChange={onTheme} withLabels />
+
+        <Button variant="outline" size="lg" className="mt-6 w-full" onClick={onLogOut}>
+          <LogOut aria-hidden="true" />Log out
+        </Button>
+        <Button variant="ghost" size="lg" className="mt-1 w-full" onClick={onClose}>Close</Button>
+      </div>
+    </div>
+  )
+}
+
+function Avatar({ name, className }: { name?: string; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full bg-brand-gradient font-display text-sm font-semibold text-white', className)}>
+      {(name ?? '?').slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+const THEMES: [ThemeChoice, typeof Sun, string][] = [['light', Sun, 'Light'], ['dark', Moon, 'Dark'], ['system', Monitor, 'Match device']]
+
+function ThemeSwitch({ value, onChange, withLabels = false }:
+  { value: ThemeChoice; onChange: (choice: ThemeChoice) => void; withLabels?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
+      {THEMES.map(([choice, Icon, label]) => (
+        <button key={choice} type="button" role="radio" aria-checked={value === choice} aria-label={label} title={label}
+          onClick={() => onChange(choice)}
+          className={cn('inline-flex items-center justify-center gap-1.5 rounded-full text-muted-foreground transition-colors hover:text-foreground',
+            'focus-visible:outline-2 focus-visible:outline-ring', withLabels ? 'h-10 text-[13px] font-medium' : 'h-8',
+            value === choice && 'bg-card text-foreground shadow-sm')}>
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          {withLabels && <span className="truncate">{label}</span>}
+        </button>
+      ))}
     </div>
   )
 }
