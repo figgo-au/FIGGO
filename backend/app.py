@@ -38,7 +38,7 @@ from publishing import flow as publishing_flow
 import security
 import storage
 import zernio
-from insights import demo, period, schema
+from insights import kept, period, schema
 from insights.performance import PLATFORMS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -827,23 +827,20 @@ def post_media(post_id: uuid.UUID, business_id: Business) -> Response:
     return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
 
-# --- Insights (FIGG-25) -----------------------------------------------------------------
-# DEMO ONLY: the accounts come from a setting, not the signed-in person's business, and
-# there is no login on main yet, so these answer anyone who can reach this server. Run it on
-# your own machine only (uvicorn listens on 127.0.0.1 unless told otherwise). Once business
-# set-up is on main, the accounts come from the business and these sit behind login.
+# --- Insights (FIGG-25; per business since prototype M8) --------------------------------
+# Behind login: each business sees the numbers of its own linked accounts only, read from
+# connections.accounts_for on every request (never from the browser). A platform it hasn't
+# linked shows as "not linked", and Zernio isn't asked about it.
 
 def _now() -> datetime:
     """The time now. A function so tests can set the clock."""
     return datetime.now(timezone.utc)
 
 
-def _demo_accounts() -> dict[str, set[str]]:
-    try:
-        return demo.accounts()
-    except demo.NotSetUp as exc:
-        log.warning("insights: %s", exc)
-        raise HTTPException(503, "Insights aren't connected to any accounts on this server yet.") from exc
+def _accounts(business_id: str) -> dict[str, set[str]]:
+    """The business's linked Zernio accounts, by platform (an empty set: not linked)."""
+    linked = connections.accounts_for(business_id)
+    return {p: {linked[p]["zernio_account_id"]} if p in linked else set() for p in PLATFORMS}
 
 
 def _period(range_: str | None, from_: str | None, to: str | None, now: datetime) -> period.Period:
@@ -862,24 +859,27 @@ ToParam = Annotated[str | None, Query(max_length=20)]
 
 
 @app.get("/api/insights")
-def insights_dashboard(range_: RangeParam = None, from_: FromParam = None, to: ToParam = None) -> schema.DashboardOut:
-    """Every platform's card for the period, and enquiries."""
+def insights_dashboard(business_id: Business, range_: RangeParam = None, from_: FromParam = None,
+                       to: ToParam = None) -> schema.DashboardOut:
+    """Every platform's card for the period, and enquiries, for the business's own accounts."""
     now = _now()
     asked = _period(range_, from_, to, now)
-    accounts = _demo_accounts()
-    return schema.dashboard_out(asked, now, {p: demo.shown(p, accounts[p], asked, now) for p in PLATFORMS})
+    accounts = _accounts(business_id)
+    return schema.dashboard_out(asked, now, {p: kept.shown(business_id, p, accounts[p], asked, now)
+                                             for p in PLATFORMS})
 
 
 @app.get("/api/insights/{platform}")
-def insights_platform(platform: str, range_: RangeParam = None, from_: FromParam = None,
-                      to: ToParam = None) -> schema.PlatformDetailOut:
+def insights_platform(platform: str, business_id: Business, range_: RangeParam = None,
+                      from_: FromParam = None, to: ToParam = None) -> schema.PlatformDetailOut:
     """One platform's card and its posts, for the period."""
     if platform not in PLATFORMS:
         raise HTTPException(404, "not found")
     now = _now()
     asked = _period(range_, from_, to, now)
-    accounts = _demo_accounts()
-    return schema.detail_out(platform, asked, now, demo.shown(platform, accounts[platform], asked, now))
+    accounts = _accounts(business_id)
+    return schema.detail_out(platform, asked, now,
+                             kept.shown(business_id, platform, accounts[platform], asked, now))
 
 
 # --- Pages ------------------------------------------------------------------------------

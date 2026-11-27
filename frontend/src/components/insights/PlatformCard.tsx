@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
 import { StatTile } from '@/components/app/page'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
+import { LinkAccount } from '@/components/insights/InsightsFrame'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import { PostPreview } from '@/components/insights/PostPreview'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -52,6 +53,7 @@ export function PlatformCard({ card, period, search, onChoosePeriod }:
         <div className="mt-6 rounded-2xl bg-muted px-4 py-3.5">
           <p className="text-[15px] leading-relaxed">{status}</p>
           {card.state === 'no_posts' && onChoosePeriod && <ChoosePeriod onClick={onChoosePeriod} />}
+          {card.state === 'not_connected' && <LinkAccount />}
         </div>
       )}
 

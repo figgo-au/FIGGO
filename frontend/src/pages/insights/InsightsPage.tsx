@@ -1,16 +1,18 @@
 import { useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { MessageCircle } from 'lucide-react'
-import { PageHeader } from '@/components/app/page'
-import { DemoBadge, Loading, Problem } from '@/components/insights/InsightsFrame'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Link2, MessageCircle } from 'lucide-react'
+import { EmptyState, PageHeader } from '@/components/app/page'
+import { Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PeriodPicker } from '@/components/insights/PeriodPicker'
 import { PlatformCard } from '@/components/insights/PlatformCard'
 import { useInsights } from '@/components/insights/useInsights'
-import { fetchDashboard, periodLabel } from '@/lib/insights'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { fetchDashboard, nothingLinked, periodLabel } from '@/lib/insights'
 import { PERIOD_NOTE, choiceFrom, focusPeriodPicker, periodQuery, searchFor, type Choice } from '@/lib/period'
 
 // The insights dashboard (FIGG-25): one card per platform, and enquiries, for the period in
-// the address (FIGG-29: ?range=7d, or ?from=...&to=...; none is the last 30 days).
+// the address (FIGG-29: ?range=7d, or ?from=...&to=...; none is the last 30 days). The
+// business's own linked accounts only (M8); with none linked, it says how to link one.
 export function InsightsPage() {
   const [params, setParams] = useSearchParams()
   const query = periodQuery(params)
@@ -20,14 +22,14 @@ export function InsightsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Insights" actions={<DemoBadge />}
+      <PageHeader eyebrow="Insights"
         title={<>Your posts, <span className="text-leaf-ink">figured</span> <span className="text-fig">out.</span></>}
         description={<>
-          {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
+          {state.kind === 'ready' && !nothingLinked(state.data) && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
           {PERIOD_NOTE} Each platform is counted on its own. A number the platform hasn't reported shows as —, never 0.
         </>} />
 
-      {state.kind === 'ready' && (
+      {state.kind === 'ready' && !nothingLinked(state.data) && (
         <div className="mb-8">
           <PeriodPicker period={state.data.period} choice={choiceFrom(params)} onChoose={choose} updating={updating} />
         </div>
@@ -36,7 +38,14 @@ export function InsightsPage() {
       <div aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
         {state.kind === 'loading' && <Loading />}
         {state.kind === 'problem' && <Problem problem={state.problem} onRetry={retry} onResetPeriod={() => choose(null)} />}
-        {state.kind === 'ready' && (
+        {state.kind === 'ready' && nothingLinked(state.data) && (
+          <EmptyState icon={Link2} title="Link an account to see your numbers"
+            action={<Link to="/settings/connections" className={buttonVariants()}><Link2 aria-hidden="true" />Go to Connections</Link>}>
+            Link your Instagram or Facebook Page, and how your posts do shows here: views, likes,
+            comments and more, straight from the platform.
+          </EmptyState>
+        )}
+        {state.kind === 'ready' && !nothingLinked(state.data) && (
           <>
             <div className="grid gap-6 xl:grid-cols-2">
               {state.data.platforms.map(card => (

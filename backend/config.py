@@ -61,11 +61,6 @@ ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1
 # hosted prototype, or one approved live test. Tests always run with dryrun.
 PUBLISHER = os.getenv("PUBLISHER", "dryrun").strip().lower()
 
-# DEMO ONLY, until business set-up is on main (insights/demo.py): the Zernio account ids the
-# insights dashboard shows, as "instagram:<id>,facebook:<id>". Unset: no insights. Removed
-# once the dashboard takes the accounts from the signed-in person's business.
-INSIGHTS_DEMO_ACCOUNTS = os.getenv("INSIGHTS_DEMO_ACCOUNTS", "")
-
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in

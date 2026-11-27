@@ -22,7 +22,7 @@ import db
 import enhance
 import storage
 import zernio
-from insights import demo, zernio_analytics
+from insights import kept, zernio_analytics
 
 
 @pytest.fixture(autouse=True)
@@ -64,10 +64,8 @@ def no_real_zernio(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_real_zernio_insights(monkeypatch):
     # The insights dashboard calls Zernio's analytics through its own client.
-    # The demo dashboard's accounts: none unless a test names them, and nothing kept in
-    # memory from an earlier test.
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", "")
-    demo.forget()
+    # Nothing kept in memory from an earlier test.
+    kept.forget()
 
     def refuse(method, url, **kwargs):
         raise AssertionError(f"a test tried to call the real Zernio: {method} {url}")
