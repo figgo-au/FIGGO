@@ -4,6 +4,7 @@ import { Check, Pencil } from 'lucide-react'
 import { BackLink, Loading, Notice, PageHeader, Panel } from '@/components/app/page'
 import { ProductListing } from '@/components/ProductListing'
 import { ProductPhotos } from '@/components/ProductPhotos'
+import { ProductPosts } from '@/components/posts/ProductPosts'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Pill } from '@/components/ui/pill'
 import { api } from '@/lib/api'
@@ -64,6 +65,8 @@ function ProductDetails({ id }: { id: string }) {
         <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
 
         <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
+
+        <ProductPosts productId={p.id} />
 
         <Panel title="About it" id="about">
           <dl className="space-y-5">

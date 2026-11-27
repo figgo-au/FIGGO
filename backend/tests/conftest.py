@@ -57,6 +57,8 @@ def no_real_zernio(monkeypatch):
         raise AssertionError(f"a test tried to call the real Zernio: {method} {url}")
 
     monkeypatch.setattr(zernio, "_send", refuse)
+    # The upload to Zernio's storage (publishing) has its own door: refused too.
+    monkeypatch.setattr(zernio, "_put", lambda url, data, content_type: refuse("PUT", url))
 
 
 @pytest.fixture(autouse=True)
@@ -81,6 +83,15 @@ def no_real_storage(monkeypatch):
         raise AssertionError(f"a test tried to call the real file storage: {method} {url}")
 
     monkeypatch.setattr(storage, "_send", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_publishing(monkeypatch):
+    # Every test publishes with DryRun, whatever PUBLISHER says in a developer's .env, and
+    # starts with a fresh one (nothing recorded from an earlier test).
+    import publishing
+    monkeypatch.setattr(config, "PUBLISHER", "dryrun")
+    monkeypatch.setattr(publishing, "_dryrun", None)
 
 
 @pytest.fixture(autouse=True)

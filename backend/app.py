@@ -31,7 +31,10 @@ import connections
 import db
 import enhance
 import photos
+import posts
 import products
+import publishing
+from publishing import flow as publishing_flow
 import security
 import storage
 import zernio
@@ -688,6 +691,142 @@ def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) 
     return _with_photos(business_id, [product])[0]
 
 
+# --- Posts (prototype M6) ---------------------------------------------------------------
+# A product turned into a post (its listing copy as the caption, its own copy of a photo),
+# edited while a draft, then approved. Publishing comes in M6 step 3. Every route is for the
+# logged-in business only: another business's post answers 404, like one that doesn't exist.
+
+NO_SUCH_POST = "That post doesn't exist, or isn't yours."
+POSTS_UNAVAILABLE = "Posts aren't available on this server yet."
+
+
+def _posts_ready() -> None:
+    if not storage.is_configured():
+        log.error("posts need SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (their media is stored)")
+        raise HTTPException(503, POSTS_UNAVAILABLE)
+
+
+class MediaIn(BaseModel):
+    kind: Literal["photo"]                 # a generated picture or clip arrives with M5
+    id: uuid.UUID
+
+
+class PostIn(BaseModel):
+    media: MediaIn
+
+
+class CaptionIn(BaseModel):
+    caption: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                              max_length=posts.CAPTION_MAX)]
+
+
+def _post_or_404(business_id: str, post_id: uuid.UUID) -> dict:
+    post = posts.get(business_id, str(post_id))
+    if post is None:
+        raise HTTPException(404, NO_SUCH_POST)
+    return post
+
+
+def _shown_post(business_id: str, post: dict) -> dict:
+    return posts.shown(post, posts.publications(business_id, [post["id"]])[post["id"]])
+
+
+@app.post("/api/products/{product_id}/posts", status_code=201)
+def make_post(product_id: uuid.UUID, body: PostIn, business_id: Business) -> dict:
+    """A draft post for one of the business's products: its listing copy as the caption, and
+    its own copy of the chosen photo."""
+    _posts_ready()
+    product = products.get(business_id, str(product_id))
+    if product is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    try:
+        post = posts.make_draft(business_id, product, body.media.kind, str(body.media.id))
+    except posts.NoListingCopy as exc:
+        raise HTTPException(409, "Save this product's listing copy first: it becomes the post's "
+                                 "caption.") from exc
+    except posts.NoSuchMedia as exc:
+        raise HTTPException(404, "That photo doesn't exist, or isn't this product's.") from exc
+    except storage.StorageError as exc:
+        log.error("copying a photo into a new post failed: %s", exc)
+        raise HTTPException(502, "We couldn't copy the photo just now. Please try again.") from exc
+    return posts.shown(post, [])
+
+
+@app.get("/api/posts")
+def list_posts(business_id: Business, product_id: uuid.UUID | None = None) -> dict:
+    """The business's posts, newest first; one product's if product_id is given."""
+    items = posts.list_for(business_id, str(product_id) if product_id else None)
+    found = posts.publications(business_id, [p["id"] for p in items])
+    return {"posts": [posts.shown(p, found[p["id"]]) for p in items]}
+
+
+@app.get("/api/posts/{post_id}")
+def view_post(post_id: uuid.UUID, business_id: Business) -> dict:
+    """One post. While it is publishing, this also checks with the provider (at most every
+    10 s per platform), so the screen polling it sees it land."""
+    post = _post_or_404(business_id, post_id)
+    try:
+        post = publishing_flow.refresh(business_id, post)
+    except publishing.PublisherUnavailable as exc:
+        log.error("a post is publishing but publishing can't run: %s", exc)
+    return _shown_post(business_id, post)
+
+
+@app.patch("/api/posts/{post_id}")
+def edit_post(post_id: uuid.UUID, body: CaptionIn, business_id: Business) -> dict:
+    """Change a draft's caption. Once approved, the caption is what the owner approved."""
+    post = posts.update_caption(business_id, str(post_id), body.caption)
+    if post is None:
+        _post_or_404(business_id, post_id)
+        raise HTTPException(409, "This post is approved, so its caption can't change. Make a new "
+                                 "post from the product to change it.")
+    return _shown_post(business_id, post)
+
+
+@app.post("/api/posts/{post_id}/approve")
+def approve_post(post_id: uuid.UUID, business_id: Business, user: User) -> dict:
+    """The owner approves the post as it stands: its caption and media are then fixed."""
+    post = posts.approve(business_id, str(post_id), user["id"])
+    if post is None:
+        _post_or_404(business_id, post_id)
+        raise HTTPException(409, "This post is already approved.")
+    return _shown_post(business_id, post)
+
+
+class PublishIn(BaseModel):
+    # Where to publish. Left out (or empty) on a retry: the platforms not yet published.
+    platforms: list[Literal["instagram", "facebook"]] = Field(default_factory=list, max_length=2)
+
+
+@app.post("/api/posts/{post_id}/publish")
+def publish_post(post_id: uuid.UUID, body: PublishIn, business_id: Business) -> dict:
+    """Publish the approved post now to the business's own linked accounts, or retry the
+    platforms that didn't publish. DryRun (nothing really posted) unless PUBLISHER=zernio."""
+    _posts_ready()
+    try:
+        return publishing_flow.publish(business_id, str(post_id), body.platforms or None)
+    except publishing_flow.Refused as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    except publishing.PublisherUnavailable as exc:
+        log.error("publishing is switched on but can't run: %s", exc)
+        raise HTTPException(503, "Publishing isn't available on this server yet.") from exc
+
+
+@app.get("/api/posts/{post_id}/media")
+def post_media(post_id: uuid.UUID, business_id: Business) -> Response:
+    """The post's picture, only for its own business."""
+    _posts_ready()
+    post = _post_or_404(business_id, post_id)
+    try:
+        data = storage.download(post["media_path"])
+    except storage.StorageError as exc:
+        log.error("reading a post's media failed: %s", exc)
+        raise HTTPException(502, "We couldn't load that picture just now.") from exc
+    kind = "video/mp4" if post["media_type"] == "video" else "image/jpeg"
+    # A post's media never changes once made, so the browser may keep it a day.
+    return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
+
+
 # --- Insights (FIGG-25) -----------------------------------------------------------------
 # DEMO ONLY: the accounts come from a setting, not the signed-in person's business, and
 # there is no login on main yet, so these answer anyone who can reach this server. Run it on
@@ -762,6 +901,9 @@ def _app_built() -> bool:
 @app.get("/products/new")
 @app.get("/products/{product_id}")
 @app.get("/products/{product_id}/edit")
+@app.get("/products/{product_id}/posts/new")
+@app.get("/posts")
+@app.get("/posts/{post_id}")
 @app.get("/insights")
 @app.get("/insights/instagram")
 @app.get("/insights/facebook")
