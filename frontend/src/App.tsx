@@ -9,6 +9,9 @@ import { ProductFormPage } from '@/pages/products/ProductFormPage'
 import { ProductPage } from '@/pages/products/ProductPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
 import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
+import { NewPostPage } from '@/pages/posts/NewPostPage'
+import { PostPage } from '@/pages/posts/PostPage'
+import { PostsPage } from '@/pages/posts/PostsPage'
 import { InsightsPage } from '@/pages/insights/InsightsPage'
 import { PlatformPostsPage } from '@/pages/insights/PlatformPostsPage'
 
@@ -29,6 +32,9 @@ export default function App() {
           <Route path="/products/new" element={<ProductFormPage />} />
           <Route path="/products/:id" element={<ProductPage />} />
           <Route path="/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="/products/:id/posts/new" element={<NewPostPage />} />
+          <Route path="/posts" element={<PostsPage />} />
+          <Route path="/posts/:id" element={<PostPage />} />
           <Route path="/settings/connections" element={<ConnectionsPage />} />
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/insights/:platform" element={<PlatformPostsPage />} />

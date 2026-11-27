@@ -16,6 +16,12 @@ class PublisherUnavailable(Exception):
     """PUBLISHER=zernio, but this server can't publish through Zernio."""
 
 
+def is_practice() -> bool:
+    """True when this server publishes nothing for real (everything but PUBLISHER=zernio), so
+    the screens can say so instead of showing practice posts as published."""
+    return config.PUBLISHER != "zernio"
+
+
 def get_publisher() -> Publisher:
     """The publisher for this request. Read on every call, not at import, so a setting
     loaded late (or changed by a test) is seen."""

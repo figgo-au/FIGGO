@@ -1,4 +1,4 @@
-import { ChartColumn, Link2, Package, type LucideIcon } from 'lucide-react'
+import { ChartColumn, Link2, Megaphone, Package, type LucideIcon } from 'lucide-react'
 
 // The app's menu (the desktop sidebar, and the bottom tab bar on phones and tablets, which
 // shows the entries without their groups). A new screen that belongs in the menu
@@ -15,6 +15,7 @@ export type NavGroup = { title?: string; items: NavItem[] }
 export const NAV: NavGroup[] = [
   { items: [
     { to: '/products', label: 'Products', icon: Package },
+    { to: '/posts', label: 'Posts', icon: Megaphone },
     { to: '/insights', label: 'Insights', icon: ChartColumn },
   ] },
   { title: 'Settings', items: [

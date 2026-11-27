@@ -269,7 +269,8 @@ def test_a_post_shows_each_platform_s_result(client, table):
         "last_error": None, "zernio_account_id": "acc_1", "zernio_post_id": "zp_1", "media_url": "https://media.zernio.com/x"}]
     shown = client.get(f"/api/posts/{post['id']}").json()
     assert shown["publications"] == [{"platform": "instagram", "status": "published",
-                                      "url": "https://www.instagram.com/p/abc/", "error": None}]
+                                      "url": "https://www.instagram.com/p/abc/", "error": None,
+                                      "practice": False}]
 
 
 def test_the_browser_never_sees_zernio_s_ids_storage_paths_or_who_approved(client, table):
@@ -442,8 +443,10 @@ def test_publishing_to_both_platforms_with_the_business_s_own_accounts(client, p
     r = publish(client, post, ["instagram", "facebook"])
     assert r.status_code == 200 and r.json()["status"] == "published"
     assert r.json()["publications"] == [
-        {"platform": "facebook", "status": "published", "url": "https://facebook.example/p/1", "error": None},
-        {"platform": "instagram", "status": "published", "url": "https://instagram.example/p/1", "error": None}]
+        {"platform": "facebook", "status": "published", "url": "https://facebook.example/p/1", "error": None,
+         "practice": False},
+        {"platform": "instagram", "status": "published", "url": "https://instagram.example/p/1", "error": None,
+         "practice": False}]
     assert [(s["platform"], s["account_id"], s["key"]) for s in publisher.sent] == [
         ("instagram", "wren-ig", f"figgo-{post['id']}-instagram"), ("facebook", "wren-fb", f"figgo-{post['id']}-facebook")]
     assert publisher.sent[0]["caption"] == CAPTION and publisher.sent[0]["media"] == f"{WREN}/posts/{post['id']}.jpg"
@@ -557,6 +560,25 @@ def test_the_default_is_dry_run_and_nothing_leaves_the_server(client):
     assert all(p["url"] is None for p in r.json()["publications"])      # no made-up link
     assert [s["platform"] for s in publishing._dryrun.sent] == ["instagram", "facebook"]
     assert publishing.get_publisher().live is False
+
+
+def test_a_post_says_when_this_server_only_practises(client, monkeypatch):
+    # The screens show "Practice mode" from this, so a practice post never looks real.
+    post = make(client).json()
+    assert post["practice"] is True                                        # DryRun, the default
+    monkeypatch.setattr(config, "PUBLISHER", "zernoi")                    # a typo still practises
+    assert client.get(f"/api/posts/{post['id']}").json()["practice"] is True
+    monkeypatch.setattr(config, "PUBLISHER", "zernio")
+    assert client.get(f"/api/posts/{post['id']}").json()["practice"] is False
+
+
+def test_a_practice_publish_stays_marked_after_the_server_posts_for_real(client, monkeypatch):
+    post = approved(client)
+    shown = publish(client, post, ["instagram"]).json()
+    assert shown["status"] == "published" and shown["publications"][0]["practice"] is True
+    monkeypatch.setattr(config, "PUBLISHER", "zernio")                    # switched on later
+    shown = client.get(f"/api/posts/{post['id']}").json()
+    assert shown["practice"] is False and shown["publications"][0]["practice"] is True
 
 
 def test_an_unknown_publisher_setting_still_posts_nothing(monkeypatch):

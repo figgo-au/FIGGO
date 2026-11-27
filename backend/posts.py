@@ -20,7 +20,9 @@ import uuid
 
 import db
 import photos
+import publishing
 import storage
+from publishing.dryrun import ID_PREFIX as PRACTICE_ID
 
 log = logging.getLogger(__name__)
 
@@ -225,12 +227,18 @@ def _forget_file(path: str) -> None:
 
 def shown(post: dict, publications: list[dict]) -> dict:
     """A post as the browser sees it. Zernio's ids, the media's storage path and who
-    approved it stay on the server."""
+    approved it stay on the server.
+    `practice`: this server posts nothing for real (DryRun), so the screen says so before
+    publishing. Each publication's own `practice` says whether IT was real, from what was
+    stored, so a practice post stays marked even after the server switches to real posting."""
     return {
         "id": post["id"], "product_id": post["product_id"], "caption": post["caption"],
         "media": {"kind": post["source_kind"], "id": post["source_id"], "type": post["media_type"],
                   "url": f"/api/posts/{post['id']}/media"},
         "status": post["status"], "approved_at": post["approved_at"], "created_at": post["created_at"],
+        "practice": publishing.is_practice(),
         "publications": [{"platform": p["platform"], "status": p["status"], "url": p["platform_post_url"],
-                          "error": p["last_error"]} for p in publications],
+                          "error": p["last_error"],
+                          "practice": str(p.get("zernio_post_id") or "").startswith(PRACTICE_ID)}
+                         for p in publications],
     }
