@@ -56,11 +56,6 @@ ZERNIO_API_KEY = os.getenv("ZERNIO_API_KEY", "")
 # or a developer's deliberate test with a test Instagram account (prototype plan M3).
 ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1"
 
-# DEMO ONLY, until business set-up is on main (insights/demo.py): the Zernio account ids the
-# insights dashboard shows, as "instagram:<id>,facebook:<id>". Unset: no insights. Removed
-# once the dashboard takes the accounts from the signed-in person's business.
-INSIGHTS_DEMO_ACCOUNTS = os.getenv("INSIGHTS_DEMO_ACCOUNTS", "")
-
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in

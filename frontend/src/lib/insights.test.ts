@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
 import {
   DASH, accountHeading, accountRows, cardStatus, delayedNote, describeLoadError, formatCount,
-  formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, hasPosts, isPlatform, noPostsLine,
+  formatDay, formatPeriod, formatWhen, freshnessLine, groupLine, hasPosts, isPlatform, noPostsLine, nothingLinked,
   parseDashboard, parsePlatformDetail, periodLabel, postAlt, postView, postsIn, safeImage, safeLink, showsAccount, showsGroups,
   stageRows, totalRows,
   type Group, type PlatformCard, type Post,
@@ -449,5 +449,18 @@ describe('the posts page', () => {
     ['a post with no numbers object', 'facebook' as const, { ...detail(), posts: [{ ...post('p', null), metrics: null }] }],
   ])('refuses %s', (_, platform, body) => {
     expect(() => parsePlatformDetail(body, platform)).toThrow('not with insights we can read')
+  })
+})
+
+describe('nothingLinked', () => {
+  const dash = (...states: PlatformCard['state'][]) => ({
+    period: { ...PERIOD }, enquiries: { state: 'not_available' as const, message: '' },
+    platforms: states.map((state, i) => facebookCard({ state, platform: i ? 'facebook' : 'instagram' })),
+  })
+
+  it('is true only when no platform is linked at all', () => {
+    expect(nothingLinked(parseDashboard(dash('not_connected', 'not_connected')))).toBe(true)
+    expect(nothingLinked(parseDashboard(dash('not_connected', 'ready')))).toBe(false)
+    expect(nothingLinked(parseDashboard(dash('not_connected', 'unavailable')))).toBe(false)   // linked, just not reachable
   })
 })

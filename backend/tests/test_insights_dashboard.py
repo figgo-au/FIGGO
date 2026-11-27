@@ -1,5 +1,6 @@
-"""The demo dashboard's addresses (insights/demo.py, /api/insights): FIGGO's own accounts
-from a setting, numbers kept in memory, older numbers shown after a failed fetch.
+"""The insights addresses (/api/insights, insights/kept.py): behind login, each business sees
+its own linked accounts only (connections.accounts_for), numbers kept in memory per business
+and account, older numbers shown after a failed fetch.
 
 Zernio is a FAKE here (a mock) answering with the sanitised copies of the real Facebook
 replies captured 1 Nov (tests/fixtures/zernio/facebook_*_captured.json).
@@ -16,8 +17,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as app_module
-import config
-from insights import demo
+import connections
+from insights import kept
 from insights import zernio_analytics as z
 from insights.summary import UNAVAILABLE_MESSAGES
 
@@ -31,6 +32,8 @@ def load(name: str) -> dict:
 FB_POSTS, FB_PAGE = load("facebook_posts_list_captured"), load("facebook_page_insights_captured")
 FB_ACCOUNT = FB_POSTS["posts"][0]["platforms"][0]["accountId"]
 T0 = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)      # all 3 posts settled by then
+WREN, OTHER = "biz-wren", "biz-other"                      # two businesses
+OTHER_FB = "fb-other-business"                             # the other business's own Page
 
 
 class FakeZernio:
@@ -39,6 +42,7 @@ class FakeZernio:
 
     def __init__(self):
         self.calls: list[str] = []
+        self.asked_for: list[str] = []                  # the account ids Zernio was asked about
         self.failure: z.InsightsError | None = None
 
     def _answer(self, what, body):
@@ -48,14 +52,16 @@ class FakeZernio:
         return copy.deepcopy(body)
 
     def posts(self, platform, account_id, since, until=None, *, page=1, limit=50):
-        assert (platform, account_id) == ("facebook", FB_ACCOUNT), "asked for an account not in the setting"
+        assert platform == "facebook", "only Facebook is linked in these tests"
+        self.asked_for.append(account_id)
         return self._answer("posts", FB_POSTS)
 
     def facebook_page(self, account_id, since, until):
+        self.asked_for.append(account_id)
         return self._answer("page", FB_PAGE)
 
     def instagram_account(self, account_id, since, until):
-        raise AssertionError("Instagram isn't in the setting, so it must not be asked")
+        raise AssertionError("Instagram isn't linked, so it must not be asked")
 
 
 @pytest.fixture
@@ -77,61 +83,103 @@ def clock(monkeypatch):
 
 
 @pytest.fixture
-def client() -> TestClient:
+def linked(monkeypatch) -> dict[str, dict]:
+    """Each business's linked accounts, as connections.accounts_for answers (a FAKE: no
+    database). Nothing linked until a test links it."""
+    found: dict[str, dict] = {}
+    monkeypatch.setattr(connections, "accounts_for", lambda business_id: found.get(business_id, {}))
+    return found
+
+
+@pytest.fixture
+def as_business():
+    """Who is asking: as_business(OTHER) switches the logged-in business."""
+    def switch(business_id: str) -> None:
+        app_module.app.dependency_overrides[app_module.current_business] = lambda: business_id
+    yield switch
+    app_module.app.dependency_overrides.pop(app_module.current_business, None)
+
+
+@pytest.fixture
+def client(as_business, linked) -> TestClient:
+    as_business(WREN)
     return TestClient(app_module.app)
 
 
 @pytest.fixture
-def facebook_only(monkeypatch):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", f"facebook:{FB_ACCOUNT}")
+def facebook_only(linked):
+    """Wren has linked its Facebook Page (and not Instagram)."""
+    linked[WREN] = {"facebook": {"zernio_account_id": FB_ACCOUNT, "handle": "Wren Realty"}}
 
 
 def facebook(body: dict) -> dict:
     return next(c for c in body["platforms"] if c["platform"] == "facebook")
 
 
-# --- the setting ----------------------------------------------------------------------------
+# --- whose numbers ---------------------------------------------------------------------------
 
-def test_the_setting_names_accounts_by_platform(monkeypatch):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", " instagram:ig1, facebook:fb1,facebook:fb2 ")
-    assert demo.accounts() == {"instagram": {"ig1"}, "facebook": {"fb1", "fb2"}}
-
-
-def test_a_platform_left_out_of_the_setting_has_no_accounts(monkeypatch):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", "facebook:fb1")
-    assert demo.accounts()["instagram"] == set()
+def test_logged_out_there_are_no_insights_and_zernio_is_asked_nothing(fake, clock):
+    for path in ("/api/insights", "/api/insights/facebook"):
+        assert TestClient(app_module.app).get(path).status_code == 401
+    assert fake.calls == []
 
 
-@pytest.mark.parametrize("setting", ["", "   "])
-def test_an_unset_setting_means_no_insights(monkeypatch, setting):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", setting)
-    with pytest.raises(demo.NotSetUp):
-        demo.accounts()
+def test_with_nothing_linked_every_card_says_not_linked_and_zernio_is_asked_nothing(client, fake, clock):
+    r = client.get("/api/insights")
+    assert r.status_code == 200
+    assert [c["state"] for c in r.json()["platforms"]] == ["not_connected", "not_connected"]
+    assert fake.calls == []
 
 
-@pytest.mark.parametrize("setting", ["tiktok:x", "facebook:", "facebook", "facebook:fb1,,", ":fb1"])
-def test_a_setting_written_wrongly_is_refused_not_half_read(monkeypatch, setting):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", setting)
-    with pytest.raises(demo.NotSetUp):
-        demo.accounts()
+def test_another_business_never_sees_these_numbers(client, fake, clock, facebook_only, as_business):
+    assert facebook(client.get("/api/insights").json())["state"] == "ready"
+    as_business(OTHER)                                   # nothing linked
+    body = client.get("/api/insights").json()
+    assert facebook(body)["state"] == "not_connected" and facebook(body)["groups"]["all"]["totals"] == {}
+    assert client.get("/api/insights/facebook").json()["posts"] == []
+    assert fake.asked_for and set(fake.asked_for) == {FB_ACCOUNT}
+
+
+def test_each_business_is_asked_about_its_own_account_and_keeps_its_own_numbers(
+        client, fake, clock, facebook_only, linked, as_business):
+    linked[OTHER] = {"facebook": {"zernio_account_id": OTHER_FB, "handle": "Other Page"}}
+    client.get("/api/insights")
+    as_business(OTHER)
+    client.get("/api/insights")
+    assert FB_ACCOUNT in fake.asked_for and OTHER_FB in fake.asked_for    # each fetched for itself
+    asked = len(fake.calls)
+    as_business(WREN)
+    client.get("/api/insights")                          # Wren's kept numbers, not Other's
+    assert len(fake.calls) == asked
+
+
+def test_linking_a_different_account_fetches_afresh_and_never_shows_the_old_one(
+        client, fake, clock, facebook_only, linked):
+    assert facebook(client.get("/api/insights").json())["state"] == "ready"
+    linked[WREN] = {"facebook": {"zernio_account_id": "fb-new-page", "handle": "New Page"}}
+    fake.failure = z.InsightsError("unavailable", "could not reach Zernio")
+    card = facebook(client.get("/api/insights").json())
+    # The old Page's numbers (fetched a moment ago) must not stand in for the new Page's.
+    assert card["state"] == "unavailable" and card["groups"]["all"]["totals"] == {}
+    assert fake.asked_for[-1] == "fb-new-page"
+
+
+def test_the_kept_businesses_are_capped(client, fake, clock, facebook_only, linked, as_business, monkeypatch):
+    monkeypatch.setattr(kept, "MAX_KEPT_BUSINESSES", 2)
+    client.get("/api/insights")                          # Wren kept
+    for other in ("b2", "b3"):                           # two more push Wren out
+        linked[other] = {"facebook": {"zernio_account_id": f"fb-{other}", "handle": other}}
+        as_business(other)
+        client.get("/api/insights")
+    as_business(WREN)
+    asked = len(fake.calls)
+    client.get("/api/insights")
+    assert len(fake.calls) > asked                       # forgotten, so fetched again
 
 
 # --- the dashboard address ------------------------------------------------------------------
 
-def test_without_the_setting_the_dashboard_says_so_and_asks_zernio_nothing(client, fake, clock):
-    r = client.get("/api/insights")
-    assert r.status_code == 503
-    assert r.json()["detail"] == "Insights aren't connected to any accounts on this server yet."
-    assert fake.calls == []
-
-
-def test_a_wrongly_written_setting_is_not_set_up_either(client, fake, clock, monkeypatch):
-    monkeypatch.setattr(config, "INSIGHTS_DEMO_ACCOUNTS", "facebook")
-    assert client.get("/api/insights").status_code == 503
-    assert fake.calls == []
-
-
-def test_the_dashboard_shows_the_named_accounts_real_numbers(client, fake, clock, facebook_only):
+def test_the_dashboard_shows_the_linked_accounts_real_numbers(client, fake, clock, facebook_only):
     r = client.get("/api/insights")
     assert r.status_code == 200
     body = r.json()
@@ -156,12 +204,12 @@ def test_no_linked_account_id_reaches_the_browser(client, fake, clock, facebook_
 def test_reloads_reuse_the_numbers_until_they_are_15_minutes_old(client, fake, clock, facebook_only):
     first = facebook(client.get("/api/insights").json())
     asked = len(fake.calls)
-    clock.now = T0 + demo.FRESH_FOR - timedelta(seconds=1)
+    clock.now = T0 + kept.FRESH_FOR - timedelta(seconds=1)
     again = facebook(client.get("/api/insights").json())
     assert len(fake.calls) == asked                 # Zernio not asked again
     assert again["fetched_at"] == first["fetched_at"]
 
-    clock.now = T0 + demo.FRESH_FOR
+    clock.now = T0 + kept.FRESH_FOR
     later = facebook(client.get("/api/insights").json())
     assert len(fake.calls) > asked
     assert later["fetched_at"] == "2026-11-01T09:15:00Z"
@@ -170,7 +218,7 @@ def test_reloads_reuse_the_numbers_until_they_are_15_minutes_old(client, fake, c
 def test_a_failed_fetch_shows_the_older_numbers_and_says_why_and_from_when(client, fake, clock, facebook_only):
     client.get("/api/insights")
     fake.failure = z.InsightsError("unavailable", "could not reach Zernio")
-    clock.now = T0 + demo.FRESH_FOR
+    clock.now = T0 + kept.FRESH_FOR
     card = facebook(client.get("/api/insights").json())
     assert card["state"] == "ready"
     assert card["groups"]["all"]["totals"]["views"] == 33
@@ -183,12 +231,12 @@ def test_after_a_failure_zernio_is_asked_again_within_a_minute_not_15(client, fa
     assert facebook(client.get("/api/insights").json())["state"] == "unavailable"
     asked = len(fake.calls)
 
-    clock.now = T0 + demo.RETRY_AFTER_FAILURE - timedelta(seconds=1)
+    clock.now = T0 + kept.RETRY_AFTER_FAILURE - timedelta(seconds=1)
     client.get("/api/insights")
     assert len(fake.calls) == asked
 
     fake.failure = None
-    clock.now = T0 + demo.RETRY_AFTER_FAILURE
+    clock.now = T0 + kept.RETRY_AFTER_FAILURE
     card = facebook(client.get("/api/insights").json())
     assert len(fake.calls) > asked
     assert card["state"] == "ready" and card["stale_since"] is None
@@ -234,7 +282,7 @@ def test_the_dashboard_and_a_platform_share_one_fetch(client, fake, clock, faceb
     assert len(fake.calls) == asked
 
 
-def test_a_platform_with_no_named_account_says_not_linked(client, fake, clock, facebook_only):
+def test_a_platform_not_linked_says_so(client, fake, clock, facebook_only):
     body = client.get("/api/insights/instagram").json()
     assert body["state"] == "not_connected" and body["posts"] == []
 
@@ -242,10 +290,6 @@ def test_a_platform_with_no_named_account_says_not_linked(client, fake, clock, f
 def test_an_unknown_platform_is_a_404(client, fake, clock, facebook_only):
     assert client.get("/api/insights/tiktok").status_code == 404
     assert fake.calls == []
-
-
-def test_one_platform_without_the_setting_says_not_set_up(client, fake, clock):
-    assert client.get("/api/insights/facebook").status_code == 503
 
 
 # --- the date filter (FIGG-29) --------------------------------------------------------------

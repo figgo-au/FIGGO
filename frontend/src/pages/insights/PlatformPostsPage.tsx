@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Clock, ExternalLink, Hourglass, SearchX, TriangleAlert } from 'lucide-react'
 import { BackLink, EmptyState } from '@/components/app/page'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
-import { DemoBadge, Loading, Problem } from '@/components/insights/InsightsFrame'
+import { LinkAccount, Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PeriodPicker } from '@/components/insights/PeriodPicker'
 import { ChoosePeriod } from '@/components/insights/PlatformCard'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
@@ -52,7 +52,6 @@ function Posts({ platform }: { platform: Platform }) {
           <PlatformIcon platform={platform} className="size-10" />
           <h1 className="text-3xl leading-tight font-bold sm:text-4xl">{name} posts</h1>
         </div>
-        <DemoBadge />
       </div>
       <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
         {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
@@ -95,6 +94,7 @@ function PostList({ detail }: { detail: PlatformDetail }) {
         <div className="mt-4 max-w-2xl rounded-2xl border bg-card px-4 py-3.5">
           <p className="text-[15px] leading-relaxed">{status}</p>
           {detail.state === 'no_posts' && <ChoosePeriod onClick={focusPeriodPicker} />}
+          {detail.state === 'not_connected' && <LinkAccount />}
         </div>
       )}
 

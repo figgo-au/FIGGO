@@ -254,6 +254,10 @@ export function cardStatus(card: PlatformCard): string | null {
 
 export const showsGroups = (card: PlatformCard) => card.state === 'ready'
 
+// The business has linked no account at all: the dashboard says how, instead of empty cards.
+export const nothingLinked = (dashboard: Dashboard) =>
+  dashboard.platforms.every(card => card.state === 'not_connected')
+
 // Whole-account figures stand apart from the period's posts, so they show even when every
 // post is still being counted or none was published.
 export const showsAccount = (card: PlatformCard) =>

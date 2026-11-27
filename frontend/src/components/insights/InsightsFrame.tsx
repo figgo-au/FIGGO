@@ -1,15 +1,22 @@
-import { CalendarDays, CalendarX, PlugZap, WifiOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, CalendarX, Link2, PlugZap, WifiOff } from 'lucide-react'
 import { Loading as AppLoading, Notice } from '@/components/app/page'
 import { Button } from '@/components/ui/button'
-import { Pill } from '@/components/ui/pill'
 import type { LoadProblem } from '@/lib/insights'
 
 // What every insights page shares, besides the app frame (App.tsx puts them inside it): the
-// demo badge, and the loading and problem states. DEMO: the server shows FIGGO's own
-// accounts, named in a setting, until each business's own accounts are read (M8); the badge
-// says so.
+// loading and problem states, and the way to link an account. The numbers are always the
+// logged-in business's own linked accounts (M8).
 
-export const DemoBadge = () => <Pill tone="attention">Demo · FIGGO's own accounts</Pill>
+// Under a platform that isn't linked: where to link it.
+export function LinkAccount() {
+  return (
+    <Link to="/settings/connections"
+      className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <Link2 className="size-4" aria-hidden="true" />Link it in Connections
+    </Link>
+  )
+}
 
 export function Loading({ cards = 2 }: { cards?: number }) {
   return (
