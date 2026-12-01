@@ -15,7 +15,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': API,
+      // changeOrigin: false keeps the browser's Host header (localhost:5173). The short form
+      // ('/api': API) rewrites it to 127.0.0.1:8000, and the backend's check against other
+      // websites (security.py) then refuses every save made from this address.
+      '/api': { target: API, changeOrigin: false },
     },
   },
 })
