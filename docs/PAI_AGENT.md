@@ -77,9 +77,9 @@ Owner ──> Products tab (facts, photos, answers)
               │                         │                           │
               ▼                         ▼                           ▼
      prompt library            model workers               guardrails in code
-   (tested templates)     (Leonardo image and video     (copy_rules, offer rules,
-                           models, chosen per piece       product-fidelity check,
-                           by the Model Lab votes)        budgets, AI label)
+   (tested templates)     (GPT Image 2.6 Sunburst for   (copy_rules, offer rules,
+                           pictures, Seedance 2.5 for     product-fidelity check,
+                           video)                         budgets, AI label)
               │
               ▼
    Review screen ──> listing profile saved ──> posts (M6) ──> Zernio ──> Instagram, Facebook
@@ -173,20 +173,24 @@ a pull request.
 
 ## 7. Models
 
-- **Pictures and clips: Leonardo AI**, the platform the Model Lab tests. It offers several
-  image models (Lucid Origin, Lucid Realism, GPT Image 2, Nano Banana 2 and Pro, FLUX.2 Pro,
-  Seedream 4.5, Ideogram 4.5) and video models (Kling 3.0, Seedance 2.0, Veo 3.1 and Veo 3.1
-  Fast) behind one API and one key.
-- **Which model for which piece is the team's vote**, from the Model Lab leaderboard. It is
-  recorded on each prompt template, not hard-coded, so changing it is one line.
+**The team's choice (Nikhil, 1 Dec 2026), after testing several models in the Model Lab:**
 
-  | Piece | Best model (to fill in from the Lab) | Second choice |
-  |---|---|---|
-  | Website thumbnail | ? | ? |
-  | Instagram poster | ? | ? |
-  | Sale poster (text matters) | ? | ? |
-  | Food thumbnail | ? | ? |
-  | Intro video | ? (video: "first frame" keeps the product most faithfully) | ? |
+| Piece | Model |
+|---|---|
+| Every picture: website thumbnail, Instagram poster, sale poster, product info poster | **GPT Image 2.6 Sunburst** (OpenAI, the ChatGPT image model) |
+| Intro video (reel) | **Seedance 2.5** |
+| Listing words, planning, and checking results | **Claude Opus 5.5** (Anthropic) |
+
+- The Model Lab (branch `leonardo-testing`) tested image models (Lucid Origin, Lucid
+  Realism, GPT Image 2, Nano Banana 2 and Pro, FLUX.2 Pro, Seedream 4.5, Ideogram 4.5) and
+  video models (Kling 3.0, Seedance 2.0, Veo 3.1 and Veo 3.1 Fast). It stays the place to
+  test new prompts and models before they reach the library.
+- **Video:** the product photo (or the kept thumbnail) is the reel's first frame, which
+  keeps the product most faithful.
+- **The model is recorded on each prompt template, not hard-coded,** so a later change is
+  one line.
+- **To confirm:** the exact API names and access, including which provider and account
+  Seedance 2.5 is called through, and the price per call.
 
 - **The orchestrator: Claude, `claude-opus-5-5`**, the same as `enhance.py` today. See
   section 11 for how it is called.
@@ -279,7 +283,7 @@ cap. Hitting one ends the run with what is ready so far, and says so.
 | Step | What | Done when |
 |---|---|---|
 | P1 | The prompt library: file format, loader, an importer for the Model Lab sheets, the first 10 templates | Templates load and validate in tests |
-| P2 | `pai_runs`, `pai_outputs`, and the job worker, with one model (website thumbnail) through Leonardo | A thumbnail job runs end to end with a fake model, and once for real |
+| P2 | `pai_runs`, `pai_outputs`, and the job worker, with the website thumbnail through GPT Image 2.6 Sunburst | A thumbnail job runs end to end with a fake model, and once for real |
 | P3 | `check_output` (product fidelity, text, people) and `set_text` | A changed product or a misspelt word fails the check |
 | P4 | The orchestrator with `get_context`, `write_listing`, `find_prompts`, `make_image`, `check_output`, `finish` | "Create my listing" makes the words and a thumbnail |
 | P5 | Instagram poster and sale poster (with the offer rules) | Both made; a "was" price only with the owner's confirmation |
@@ -289,9 +293,9 @@ cap. Hitting one ends the run with what is ready so far, and says so.
 
 ## 14. Open questions for the team
 
-1. **Which model wins each piece?** It's in the Model Lab votes (section 7's table).
-2. **Leonardo only, or also fal.ai** (`bria/product-shot` keeps the product's pixels, for
-   about $0.04 an image)? One provider is simpler to start with.
+1. **API access for the chosen models:** the exact model names for GPT Image 2.6 Sunburst
+   and Seedance 2.5, and which provider and account Seedance is called through.
+2. **Price per call**, so the spending caps can be set.
 3. **Words on posters:** drawn by code always, or by a model with good text and then
    checked?
 4. **The offer fields:** where does "price before" live, and how does the owner confirm it?

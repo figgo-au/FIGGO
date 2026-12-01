@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1320" viewBox="0 0 1800 1320" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0e4d3c"/>
+    </marker>
+    <marker id="arrowFig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a3b6a"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b7791f"/>
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .h1 { font-size: 34px; font-weight: 700; fill: #0e4d3c; }
+      .sub { font-size: 18px; fill: #555; }
+      .zone { font-size: 13px; font-weight: 700; letter-spacing: 2px; fill: #6b7280; }
+      .title { font-size: 20px; font-weight: 700; fill: #111; }
+      .body { font-size: 15.5px; fill: #333; }
+      .small { font-size: 14px; fill: #555; }
+      .tool { font-size: 15.5px; font-weight: 700; fill: #0e4d3c; font-family: Consolas, "Cascadia Mono", monospace; }
+      .tooldesc { font-size: 14px; fill: #444; }
+      .badge { font-size: 15px; font-weight: 700; fill: #fff; }
+      .lock { font-weight: 700; fill: #8a3b6a; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="1320" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="58" class="h1">Pai: how FIGGO turns one product into a finished listing</text>
+  <text x="40" y="92" class="sub">FIGGO's master AI agent: who calls what, and when. A design (1 Dec 2026): not built yet.</text>
+
+  <!-- Zone headings -->
+  <text x="40" y="136" class="zone">THE OWNER</text>
+  <text x="440" y="136" class="zone">FIGGO SERVER</text>
+  <text x="790" y="136" class="zone">PAI · THE ORCHESTRATOR</text>
+  <text x="1310" y="136" class="zone">AI MODELS (CALLED AS TOOLS)</text>
+  <text x="40" y="1018" class="zone">AFTER THE RUN</text>
+  <text x="440" y="1018" class="zone">WHERE PROMPTS COME FROM</text>
+  <text x="1310" y="1018" class="zone">DATA</text>
+
+  <!-- A1: owner adds product -->
+  <rect x="40" y="150" width="360" height="490" rx="18" fill="#faf8f4" stroke="#0e4d3c" stroke-width="2"/>
+  <text x="62" y="186" class="title">The owner adds a product</text>
+  <text x="62" y="216" class="small">In the FIGGO app (Products tab):</text>
+  <text class="body"><tspan x="62" y="244">• Name, kind, price as typed</tspan><tspan x="62" y="268">• Description, who it's for, details</tspan><tspan x="62" y="292">• 1–2 real photos of the product</tspan></text>
+  <text x="62" y="328" class="small">A few quick questions (only if not known):</text>
+  <text class="body"><tspan x="62" y="356">• What's it for? Launch, sale, everyday</tspan><tspan x="62" y="380">• Which pieces? Thumbnail, poster,</tspan><tspan x="78" y="404">sale poster, intro reel</tspan><tspan x="62" y="428">• A real offer? Price now; the price</tspan><tspan x="78" y="452">before only if it truly sold at it</tspan><tspan x="62" y="476">• A look? Studio, luxury, beach…</tspan></text>
+  <rect x="80" y="560" width="280" height="50" rx="25" fill="#0e4d3c"/>
+  <text x="220" y="592" class="body" fill="#fff" text-anchor="middle" style="fill:#fff;font-weight:700">Create my listing</text>
+
+  <!-- A2: review -->
+  <rect x="40" y="740" width="360" height="200" rx="18" fill="#faf8f4" stroke="#0e4d3c" stroke-width="2"/>
+  <text x="62" y="776" class="title">The owner reviews</text>
+  <text class="body"><tspan x="62" y="806">Every piece shown together:</tspan><tspan x="62" y="830">Keep · Redo · Change it ("warmer</tspan><tspan x="62" y="854">light") · edit any word.</tspan><tspan x="62" y="890" style="font-weight:700">Nothing is posted without</tspan><tspan x="62" y="914" style="font-weight:700">the owner's approval.</tspan></text>
+
+  <!-- A3: posts -->
+  <rect x="40" y="1030" width="360" height="210" rx="18" fill="#faf8f4" stroke="#0e4d3c" stroke-width="2"/>
+  <text x="62" y="1066" class="title">Posted (Posts, M6)</text>
+  <text class="body"><tspan x="62" y="1096">Kept pieces become posts:</tspan><tspan x="62" y="1120">draft → approve → publish,</tspan><tspan x="62" y="1144">through Zernio, to Instagram</tspan><tspan x="62" y="1168">and Facebook.</tspan></text>
+  <text x="62" y="1210" class="small">Proven live: image ~15 s, reel ~50 s.</text>
+
+  <!-- B1: start run -->
+  <rect x="440" y="150" width="310" height="140" rx="18" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="460" y="186" class="title">Starts a Pai run</text>
+  <text class="body"><tspan x="460" y="216">Saves the request (pai_runs).</tspan><tspan x="460" y="240">Runs Pai in the background.</tspan><tspan x="460" y="264">The owner sees progress live.</tspan></text>
+
+  <!-- B2: guardrails -->
+  <rect x="440" y="330" width="310" height="330" rx="18" fill="#f7eef2" stroke="#8a3b6a" stroke-width="2"/>
+  <text x="460" y="366" class="title" style="fill:#8a3b6a">Guardrails, in code</text>
+  <text x="460" y="394" class="small">Every tool call passes these. The model</text>
+  <text x="460" y="414" class="small">is told the rules but never trusted with them.</text>
+  <text class="body"><tspan x="460" y="446">• Prices only as the owner gave them</tspan><tspan x="460" y="472">• <tspan class="lock">LOCKED</tspan> prompt text can't change</tspan><tspan x="460" y="498">• The product must match its photo</tspan><tspan x="460" y="524">• No people; AI pictures labelled</tspan><tspan x="460" y="550">• Words checked: no made-up claims</tspan><tspan x="460" y="576">• Spending cap per run and month</tspan><tspan x="460" y="602">• Each business sees only its own data</tspan><tspan x="460" y="628">• Pai can't publish anything</tspan></text>
+
+  <!-- C: orchestrator -->
+  <rect x="790" y="150" width="440" height="840" rx="20" fill="#e6efe4" stroke="#0e4d3c" stroke-width="3"/>
+  <text x="812" y="188" class="title" style="fill:#0e4d3c;font-size:22px">Pai orchestrator</text>
+  <text class="body"><tspan x="812" y="216">Claude Opus 5.5 reads the whole context,</tspan><tspan x="812" y="240">plans each piece and decides. It works</tspan><tspan x="812" y="264">by calling these tools, in order:</tspan></text>
+
+  <!-- chips -->
+  <g>
+    <rect x="808" y="282" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="310" r="14" fill="#0e4d3c"/><text x="832" y="315" class="badge" text-anchor="middle">3</text>
+    <text x="856" y="305" class="tool">get_context</text><text x="856" y="327" class="tooldesc">product, photos, answers, business</text>
+
+    <rect x="808" y="346" width="404" height="56" rx="12" fill="#fff" stroke="#8a3b6a" stroke-dasharray="5 4"/>
+    <circle cx="832" cy="374" r="14" fill="#8a3b6a"/><text x="832" y="379" class="badge" text-anchor="middle">?</text>
+    <text x="856" y="369" class="tool" style="fill:#8a3b6a">ask_owner</text><text x="856" y="391" class="tooldesc">pauses for an essential missing answer</text>
+
+    <rect x="808" y="410" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="438" r="14" fill="#0e4d3c"/><text x="832" y="443" class="badge" text-anchor="middle">4</text>
+    <text x="856" y="433" class="tool">find_prompts</text><text x="856" y="455" class="tooldesc">best tested templates for each piece</text>
+
+    <rect x="808" y="474" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="502" r="14" fill="#0e4d3c"/><text x="832" y="507" class="badge" text-anchor="middle">5</text>
+    <text x="856" y="497" class="tool">write_listing</text><text x="856" y="519" class="tooldesc">tagline, description, highlights (checked)</text>
+
+    <rect x="808" y="538" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="566" r="14" fill="#0e4d3c"/><text x="832" y="571" class="badge" text-anchor="middle">6</text>
+    <text x="856" y="561" class="tool">make_image</text><text x="856" y="583" class="tooldesc">thumbnail, Instagram poster, sale poster</text>
+
+    <rect x="808" y="602" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="630" r="14" fill="#0e4d3c"/><text x="832" y="635" class="badge" text-anchor="middle">7</text>
+    <text x="856" y="625" class="tool">make_video</text><text x="856" y="647" class="tooldesc">intro reel, from the product photo</text>
+
+    <rect x="808" y="666" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="694" r="14" fill="#0e4d3c"/><text x="832" y="699" class="badge" text-anchor="middle">8</text>
+    <text x="856" y="689" class="tool">check_output</text><text x="856" y="711" class="tooldesc">product unchanged? words right? rules kept?</text>
+
+    <rect x="808" y="730" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="758" r="14" fill="#78a77a"/><text x="832" y="763" class="badge" text-anchor="middle">+</text>
+    <text x="856" y="753" class="tool">set_text</text><text x="856" y="775" class="tooldesc">prices and exact words, drawn by code</text>
+
+    <rect x="808" y="794" width="404" height="56" rx="12" fill="#fff" stroke="#78a77a"/>
+    <circle cx="832" cy="822" r="14" fill="#0e4d3c"/><text x="832" y="827" class="badge" text-anchor="middle">9</text>
+    <text x="856" y="817" class="tool">save_output → finish</text><text x="856" y="839" class="tooldesc">the listing profile, ready for review</text>
+  </g>
+  <text class="small"><tspan x="812" y="884">Our own loop: every step is recorded, a failed</tspan><tspan x="812" y="904">check gets one redo, the run stops at its limits</tspan><tspan x="812" y="924">(tool calls, redos, money) with what is ready,</tspan><tspan x="812" y="944">and it has no tool that publishes.</tspan></text>
+
+  <!-- D1: Claude -->
+  <rect x="1310" y="150" width="450" height="190" rx="18" fill="#f3e8ef" stroke="#8a3b6a" stroke-width="2"/>
+  <text x="1332" y="186" class="title">Claude Opus 5.5 · Anthropic</text>
+  <text class="body"><tspan x="1332" y="216">Pai's brain: plans, picks and fills the</tspan><tspan x="1332" y="240">prompts, decides on redos.</tspan><tspan x="1332" y="270">Also writes the listing words (step 5)</tspan><tspan x="1332" y="294">and looks at each finished picture</tspan><tspan x="1332" y="318">to check it (step 8).</tspan></text>
+
+  <!-- D2: GPT Image -->
+  <rect x="1310" y="370" width="450" height="220" rx="18" fill="#f3e8ef" stroke="#8a3b6a" stroke-width="2"/>
+  <text x="1332" y="406" class="title">GPT Image 2.6 Sunburst · OpenAI</text>
+  <text class="body"><tspan x="1332" y="436">The ChatGPT image model: makes every</tspan><tspan x="1332" y="460">picture. Called by make_image (step 6),</tspan><tspan x="1332" y="484">once per piece: thumbnail 1:1,</tspan><tspan x="1332" y="508">Instagram poster 4:5, sale poster 4:5.</tspan><tspan x="1332" y="538">In: the filled prompt + the product photo.</tspan><tspan x="1332" y="562">Out: the picture. One redo if a check fails.</tspan></text>
+
+  <!-- D3: Seedance -->
+  <rect x="1310" y="612" width="450" height="210" rx="18" fill="#f3e8ef" stroke="#8a3b6a" stroke-width="2"/>
+  <text x="1332" y="648" class="title">Seedance 2.5 · video</text>
+  <text class="body"><tspan x="1332" y="678">Makes the intro reel (9:16).</tspan><tspan x="1332" y="702">Called by make_video (step 7), after the</tspan><tspan x="1332" y="726">pictures: the product photo (or the kept</tspan><tspan x="1332" y="750">thumbnail) is the first frame, so the</tspan><tspan x="1332" y="774">product stays true. Takes minutes:</tspan><tspan x="1332" y="798">Pai waits on the job, never blocks.</tspan></text>
+
+  <!-- D note -->
+  <text class="small"><tspan x="1332" y="866">Each model sits behind one small module with</tspan><tspan x="1332" y="886">one network call (like zernio.py), so swapping a</tspan><tspan x="1332" y="906">model or provider changes one file. Which model</tspan><tspan x="1332" y="926">serves each piece is set on the prompt template.</tspan></text>
+
+  <!-- E1: Model Lab -->
+  <rect x="440" y="1030" width="310" height="210" rx="18" fill="#fff7e6" stroke="#b7791f" stroke-width="2"/>
+  <text x="460" y="1066" class="title">Model Lab (team testing)</text>
+  <text class="body"><tspan x="460" y="1096">The same prompt on many models,</tspan><tspan x="460" y="1120">side by side. The team scores</tspan><tspan x="460" y="1144">text, realism, brand colour.</tspan><tspan x="460" y="1174">Winning prompts and models</tspan><tspan x="460" y="1198">go into the library.</tspan></text>
+
+  <!-- E2: Prompt library -->
+  <rect x="790" y="1030" width="440" height="210" rx="18" fill="#fff7e6" stroke="#b7791f" stroke-width="2"/>
+  <text x="812" y="1066" class="title">Prompt library</text>
+  <text class="body"><tspan x="812" y="1096">Team prompt sheets (xlsx) → importer →</tspan><tspan x="812" y="1120">versioned templates in the repo. Each one:</tspan><tspan x="812" y="1146">piece · product kind · style · shape ·</tspan><tspan x="812" y="1170">template with {gaps} · <tspan class="lock">LOCKED</tspan> parts ·</tspan><tspan x="812" y="1194">best model · what to check · team scores</tspan></text>
+
+  <!-- E3: Supabase -->
+  <rect x="1310" y="1030" width="450" height="210" rx="18" fill="#eef2f7" stroke="#475569" stroke-width="2"/>
+  <text x="1332" y="1066" class="title">Supabase</text>
+  <text class="body"><tspan x="1332" y="1096">Database (figgo schema): products,</tspan><tspan x="1332" y="1120">photos, pai_runs, pai_outputs,</tspan><tspan x="1332" y="1144">pai_questions, posts.</tspan><tspan x="1332" y="1174">File storage (figgo-files): photos,</tspan><tspan x="1332" y="1198">pictures and reels.</tspan></text>
+
+  <!-- ===== Arrows ===== -->
+  <!-- 1: owner -> server -->
+  <line x1="400" y1="220" x2="436" y2="220" stroke="#0e4d3c" stroke-width="3" marker-end="url(#arrow)"/>
+  <circle cx="420" cy="196" r="14" fill="#0e4d3c"/><text x="420" y="201" class="badge" text-anchor="middle">1</text>
+  <!-- 2: server -> orchestrator -->
+  <line x1="750" y1="220" x2="786" y2="220" stroke="#0e4d3c" stroke-width="3" marker-end="url(#arrow)"/>
+  <circle cx="770" cy="196" r="14" fill="#0e4d3c"/><text x="770" y="201" class="badge" text-anchor="middle">2</text>
+  <!-- ask_owner: orchestrator -> owner (dashed), through the gap between B1 and B2 -->
+  <path d="M808,374 L780,374 L780,310 L404,310" fill="none" stroke="#8a3b6a" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arrowFig)"/>
+  <!-- guardrails <-> orchestrator -->
+  <line x1="752" y1="495" x2="788" y2="495" stroke="#8a3b6a" stroke-width="3" marker-start="url(#arrowFig)" marker-end="url(#arrowFig)"/>
+  <!-- orchestrator <-> Claude -->
+  <line x1="1232" y1="230" x2="1306" y2="230" stroke="#8a3b6a" stroke-width="3" marker-start="url(#arrowFig)" marker-end="url(#arrowFig)"/>
+  <!-- make_image <-> GPT Image -->
+  <line x1="1214" y1="566" x2="1306" y2="480" stroke="#8a3b6a" stroke-width="3" marker-start="url(#arrowFig)" marker-end="url(#arrowFig)"/>
+  <!-- make_video <-> Seedance -->
+  <line x1="1214" y1="630" x2="1306" y2="700" stroke="#8a3b6a" stroke-width="3" marker-start="url(#arrowFig)" marker-end="url(#arrowFig)"/>
+  <!-- check_output -> Claude (vision), along the right edge -->
+  <path d="M1214,694 L1270,694 L1270,300 L1306,300" fill="none" stroke="#8a3b6a" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowFig)"/>
+  <!-- 9: orchestrator -> review -->
+  <line x1="788" y1="840" x2="404" y2="840" stroke="#0e4d3c" stroke-width="3" marker-end="url(#arrow)"/>
+  <circle cx="596" cy="840" r="14" fill="#0e4d3c"/><text x="596" y="845" class="badge" text-anchor="middle">9</text>
+  <text x="596" y="818" class="small" text-anchor="middle">the listing profile, pictures and reel</text>
+  <!-- 10: review -> posts -->
+  <line x1="220" y1="940" x2="220" y2="1026" stroke="#0e4d3c" stroke-width="3" marker-end="url(#arrow)"/>
+  <circle cx="246" cy="986" r="14" fill="#0e4d3c"/><text x="246" y="991" class="badge" text-anchor="middle">10</text>
+  <!-- 4: orchestrator <-> prompt library -->
+  <line x1="1010" y1="992" x2="1010" y2="1026" stroke="#b7791f" stroke-width="3" marker-start="url(#arrowAmber)" marker-end="url(#arrowAmber)"/>
+  <circle cx="1040" cy="1009" r="14" fill="#b7791f"/><text x="1040" y="1014" class="badge" text-anchor="middle">4</text>
+  <!-- Model Lab -> library -->
+  <line x1="750" y1="1135" x2="786" y2="1135" stroke="#b7791f" stroke-width="3" marker-end="url(#arrowAmber)"/>
+  <!-- orchestrator <-> Supabase (3 read, 9 save) -->
+  <path d="M1232,960 L1535,960 L1535,1026" fill="none" stroke="#475569" stroke-width="3" marker-end="url(#arrowSlate)"/>
+  <text x="1300" y="950" class="small">reads context (3) · saves every output (9)</text>
+
+  <!-- Legend -->
+  <g transform="translate(40,1268)">
+    <rect x="0" y="0" width="18" height="18" rx="4" fill="#faf8f4" stroke="#0e4d3c"/><text x="26" y="14" class="small">Owner, in the FIGGO app</text>
+    <rect x="230" y="0" width="18" height="18" rx="4" fill="#fff" stroke="#475569"/><text x="256" y="14" class="small">FIGGO server</text>
+    <rect x="380" y="0" width="18" height="18" rx="4" fill="#e6efe4" stroke="#0e4d3c"/><text x="406" y="14" class="small">Pai (Claude)</text>
+    <rect x="520" y="0" width="18" height="18" rx="4" fill="#f3e8ef" stroke="#8a3b6a"/><text x="546" y="14" class="small">AI models</text>
+    <rect x="650" y="0" width="18" height="18" rx="4" fill="#f7eef2" stroke="#8a3b6a"/><text x="676" y="14" class="small">Guardrails</text>
+    <rect x="780" y="0" width="18" height="18" rx="4" fill="#fff7e6" stroke="#b7791f"/><text x="806" y="14" class="small">Prompts</text>
+    <rect x="890" y="0" width="18" height="18" rx="4" fill="#eef2f7" stroke="#475569"/><text x="916" y="14" class="small">Data</text>
+    <line x1="1000" y1="9" x2="1040" y2="9" stroke="#8a3b6a" stroke-width="2.5" stroke-dasharray="7 5"/><text x="1050" y="14" class="small">only when needed</text>
+    <circle cx="1210" cy="9" r="11" fill="#0e4d3c"/><text x="1210" y="14" class="badge" text-anchor="middle" style="font-size:12px">1</text><text x="1228" y="14" class="small">order of steps</text>
+  </g>
+</svg>
