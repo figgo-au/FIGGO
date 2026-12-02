@@ -5,6 +5,7 @@ import { SetupPage } from '@/pages/SetupPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
+import { NewListingPage } from '@/pages/products/NewListingPage'
 import { ProductFormPage } from '@/pages/products/ProductFormPage'
 import { ProductPage } from '@/pages/products/ProductPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
@@ -29,9 +30,10 @@ export default function App() {
             (DESIGN.md, "Adding a screen"). */}
         <Route element={<AppLayout />}>
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/new" element={<ProductFormPage />} />
+          <Route path="/products/new" element={<NewListingPage />} />
           <Route path="/products/:id" element={<ProductPage />} />
           <Route path="/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="/products/:id/create" element={<NewListingPage />} />
           <Route path="/products/:id/posts/new" element={<NewPostPage />} />
           <Route path="/posts" element={<PostsPage />} />
           <Route path="/posts/:id" element={<PostPage />} />

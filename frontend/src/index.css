@@ -180,10 +180,54 @@
 }
 .fade-in { animation: fade-in 250ms ease-out both; }
 
+/*
+  Product reel styles (Add product, step 3: components/listing/ReelPreview.tsx). Until the
+  team has example videos, a rough preview of each style's movement, played on the owner's
+  own photo. Still until the card is pointed at or focused, or open in the preview
+  (.reel-playing); still under "reduce motion" below. Each one rests on a sensible frame.
+*/
+@keyframes reel-push { from { transform: scale(1) } to { transform: scale(1.22) } }
+@keyframes reel-turn {
+  0%, 100% { transform: perspective(700px) rotateY(0deg) scale(0.9) }
+  25% { transform: perspective(700px) rotateY(-18deg) scale(0.9) }
+  75% { transform: perspective(700px) rotateY(18deg) scale(0.9) }
+}
+@keyframes reel-sweep {
+  0% { transform: translateX(-120%) skewX(-16deg) }
+  70%, 100% { transform: translateX(260%) skewX(-16deg) }
+}
+@keyframes reel-reveal {
+  0% { filter: none; opacity: 1; transform: none }
+  6% { filter: blur(14px); opacity: 0.35; transform: scale(1.1) }
+  60%, 100% { filter: none; opacity: 1; transform: none }
+}
+@keyframes reel-float {
+  0%, 100% { transform: translateY(0) scale(0.86) }
+  50% { transform: translateY(-6%) scale(0.86) }
+}
+@keyframes reel-pan {
+  0%, 100% { transform: scale(1.35) translateX(0) }
+  50% { transform: scale(1.35) translateX(-9%) }
+}
+.reel-push { animation: reel-push 4s ease-in-out infinite alternate; }
+.reel-turn { animation: reel-turn 5s ease-in-out infinite; }
+.reel-reveal { animation: reel-reveal 3.5s ease-out infinite; }
+.reel-float { animation: reel-float 3.6s ease-in-out infinite; }
+.reel-pan { animation: reel-pan 7s ease-in-out infinite; }
+.reel-sweep {
+  animation: reel-sweep 2.8s ease-in-out infinite;
+  /* Light falling on the photo, so white in both themes (a lighting effect, not a UI colour). */
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.6), transparent);
+}
+/* After the styles above, whose `animation` would otherwise set them running. */
+.reel-motion { animation-play-state: paused; }
+.reel-playing .reel-motion { animation-play-state: running; }
+
 @media (prefers-reduced-motion: reduce) {
   /* Shown straight away rather than faded in, and nothing keeps moving. */
   .reveal { opacity: 1; transform: none; }
   .float, .float-slow, .marquee { animation: none !important; }
+  .reel-motion { animation: none !important; }
 }
 
 /* Respect the operating system's "reduce motion" setting. */

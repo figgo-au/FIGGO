@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Check, Pencil } from 'lucide-react'
 import { BackLink, Loading, Notice, PageHeader, Panel } from '@/components/app/page'
+import { ListingRequestPanel } from '@/components/listing/ListingRequestPanel'
 import { ProductListing } from '@/components/ProductListing'
 import { ProductPhotos } from '@/components/ProductPhotos'
 import { ProductPosts } from '@/components/posts/ProductPosts'
@@ -63,6 +64,8 @@ function ProductDetails({ id }: { id: string }) {
 
       <div className="space-y-6">
         <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
+
+        <ListingRequestPanel productId={p.id} />
 
         <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
 

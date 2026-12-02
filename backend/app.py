@@ -22,7 +22,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
+                      field_validator, model_validator)
 
 import auth
 import businesses
@@ -30,6 +31,7 @@ import config
 import connections
 import db
 import enhance
+import listing_requests
 import photos
 import posts
 import products
@@ -691,6 +693,89 @@ def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) 
     return _with_photos(business_id, [product])[0]
 
 
+# --- What to make: pictures and a reel (listing requests) ------------------------------
+# The Add product steps end with the owner's choices: the places to make pictures for, a
+# template or two for each, a note, the offer for a sale post, and a product reel. They are
+# saved as the product's waiting request (listing_requests.py). Nothing makes them yet: Pai
+# will (docs/PAI_AGENT.md).
+
+# A template's id, like "hero_poster". The templates themselves are listed in the front end
+# (lib/listingChoices.ts) and will change as the team decides them; Pai will check the ids
+# against its prompt library. Here only their shape is checked.
+TemplateId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
+
+
+class PictureChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: Literal["profile", "instagram", "facebook"]
+    same_as_instagram: bool = False      # Facebook only: use Instagram's (nothing extra made)
+    templates: list[TemplateId] = Field(default_factory=list, max_length=3)  # none: FIGGO picks
+    note: _text(500) = ""                # anything the owner wants in the picture
+    logo: bool = False                   # add the logo and business name where it suits
+
+
+class OfferIn(BaseModel):
+    """The offer a sale post shows, exactly as the owner wrote it. Australian Consumer Law:
+    only a real offer, and a "was" price only if the product really sold at that price."""
+    model_config = ConfigDict(extra="forbid")
+    text: _text(120, required=True)
+    confirmed: Literal[True]             # the owner ticked "This is a real offer"
+
+
+class ReelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    templates: list[TemplateId] = Field(default_factory=list, max_length=1)  # none: FIGGO picks
+    note: _text(500) = ""
+    logo: bool = False
+
+
+class ListingRequestIn(BaseModel):
+    """What the owner wants made. The page checks the same rules first."""
+    model_config = ConfigDict(extra="forbid")
+    pictures: list[PictureChoice] = Field(default_factory=list, max_length=3)
+    offer: OfferIn | None = None
+    reel: ReelChoice | None = None       # None: no reel this time
+
+    @model_validator(mode="after")
+    def _makes_sense(self) -> ListingRequestIn:
+        places = [p.platform for p in self.pictures]
+        if not places and self.reel is None:
+            raise ValueError("Choose at least one picture or a reel.")
+        if len(set(places)) != len(places):
+            raise ValueError("Each place can only be chosen once.")
+        for p in self.pictures:
+            if len(set(p.templates)) != len(p.templates):
+                raise ValueError("A template can only be chosen once.")
+            if p.platform == "profile" and len(p.templates) > 1:
+                raise ValueError("The profile image has one template at most.")
+            if p.same_as_instagram:
+                if p.platform != "facebook" or "instagram" not in places:
+                    raise ValueError("Only Facebook can reuse Instagram's pictures, and only "
+                                     "when Instagram is chosen too.")
+                # Nothing of its own is made, so nothing of its own is kept.
+                p.templates, p.note, p.logo = [], "", False
+        return self
+
+
+@app.get("/api/products/{product_id}/listing-requests")
+def list_listing_requests(product_id: uuid.UUID, business_id: Business) -> dict:
+    """The product's requests, newest first: {requests: [{id, product_id, choices, status,
+    created_at, updated_at}]}."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return {"requests": listing_requests.list_for(business_id, str(product_id))}
+
+
+@app.put("/api/products/{product_id}/listing-requests/waiting")
+def save_listing_request(product_id: uuid.UUID, body: ListingRequestIn, business_id: Business,
+                         user: User) -> dict:
+    """Save what the owner wants made as the product's waiting request, replacing the one
+    already waiting. Nothing is made yet."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return listing_requests.save(business_id, str(product_id), user["id"], body.model_dump())
+
+
 # --- Posts (prototype M6) ---------------------------------------------------------------
 # A product turned into a post (its listing copy as the caption, its own copy of a photo),
 # edited while a draft, then approved. Publishing comes in M6 step 3. Every route is for the
@@ -901,6 +986,7 @@ def _app_built() -> bool:
 @app.get("/products/new")
 @app.get("/products/{product_id}")
 @app.get("/products/{product_id}/edit")
+@app.get("/products/{product_id}/create")
 @app.get("/products/{product_id}/posts/new")
 @app.get("/posts")
 @app.get("/posts/{post_id}")
