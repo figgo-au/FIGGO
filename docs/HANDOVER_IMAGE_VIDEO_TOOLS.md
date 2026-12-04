@@ -1,6 +1,6 @@
 # Handover: connecting the image and video tools
 
-*For whoever builds the tools that call the image and video models (sudhin05 built the Model
+*For Sudhindra Pai (sudhin05), who builds the tools that call the image and video models (he built the Model
 Lab, which already calls them). 4 Dec 2026. Read [PROMPT_SEARCH.md](PROMPT_SEARCH.md) first:
 it shows everything that happens before your tool is called.*
 
