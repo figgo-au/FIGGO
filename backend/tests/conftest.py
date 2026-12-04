@@ -7,7 +7,8 @@ business's numbers) is worse than no suite. So every test starts with made-up se
 network calls that fail loudly. Tests that need one install a fake (`fake_supabase` in
 test_signup.py, `supabase` in test_login.py, `table` in test_business.py,
 test_connections.py and test_products.py, `fake_zernio` in test_zernio.py and
-test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py).
+test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py and
+test_pai_final_prompt.py).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import enhance
 import storage
 import zernio
 from insights import kept, zernio_analytics
+from pai import final_prompt as pai_final_prompt
 
 
 @pytest.fixture(autouse=True)
@@ -100,3 +102,5 @@ def no_real_claude(monkeypatch):
         raise AssertionError("a test tried to call the real Claude")
 
     monkeypatch.setattr(enhance, "_send", refuse)
+    # Pai's final prompts call Claude through their own door: refused too.
+    monkeypatch.setattr(pai_final_prompt, "_send", refuse)

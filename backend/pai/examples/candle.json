@@ -1,0 +1,23 @@
+{
+  "about": "A made-up home and living business: the profile image and one Instagram post with FIGGO choosing, a note, and a reel with a light sweep.",
+  "business": {"id": "example-business-2", "name": "Ember Lane Candles", "category": "home_living"},
+  "product": {
+    "id": "example-product-2",
+    "name": "Amber Night Candle",
+    "category": "Candles and scents",
+    "description": "Hand-poured soy candle with notes of amber, vanilla and cedar, in a smoked glass jar.",
+    "price_text": "$38",
+    "target_audience": "",
+    "features": ["Soy wax", "Cotton wick"],
+    "custom_fields": []
+  },
+  "photos": ["example-business-2/example-product-2/candle.jpg"],
+  "choices": {
+    "pictures": [
+      {"platform": "profile", "same_as_instagram": false, "templates": [], "note": "", "logo": false},
+      {"platform": "instagram", "same_as_instagram": false, "templates": [], "note": "cosy winter evening", "logo": false}
+    ],
+    "offer": null,
+    "reel": {"templates": ["light_sweep"], "note": "", "logo": false}
+  }
+}

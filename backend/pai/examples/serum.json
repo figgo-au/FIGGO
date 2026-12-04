@@ -1,0 +1,24 @@
+{
+  "about": "A made-up skincare business: profile image, Instagram hero poster and sale post (Facebook reuses them), and a reel. The choices are in the shape the Add product steps save.",
+  "business": {"id": "example-business-1", "name": "Saltbush Skin Co", "category": "beauty_wellness"},
+  "product": {
+    "id": "example-product-1",
+    "name": "Hydrating Serum",
+    "category": "Skincare",
+    "description": "A light, fast-absorbing daily serum in an amber glass dropper bottle. Made in small batches in Byron Bay.",
+    "price_text": "$42",
+    "target_audience": "Anyone with dry or tired skin",
+    "features": ["Fragrance free", "Vegan"],
+    "custom_fields": [{"label": "Size", "value": "30 ml"}]
+  },
+  "photos": ["example-business-1/example-product-1/serum.jpg"],
+  "choices": {
+    "pictures": [
+      {"platform": "profile", "same_as_instagram": false, "templates": ["clean_studio"], "note": "", "logo": false},
+      {"platform": "instagram", "same_as_instagram": false, "templates": ["hero_poster", "sale_post"], "note": "warm, golden morning light", "logo": true},
+      {"platform": "facebook", "same_as_instagram": true, "templates": [], "note": "", "logo": false}
+    ],
+    "offer": {"text": "20% off until Sunday", "confirmed": true},
+    "reel": {"templates": ["slow_push_in"], "note": "", "logo": true}
+  }
+}

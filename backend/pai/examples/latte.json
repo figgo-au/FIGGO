@@ -1,0 +1,23 @@
+{
+  "about": "A made-up café: a profile image in a natural setting and an Instagram lifestyle post, no reel.",
+  "business": {"id": "example-business-3", "name": "Bean There Café", "category": "cafes_restaurants"},
+  "product": {
+    "id": "example-product-3",
+    "name": "Oat Latte",
+    "category": "Coffee",
+    "description": "Our house espresso with creamy oat milk and a simple rosetta on top.",
+    "price_text": "From $5.50",
+    "target_audience": "",
+    "features": [],
+    "custom_fields": []
+  },
+  "photos": ["example-business-3/example-product-3/latte.jpg"],
+  "choices": {
+    "pictures": [
+      {"platform": "profile", "same_as_instagram": false, "templates": ["natural_setting"], "note": "", "logo": false},
+      {"platform": "instagram", "same_as_instagram": false, "templates": ["lifestyle"], "note": "", "logo": true}
+    ],
+    "offer": null,
+    "reel": null
+  }
+}
