@@ -50,6 +50,10 @@ PRICES = {
     "gpt-image-2.6-flare": (5.00, 8.00, 30.00),
 }
 
+# A rough price for one medium picture, shown to the owner before they approve a request.
+# About 1,000 to 1,600 image tokens out and one photo in; the real cost comes from `usage`.
+ESTIMATE_USD = 0.06
+
 TMP = "generated/tmp"
 QUALITY = "medium"                   # fixed: the team's choice for cost and look
 

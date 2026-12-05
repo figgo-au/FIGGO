@@ -152,6 +152,11 @@ def test_a_refused_job_fails_in_plain_words(runware_api):
     (httpx.Response(402, json={"errors": [{"code": "x", "message": "Insufficient balance"}]}), "no credit"),
     (httpx.Response(400, json={"errors": [{"code": "sensitiveContentDetected", "message": "flagged"}]}),
      "content rules"),
+    (httpx.Response(400, json={"errors": [{
+        "code": "invalidProviderContent", "message": "flagged",
+        "responseContent": "The request failed because the output audio may be related to "
+                           "copyright restrictions. Request id: 0217"}]}),
+     "content rules): The request failed because the output audio may be related to copyright restrictions."),
     (httpx.ReadTimeout("slow"), "too long"),
     (httpx.ConnectError("down"), "couldn't be reached"),
 ])

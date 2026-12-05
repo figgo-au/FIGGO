@@ -3,7 +3,8 @@
 Chosen on the Add product steps (frontend: pages/products/NewListingPage.tsx): pictures for
 the product's profile, Instagram and Facebook (each with optional templates, a note, and
 whether to add the logo and business name), the offer for a sale post, and a product reel.
-The server checks the choices first (app.py, ListingRequestIn) and keeps them as they are.
+The server checks the choices first (ListingRequestIn, below: the page's PUT and the agent's
+save_request tool both use it) and keeps them as they are.
 
 Nothing makes the pictures yet. A request is saved as 'waiting'; the agent (docs/AGENT_DESIGN.md)
 will start a run from each waiting request. A product has at most one waiting request:
@@ -16,11 +17,78 @@ Tests replace the two functions below with a fake table.
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
 from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 import db
 
 WAITING = "waiting"          # saved, not started (the only status until the agent exists)
+
+
+def _text(max_length: int, *, required: bool = False):
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1 if required else 0,
+                                            max_length=max_length)]
+
+
+# A template's id, like "hero_poster". The templates themselves are listed in the front end
+# (lib/listingChoices.ts) and will change as the team decides them; the agent will check the ids
+# against its prompt library. Here only their shape is checked.
+TemplateId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
+
+
+class PictureChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: Literal["profile", "instagram", "facebook"]
+    same_as_instagram: bool = False      # Facebook only: use Instagram's (nothing extra made)
+    templates: list[TemplateId] = Field(default_factory=list, max_length=3)  # none: FIGGO picks
+    note: _text(500) = ""                # anything the owner wants in the picture
+    logo: bool = False                   # add the logo and business name where it suits
+
+
+class OfferIn(BaseModel):
+    """The offer a sale post shows, exactly as the owner wrote it. Australian Consumer Law:
+    only a real offer, and a "was" price only if the product really sold at that price."""
+    model_config = ConfigDict(extra="forbid")
+    text: _text(120, required=True)
+    confirmed: Literal[True]             # the owner ticked "This is a real offer"
+
+
+class ReelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    templates: list[TemplateId] = Field(default_factory=list, max_length=1)  # none: FIGGO picks
+    note: _text(500) = ""
+    logo: bool = False
+
+
+class ListingRequestIn(BaseModel):
+    """What the owner wants made. The page checks the same rules first."""
+    model_config = ConfigDict(extra="forbid")
+    pictures: list[PictureChoice] = Field(default_factory=list, max_length=3)
+    offer: OfferIn | None = None
+    reel: ReelChoice | None = None       # None: no reel this time
+
+    @model_validator(mode="after")
+    def _makes_sense(self) -> ListingRequestIn:
+        places = [p.platform for p in self.pictures]
+        if not places and self.reel is None:
+            raise ValueError("Choose at least one picture or a reel.")
+        if len(set(places)) != len(places):
+            raise ValueError("Each place can only be chosen once.")
+        for p in self.pictures:
+            if len(set(p.templates)) != len(p.templates):
+                raise ValueError("A template can only be chosen once.")
+            if p.platform == "profile" and len(p.templates) > 1:
+                raise ValueError("The profile image has one template at most.")
+            if p.same_as_instagram:
+                if p.platform != "facebook" or "instagram" not in places:
+                    raise ValueError("Only Facebook can reuse Instagram's pictures, and only "
+                                     "when Instagram is chosen too.")
+                # Nothing of its own is made, so nothing of its own is kept.
+                p.templates, p.note, p.logo = [], "", False
+        return self
+
 
 # What a request looks like to the rest of the app.
 _COLUMNS = ("id::text AS id, product_id::text AS product_id, choices, status, created_at,"

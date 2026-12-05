@@ -9,7 +9,7 @@ import photos
 import products
 from agent import conversation, llm
 from agent.conversation import ConversationError
-from agent_fakes import ScriptedModel, SessionsTable, say, use
+from agent_fakes import RequestsTable, ScriptedModel, SessionsTable, say, use
 
 BIZ = {"id": "biz-1", "name": "Coastal Candle Co.", "category": "home_living"}
 OTHER = {"id": "biz-2", "name": "Someone Else", "category": "cafes_restaurants"}
@@ -28,6 +28,7 @@ def catalogue(monkeypatch):
     monkeypatch.setattr(products, "get",
                         lambda b, p: product if (b, p) == ("biz-1", "prod-1") else None)
     monkeypatch.setattr(photos, "list_for", lambda b, ids: {})
+    RequestsTable(monkeypatch)
 
 
 def test_a_turn_is_saved_with_its_usage_and_model(monkeypatch, table, catalogue):

@@ -33,6 +33,9 @@ class ToolContext:
     business: dict                         # {id, name, category}
     product_id: str
     session_id: str
+    user_id: str | None = None             # who sent the message (what they save is theirs)
+    owner_words: str = ""                  # everything the owner typed in this conversation,
+                                           # so tools can check a figure is theirs (rules.py)
 
     @property
     def business_id(self) -> str:
@@ -62,8 +65,8 @@ NO_INPUT = {"type": "object", "properties": {}, "required": [], "additionalPrope
 
 
 def _all_tools() -> list[Tool]:
-    from agent.tools import context
-    return [context.GET_CONTEXT]
+    from agent.tools import context, request
+    return [context.GET_CONTEXT, request.SAVE_REQUEST]
 
 
 TOOLS: list[Tool] = _all_tools()

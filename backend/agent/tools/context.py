@@ -8,6 +8,7 @@ instructions.
 
 from __future__ import annotations
 
+import listing_requests
 import photos
 import products
 from agent.tools import NO_INPUT, Tool, ToolContext, ToolRefused
@@ -40,15 +41,25 @@ def get_context(ctx: ToolContext, arguments: dict) -> dict:
         "business": {"name": ctx.business["name"], "category": ctx.business["category"]},
         "product": _product_facts(product),
         "photos": [{"id": p["id"], "width": p["width"], "height": p["height"]} for p in found],
+        "saved_plan": _waiting_plan(ctx),
     }
+
+
+def _waiting_plan(ctx: ToolContext) -> dict | None:
+    """What the product's waiting request asks for (saved by the page or by save_request),
+    or None. Its styles are the page's template ids."""
+    waiting = [r for r in listing_requests.list_for(ctx.business_id, ctx.product_id)
+               if r["status"] == listing_requests.WAITING]
+    return waiting[0]["choices"] if waiting else None
 
 
 GET_CONTEXT = Tool(
     name="get_context",
     description=(
         "Everything known about the product this conversation is about, and its business: "
-        "the owner's product details, its AI-written listing if there is one, and its photos "
-        "(ids and sizes). Call it before planning or suggesting anything, and again if the "
+        "the owner's product details, its AI-written listing if there is one, its photos "
+        "(ids and sizes), and the plan already saved for it (saved_plan: the pictures and reel "
+        "to make, or null). Call it before planning or suggesting anything, and again if the "
         "owner says they changed the product."),
     parameters=NO_INPUT,
     run=get_context,

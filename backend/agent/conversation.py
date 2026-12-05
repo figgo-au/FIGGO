@@ -39,9 +39,17 @@ def history(business: dict, session_id: str) -> list[dict]:
             if m.get("role") in ("user", "assistant") and m.get("content")]
 
 
+def _owner_words(messages: list[dict], text: str) -> str:
+    """Everything the owner typed in the conversation, this message included."""
+    said = [m["content"] for m in messages
+            if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    return "\n".join([*said, text])
+
+
 def send(business: dict, session_id: str, text: str,
-         on_event: loop.Event | None = None) -> loop.TurnResult:
-    """The owner's message: run one turn and save it."""
+         on_event: loop.Event | None = None, user_id: str | None = None) -> loop.TurnResult:
+    """The owner's message: run one turn and save it. `user_id` is who sent it (what the
+    agent saves for them is theirs); without one, whoever started the conversation."""
     if not llm.is_configured():
         raise ConversationError("not_configured", "The assistant isn't set up on this server yet.")
     session = sessions.begin_turn(business["id"], session_id)
@@ -50,7 +58,9 @@ def send(business: dict, session_id: str, text: str,
             raise ConversationError("not_found", "That conversation doesn't exist.")
         raise ConversationError("busy", "The assistant is still answering your last message.")
 
-    ctx = ToolContext(business=business, product_id=session["product_id"], session_id=session_id)
+    ctx = ToolContext(business=business, product_id=session["product_id"], session_id=session_id,
+                      user_id=user_id or session.get("started_by"),
+                      owner_words=_owner_words(session["messages"], text))
     try:
         result = loop.run_turn(session["messages"], text, ctx, on_event=on_event)
     except llm.LLMError as exc:

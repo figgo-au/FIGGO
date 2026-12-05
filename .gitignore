@@ -1,6 +1,7 @@
 # Secrets: never committed. .env.example documents every setting instead.
 .env
 .env.*
+*.env
 !.env.example
 
 # Python

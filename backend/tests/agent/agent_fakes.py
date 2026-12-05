@@ -1,4 +1,5 @@
-"""Fakes for the agent's tests: a scripted chat model and an in-memory sessions table.
+"""Fakes for the agent's tests: a scripted chat model, and in-memory sessions and listing
+requests tables.
 
 ScriptedModel replaces llm._send, the one network call, and answers with chunks shaped
 like OpenAI's stream, so every test also runs the real stream-reading code (llm.assemble).
@@ -11,6 +12,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+import listing_requests
 from agent import llm, sessions
 
 
@@ -109,3 +111,34 @@ class SessionsTable:
         row["turn_started_at"] = None
         if messages is not None:
             row.update(messages=copy.deepcopy(messages), usage=usage or {}, model=model)
+
+
+class RequestsTable:
+    """figgo.listing_requests in memory (listing_requests.save and list_for), with the same
+    rules as the SQL: every call names the business, and a product has at most one waiting
+    request, so saving again replaces it."""
+
+    def __init__(self, monkeypatch):
+        self.rows: list[dict] = []
+        monkeypatch.setattr(listing_requests, "save", self.save)
+        monkeypatch.setattr(listing_requests, "list_for", self.list_for)
+
+    def save(self, business_id, product_id, user_id, choices):
+        now = datetime.now(timezone.utc)
+        for row in self.rows:
+            if (row["business_id"], row["product_id"], row["status"]) == (business_id, product_id, "waiting"):
+                row.update(choices=copy.deepcopy(choices), requested_by=user_id, updated_at=now)
+                return self._shown(row)
+        row = {"id": str(uuid.uuid4()), "business_id": business_id, "product_id": product_id,
+               "choices": copy.deepcopy(choices), "status": "waiting", "requested_by": user_id,
+               "created_at": now, "updated_at": now}
+        self.rows.append(row)
+        return self._shown(row)
+
+    def list_for(self, business_id, product_id):
+        return [self._shown(r) for r in reversed(self.rows)
+                if (r["business_id"], r["product_id"]) == (business_id, product_id)]
+
+    @staticmethod
+    def _shown(row: dict) -> dict:
+        return {k: copy.deepcopy(v) for k, v in row.items() if k not in ("business_id", "requested_by")}

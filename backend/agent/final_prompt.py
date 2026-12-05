@@ -60,8 +60,11 @@ KEEP_PRODUCT_VIDEO = ("Use the uploaded product photos (@Image1 first) as the re
                       "product. The product stays exactly as it is in those photos in every frame: "
                       "the same shape, colours, label and printed text, with no warping, melting or "
                       "morphing.")
-# The reel has sound, but no words: spoken or sung words would be claims nobody checked.
-SOUND = "Sound: ambient sound effects and music only; no voice-over, speech, singing or lyrics."
+# The reel has sound, but no words (spoken or sung words would be claims nobody checked) and
+# no music: ByteDance's moderation refused a reel whose generated music it took for a
+# copyrighted song (first live try, 5 Dec 2026).
+SOUND = ("Sound: natural sound effects that suit the scene only, such as soft room tone and "
+         "gentle movement; no music, voice-over, speech, singing or lyrics.")
 ONE_SHOT = "One smooth, continuous shot with no cuts. No people, faces or hands."
 # Rules for some kinds of business (businesses.CATEGORIES keys).
 KIND_RULES = {

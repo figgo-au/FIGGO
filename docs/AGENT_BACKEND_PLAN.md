@@ -1,7 +1,14 @@
 # Campaign agent backend: build plan (sudhin05)
 
-**Status, 5 Dec 2026: A1 (chat layer) and the image and video tools are built, on branch
-`sudhin/image-video-tools`.** **Naming:** the code uses the neutral name "agent"
+**Status, 5 Dec 2026: A1 (chat layer), A2 (the agent drafts and edits the listing request)
+and the image and video tools are built, on branch `sudhin/image-video-tools`.**
+
+> **Changed 5 Dec (decided by Sudhindra):** the agent doesn't plan a separate multi-day
+> campaign. It fills the product's **listing request**, the same one the Add product pages
+> save (pictures for profile, Instagram and Facebook, an offer, a reel), with `save_request`.
+> One pipeline: the page and the chat show the same plan, and approval runs the same tools.
+> Campaign days and captions can be added on top later. Sections 5 to 7 below still describe
+> the older campaign idea where they mention campaigns and items. **Naming:** the code uses the neutral name "agent"
 (`backend/agent/`, `agent_*` tables, `/api/agent`); the product name is decided later.
 This turns the team's design ([AGENT_DESIGN.md](AGENT_DESIGN.md) and
 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)) into backend work. Where this page and the design disagree,
@@ -213,7 +220,7 @@ Every query names the business, as `products.py` and `posts.py` do.
 | Step | What | Done when |
 |---|---|---|
 | A1 ✅ | `llm.py` (OpenAI-compatible) + `loop.py` + `sessions.py`, migration, fake model | A scripted chat runs end to end in tests, saved per business |
-| A2 | `get_context`, `write_listing`, campaign plan and edit, `rules.py` ported | The agent plans and edits a campaign; bad captions are refused |
+| A2 ✅ | `get_context` (with the saved plan), `save_request`, `rules.py` (the owner's own figures, no unchecked claims) | The agent drafts and edits the listing request; invented offers are refused |
 | A3 | API and streaming (section 6) | The UI can talk to it |
 | A4 | Prompt library P1 (loader, first templates, LOCKED check) | `find_prompts` returns tested templates |
 | A5 | Approval gate, `guard.py`, jobs (picture tool built: `maker_openai.py`) | An approved item makes a real picture; unapproved ones can't |

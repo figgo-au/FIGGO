@@ -8,6 +8,7 @@ import photos
 import products
 from agent import tools
 from agent.tools import Tool, ToolContext, ToolRefused
+from agent_fakes import RequestsTable
 
 BUSINESS = {"id": "biz-1", "name": "Coastal Candle Co.", "category": "home_living"}
 CTX = ToolContext(business=BUSINESS, product_id="prod-1", session_id="ses-1")
@@ -95,6 +96,7 @@ def catalogue(monkeypatch):
 
     monkeypatch.setattr(products, "get", get)
     monkeypatch.setattr(photos, "list_for", list_photos)
+    RequestsTable(monkeypatch)
     return asked
 
 

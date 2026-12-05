@@ -32,6 +32,7 @@ import connections
 import db
 import enhance
 import listing_requests
+from listing_requests import ListingRequestIn
 import photos
 import posts
 import products
@@ -699,63 +700,8 @@ def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) 
 # saved as the product's waiting request (listing_requests.py). Nothing makes them yet: the agent
 # will (docs/AGENT_DESIGN.md).
 
-# A template's id, like "hero_poster". The templates themselves are listed in the front end
-# (lib/listingChoices.ts) and will change as the team decides them; the agent will check the ids
-# against its prompt library. Here only their shape is checked.
-TemplateId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
-
-
-class PictureChoice(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    platform: Literal["profile", "instagram", "facebook"]
-    same_as_instagram: bool = False      # Facebook only: use Instagram's (nothing extra made)
-    templates: list[TemplateId] = Field(default_factory=list, max_length=3)  # none: FIGGO picks
-    note: _text(500) = ""                # anything the owner wants in the picture
-    logo: bool = False                   # add the logo and business name where it suits
-
-
-class OfferIn(BaseModel):
-    """The offer a sale post shows, exactly as the owner wrote it. Australian Consumer Law:
-    only a real offer, and a "was" price only if the product really sold at that price."""
-    model_config = ConfigDict(extra="forbid")
-    text: _text(120, required=True)
-    confirmed: Literal[True]             # the owner ticked "This is a real offer"
-
-
-class ReelChoice(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    templates: list[TemplateId] = Field(default_factory=list, max_length=1)  # none: FIGGO picks
-    note: _text(500) = ""
-    logo: bool = False
-
-
-class ListingRequestIn(BaseModel):
-    """What the owner wants made. The page checks the same rules first."""
-    model_config = ConfigDict(extra="forbid")
-    pictures: list[PictureChoice] = Field(default_factory=list, max_length=3)
-    offer: OfferIn | None = None
-    reel: ReelChoice | None = None       # None: no reel this time
-
-    @model_validator(mode="after")
-    def _makes_sense(self) -> ListingRequestIn:
-        places = [p.platform for p in self.pictures]
-        if not places and self.reel is None:
-            raise ValueError("Choose at least one picture or a reel.")
-        if len(set(places)) != len(places):
-            raise ValueError("Each place can only be chosen once.")
-        for p in self.pictures:
-            if len(set(p.templates)) != len(p.templates):
-                raise ValueError("A template can only be chosen once.")
-            if p.platform == "profile" and len(p.templates) > 1:
-                raise ValueError("The profile image has one template at most.")
-            if p.same_as_instagram:
-                if p.platform != "facebook" or "instagram" not in places:
-                    raise ValueError("Only Facebook can reuse Instagram's pictures, and only "
-                                     "when Instagram is chosen too.")
-                # Nothing of its own is made, so nothing of its own is kept.
-                p.templates, p.note, p.logo = [], "", False
-        return self
-
+# The checks on what the owner chose (ListingRequestIn) are in listing_requests.py: the
+# agent's save_request tool uses them too.
 
 @app.get("/api/products/{product_id}/listing-requests")
 def list_listing_requests(product_id: uuid.UUID, business_id: Business) -> dict:

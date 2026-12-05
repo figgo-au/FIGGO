@@ -40,6 +40,12 @@ MIN_SECONDS, MAX_SECONDS = 4, 30                    # what Seedance 2.5 Flash ac
 MAX_REFERENCES = 10                                  # Seedance takes 1 to 10 reference images
 # Each shape at Seedance's 720p size for it. 4:5 isn't one of Seedance's sizes.
 SIZES = {"9:16": (720, 1280), "1:1": (960, 960)}
+PRICE_PER_SECOND_USD = 0.15246                       # 720p, Runware's model page, 5 Dec 2026
+
+
+def estimate_usd(seconds: int | None) -> float:
+    """A reel's price before it's made, shown to the owner before they approve a request."""
+    return round((seconds or DEFAULT_SECONDS) * PRICE_PER_SECOND_USD, 2)
 
 
 def is_configured() -> bool:
@@ -68,7 +74,11 @@ def _error_text(error: dict) -> str:
     code = str(error.get("code") or "")
     message = str(error.get("message") or "")[:200]
     if code in ("sensitiveContentDetected", "invalidProviderContent"):
-        return "the video model refused the prompt or the photo (its content rules)"
+        # ByteDance says why in responseContent ("the output audio may be related to
+        # copyright restrictions"): kept, without its request id, so a refusal can be fixed.
+        why = str(error.get("responseContent") or "").split(" Request id")[0].strip()[:200]
+        return ("the video model refused the prompt, the photo or its own output (its content "
+                "rules)" + (f": {why}" if why else ""))
     if code in ("invalidApiKey", "http401", "http403"):
         return "Runware refused the API key"
     if code in ("insufficientCredits", "http402") or "balance" in message.lower():
