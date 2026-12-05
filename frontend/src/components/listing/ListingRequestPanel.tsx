@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Clock, LoaderCircle, Pencil, Sparkles } from 'lucide-react'
+import { Check, Clock, FileText, LoaderCircle, Pencil, Sparkles } from 'lucide-react'
 import { Loading, Notice, Panel } from '@/components/app/page'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -8,12 +8,15 @@ import { Pill } from '@/components/ui/pill'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
 import { MAKING_IS_ON, REEL_NAME, choicesFromRequest, type ListingRequest } from '@/lib/listingChoices'
-import { ASK_EVERY_MS, getProgress, startMaking, usd, type Progress } from '@/lib/making'
+import { ASK_EVERY_MS, getProgress, startMaking, usd, writePrompts, type Progress } from '@/lib/making'
 import { PicturesSummary, ReelSummary } from './ChoicesSummary'
+import { DraftPrompts } from './DraftPrompts'
 import { MadeFiles } from './MadeFiles'
 
 // On a product's page: what was made for it (and what is still being made), the choices
-// waiting to be made with what making them costs, or the way to choose them.
+// waiting to be made, or the way to choose them. Making is two steps: "Write the prompts"
+// (free) shows the prompt for every picture and the reel; "Make them" makes exactly those,
+// and only then is anything charged.
 
 type Load =
   | { kind: 'loading' } | { kind: 'failed'; message: string }
@@ -26,7 +29,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : 'So
 export function ListingRequestPanel({ productId }: { productId: string }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [starting, setStarting] = useState(false)
+  const [busy, setBusy] = useState<'writing' | 'starting' | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -79,15 +82,25 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
   const { progress } = load
   const waiting = load.requests.find(r => r.status === 'waiting')
 
-  const make = () => {
-    setStarting(true)
+  const write = () => {
+    setBusy('writing')
     setStartError(null)
-    startMaking(productId)
+    writePrompts(productId)
+      .then(progress => setLoad(l => l.kind === 'ready' ? { ...l, progress } : l))
+      .catch((error: unknown) => setStartError(message(error)))
+      .finally(() => setBusy(null))
+  }
+
+  const make = () => {
+    if (!progress.prompts) return
+    setBusy('starting')
+    setStartError(null)
+    startMaking(productId, progress.prompts)
       .then(progress => setLoad(l => l.kind === 'ready'
         ? { ...l, progress, requests: l.requests.map(r => r.id === progress.request?.id ? { ...r, status: 'making' } : r) }
         : l))
       .catch((error: unknown) => setStartError(message(error)))
-      .finally(() => setStarting(false))
+      .finally(() => setBusy(null))
   }
 
   const made = progress.request && (
@@ -120,11 +133,12 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
 
   const choices = choicesFromRequest(waiting.choices)
   const saved = new Date(waiting.updated_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'long' })
-  const cost = waiting.estimated_cost_usd
+  const prompts = progress.prompts?.request_id === waiting.id ? progress.prompts : null
+  const ready = prompts && !prompts.stale
   return (
     <Panel title={TITLE} id="pictures-and-reel"
       description={`Your choices, saved ${saved}.`}
-      actions={<Pill tone="attention"><Clock aria-hidden="true" />Waiting to start</Pill>}>
+      actions={<Pill tone="attention"><Clock aria-hidden="true" />{ready ? 'Check the prompts' : 'Waiting to start'}</Pill>}>
       <div className="space-y-5">
         {made && (
           <div className="space-y-2">
@@ -139,16 +153,43 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
             {brand.name} can’t make pictures and reels yet: that’s coming next. Your choices are kept, so you won’t need to choose again.
           </p>
         )}
-        {MAKING_IS_ON && (
+
+        {MAKING_IS_ON && !prompts && (
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Making them costs about {cost != null ? usd(cost) : '—'}. Pictures take under a minute; the {REEL_NAME.toLowerCase()} a few minutes. Nothing is posted: you choose what to use.
+            First, {brand.name} writes the prompt for each picture and the {REEL_NAME.toLowerCase()}, so you can check them.
+            Writing them is free; nothing is made until you say so.
           </p>
         )}
+        {MAKING_IS_ON && prompts?.stale && (
+          <Notice tone="attention" title="Your choices changed">
+            These prompts were written for your earlier choices. Write them again to check the new ones.
+          </Notice>
+        )}
+        {MAKING_IS_ON && ready && (
+          <div className="space-y-3">
+            <p className="font-medium">The prompts</p>
+            <DraftPrompts prompts={prompts} />
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Making them costs about {usd(prompts.estimated_cost_usd)}. Pictures take under a minute; the {REEL_NAME.toLowerCase()} a few minutes.
+              Nothing is posted: you choose what to use.
+            </p>
+          </div>
+        )}
+
         {startError && <Notice>{startError}</Notice>}
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          {MAKING_IS_ON && ready && (
+            <Button type="button" onClick={make} disabled={busy !== null}>
+              {busy === 'starting'
+                ? <><LoaderCircle className="animate-spin" aria-hidden="true" />Starting…</>
+                : <><Sparkles aria-hidden="true" />Make them</>}
+            </Button>
+          )}
           {MAKING_IS_ON && (
-            <Button type="button" onClick={make} disabled={starting}>
-              {starting ? <><LoaderCircle className="animate-spin" aria-hidden="true" />Writing the prompts…</> : <><Sparkles aria-hidden="true" />Make them</>}
+            <Button type="button" variant={ready ? 'outline' : 'default'} onClick={write} disabled={busy !== null}>
+              {busy === 'writing'
+                ? <><LoaderCircle className="animate-spin" aria-hidden="true" />Writing the prompts…</>
+                : <><FileText aria-hidden="true" />{prompts ? 'Write them again' : 'Write the prompts'}</>}
             </Button>
           )}
           <Link to={`${choose}?step=pictures`} className={buttonVariants({ variant: 'outline' })}>

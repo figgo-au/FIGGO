@@ -90,13 +90,67 @@ def statuses(progress):
     return {o["piece_id"]: o["status"] for o in progress["outputs"]}
 
 
+def approve(business=BIZ):
+    """The owner's two steps: read the prompts, then say yes to exactly those."""
+    prompts = making.write_prompts(business, PRODUCT_ID)["prompts"]
+    return making.make(business, PRODUCT_ID, [p["id"] for p in prompts["pieces"]])
+
+
 def test_the_estimate_is_shown_before_approving():
     assert making.estimate(CHOICES) == pytest.approx(0.06 * 2 + 0.91)
 
 
+def test_the_prompts_are_written_for_the_owner_to_read_and_nothing_is_made(world):
+    progress = making.write_prompts(BIZ, PRODUCT_ID)
+    prompts = progress["prompts"]
+    assert [p["piece_id"] for p in prompts["pieces"]] == ["profile", "instagram-1", "reel"]
+    assert prompts["stale"] is False and prompts["estimated_cost_usd"] == pytest.approx(1.03)
+    reel = prompts["pieces"][2]
+    assert reel["scene"] and reel["scene"] in reel["prompt"] and reel["aspect_ratio"] == "9:16"
+    assert progress["request"] is None and progress["outputs"] == []
+    assert world["requests"].rows[0]["status"] == "waiting"
+    # Asking for progress never starts a draft.
+    making.advance(BIZ["id"], PRODUCT_ID)
+    assert world["picture"].started == [] and {r["status"] for r in world["outputs"].rows} == {"draft"}
+
+
+def test_writing_the_prompts_again_replaces_them(world):
+    first = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+    second = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+    assert len(world["outputs"].rows) == 3 and {p["id"] for p in first}.isdisjoint(p["id"] for p in second)
+
+
+def test_drafts_cost_nothing_against_the_days_cap(world):
+    making.write_prompts(BIZ, PRODUCT_ID)
+    assert world["outputs"].spent_today(BIZ["id"]) == 0
+
+
+def test_only_the_prompts_the_owner_saw_can_be_made(world):
+    pieces = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+    with pytest.raises(making.MakingError) as refused:
+        making.make(BIZ, PRODUCT_ID, [pieces[0]["id"]])               # not the whole set
+    assert refused.value.kind == "stale"
+    assert world["requests"].rows[0]["status"] == "waiting"
+
+
+def test_prompts_written_before_the_choices_changed_are_out_of_date(world):
+    pieces = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, CHOICES)      # saved again
+    assert making.progress(BIZ["id"], PRODUCT_ID)["prompts"]["stale"] is True
+    with pytest.raises(making.MakingError) as refused:
+        making.make(BIZ, PRODUCT_ID, [p["id"] for p in pieces])
+    assert refused.value.kind == "stale" and world["picture"].started == []
+
+
+def test_without_prompts_nothing_can_be_made(world):
+    with pytest.raises(making.MakingError) as refused:
+        making.make(BIZ, PRODUCT_ID, ["00000000-0000-4000-8000-000000000000"])
+    assert refused.value.kind == "stale"
+
+
 def test_approving_queues_one_output_per_piece_and_starts_nothing(world):
-    progress = making.make(BIZ, PRODUCT_ID)
-    assert progress["request"]["status"] == "making"
+    progress = approve()
+    assert progress["request"]["status"] == "making" and progress["prompts"] is None
     assert statuses(progress) == {"profile": "working", "instagram-1": "working", "reel": "working"}
     assert world["picture"].started == [] and world["video"].started == []
     job = world["outputs"].rows[0]["job"]
@@ -104,7 +158,7 @@ def test_approving_queues_one_output_per_piece_and_starts_nothing(world):
 
 
 def test_each_ask_starts_one_piece_and_keeps_finished_files(world):
-    making.make(BIZ, PRODUCT_ID)
+    approve()
     first = making.advance(BIZ["id"], PRODUCT_ID)
     assert world["picture"].started == ["profile"]
     done = [o for o in first["outputs"] if o["status"] == "done"]
@@ -125,7 +179,7 @@ def test_each_ask_starts_one_piece_and_keeps_finished_files(world):
 
 
 def test_once_made_asking_again_changes_nothing(world):
-    making.make(BIZ, PRODUCT_ID)
+    approve()
     for _ in range(5):
         making.advance(BIZ["id"], PRODUCT_ID)
     before = [dict(r) for r in world["outputs"].rows]
@@ -136,7 +190,7 @@ def test_once_made_asking_again_changes_nothing(world):
 def test_a_piece_that_fails_doesnt_stop_the_others(world):
     world["picture"].fail_make = ("profile",)
     world["video"].fail_start = ("reel",)
-    making.make(BIZ, PRODUCT_ID)
+    approve()
     for _ in range(4):
         last = making.advance(BIZ["id"], PRODUCT_ID)
     assert statuses(last) == {"profile": "failed", "instagram-1": "done", "reel": "failed"}
@@ -146,9 +200,9 @@ def test_a_piece_that_fails_doesnt_stop_the_others(world):
 
 
 def test_a_double_click_makes_it_once(world):
-    making.make(BIZ, PRODUCT_ID)
+    approve()
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID)
+        approve()
     assert refused.value.kind == "nothing_waiting"
     assert len(world["outputs"].rows) == 3
 
@@ -156,39 +210,41 @@ def test_a_double_click_makes_it_once(world):
 def test_over_the_days_cap_nothing_is_made(world, monkeypatch):
     monkeypatch.setattr(config, "AGENT_DAILY_SPEND_USD", 1.0)
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID)
+        approve()
     assert refused.value.kind == "over_budget" and "$1.03" in str(refused.value)
-    assert world["outputs"].rows == [] and world["requests"].rows[0]["status"] == "waiting"
+    assert {r["status"] for r in world["outputs"].rows} == {"draft"}         # nothing queued
+    assert world["requests"].rows[0]["status"] == "waiting" and world["picture"].started == []
 
 
 def test_whats_already_being_made_counts_against_the_cap(world, monkeypatch):
-    making.make(BIZ, PRODUCT_ID)                               # about $1.03, not finished
+    approve()                                                  # about $1.03, not finished
     world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, CHOICES)
     monkeypatch.setattr(config, "AGENT_DAILY_SPEND_USD", 2.0)
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID)
+        approve()
     assert refused.value.kind == "over_budget"
 
 
 def test_without_a_photo_nothing_is_made(world, monkeypatch):
     monkeypatch.setattr(photos, "paths_for", lambda b, p: [])
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID)
+        approve()
     assert refused.value.kind == "no_photo" and world["requests"].rows[0]["status"] == "waiting"
 
 
-def test_if_preparing_fails_the_request_waits_again(world, monkeypatch):
+def test_if_writing_the_prompts_fails_nothing_is_kept(world, monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("sheet missing")
     monkeypatch.setattr(making.flow, "prepare", broken)
     with pytest.raises(RuntimeError):
-        making.make(BIZ, PRODUCT_ID)
+        making.write_prompts(BIZ, PRODUCT_ID)
     assert world["requests"].rows[0]["status"] == "waiting" and world["outputs"].rows == []
 
 
 def test_another_business_sees_and_moves_nothing(world):
-    making.make(BIZ, PRODUCT_ID)
-    assert making.advance(OTHER, PRODUCT_ID) == {"request": None, "outputs": [], "spent_usd": 0.0}
+    approve()
+    assert making.advance(OTHER, PRODUCT_ID) == {"request": None, "outputs": [], "spent_usd": 0.0,
+                                                 "prompts": None}
     assert world["picture"].started == []
 
 
@@ -217,8 +273,29 @@ def test_the_requests_list_shows_the_estimate(client):
     assert r.json()["requests"][0]["estimated_cost_usd"] == pytest.approx(1.03)
 
 
+WAITING = f"/api/products/{PRODUCT_ID}/listing-requests/waiting"
+
+
+def read_and_approve(client):
+    prompts = client.post(f"{WAITING}/prompts").json()["prompts"]
+    return client.post(f"{WAITING}/make", json={"prompt_ids": [p["id"] for p in prompts["pieces"]]})
+
+
+def test_the_prompts_route_shows_them_and_makes_nothing(client, world):
+    r = client.post(f"{WAITING}/prompts")
+    assert r.status_code == 200 and len(r.json()["prompts"]["pieces"]) == 3
+    assert client.get(f"/api/products/{PRODUCT_ID}/outputs").json()["prompts"]["pieces"]
+    assert world["picture"].started == []
+
+
+def test_make_needs_the_prompts_the_owner_saw(client):
+    assert client.post(f"{WAITING}/make", json={"prompt_ids": []}).status_code == 422
+    r = client.post(f"{WAITING}/make", json={"prompt_ids": ["00000000-0000-4000-8000-000000000000"]})
+    assert r.status_code == 409 and "Write the prompts again" in r.json()["detail"]
+
+
 def test_make_then_ask_until_made_then_open_the_file(client, world):
-    r = client.post(f"/api/products/{PRODUCT_ID}/listing-requests/waiting/make")
+    r = read_and_approve(client)
     assert r.status_code == 200 and r.json()["request"]["status"] == "making"
     for _ in range(4):
         progress = client.get(f"/api/products/{PRODUCT_ID}/outputs").json()
@@ -230,17 +307,18 @@ def test_make_then_ask_until_made_then_open_the_file(client, world):
 
 
 def test_make_twice_says_so(client):
-    client.post(f"/api/products/{PRODUCT_ID}/listing-requests/waiting/make")
-    r = client.post(f"/api/products/{PRODUCT_ID}/listing-requests/waiting/make")
+    read_and_approve(client)
+    r = client.post(f"{WAITING}/prompts")
     assert r.status_code == 409 and "nothing waiting" in r.json()["detail"]
 
 
 def test_another_businesss_product_or_file_is_not_found(client, world):
-    client.post(f"/api/products/{PRODUCT_ID}/listing-requests/waiting/make")
+    read_and_approve(client)
     client.get(f"/api/products/{PRODUCT_ID}/outputs")
     output_id = world["outputs"].rows[0]["id"]
     app_module.app.dependency_overrides[app_module.current_business] = lambda: OTHER
-    assert client.post(f"/api/products/{PRODUCT_ID}/listing-requests/waiting/make").status_code == 404
+    assert client.post(f"{WAITING}/prompts").status_code == 404
+    assert client.post(f"{WAITING}/make", json={"prompt_ids": [output_id]}).status_code == 404
     assert client.get(f"/api/products/{PRODUCT_ID}/outputs").status_code == 404
     assert client.get(f"/api/products/{PRODUCT_ID}/outputs/{output_id}/file",
                       follow_redirects=False).status_code == 404

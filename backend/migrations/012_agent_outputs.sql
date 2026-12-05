@@ -7,7 +7,8 @@
 --   the product's listing request. It holds the ready job (the final prompt, the shape, the
 --   photos: agent/makers.MakeJob as JSON), then the tool's job id while it is being made,
 --   then the finished file's place in storage and what it cost.
---   status: queued (waiting its turn), starting (a server is handing it to the tool),
+--   status: draft (its prompt is written and shown to the owner; nothing is made until they
+--   confirm), queued (waiting its turn), starting (a server is handing it to the tool),
 --   working (the tool is making it), done, failed. No CHECK on the values, as for
 --   posts.status, so a new status never needs a destructive migration.
 --   The listing request itself goes waiting -> making -> made (listing_requests.status).

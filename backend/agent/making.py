@@ -1,10 +1,13 @@
 """Making what the owner approved: from the product's waiting listing request to finished
 pictures and a reel, kept with the product.
 
-    estimate(choices)   what making them would cost, roughly, shown before the owner approves
-    make()              the owner approved: the final prompts are written (the AI, free on
-                        Gemini; the rules without it), one output per piece is queued, and
-                        the request becomes 'making'. Nothing is started yet.
+    estimate(choices)   what making them would cost, roughly
+    write_prompts()     step 1, free: the final prompt for every piece is written (the AI,
+                        free on Gemini; the rules without it) and kept as a draft, for the
+                        owner to read. Nothing is made.
+    make()              step 2, the owner's go-ahead on exactly the prompts they saw: those
+                        drafts are queued and the request becomes 'making'. Refused if the
+                        choices changed after the prompts were written.
     advance()           called whenever the page asks for progress: starts at most ONE queued
                         piece, checks every piece being made, keeps each finished file, and
                         marks the request 'made' when every piece has finished.
@@ -14,9 +17,9 @@ server function on Vercel has a time limit. One start, plus quick checks, keeps 
 short, and no worker is needed: the page asks every few seconds while anything is unfinished.
 Two servers asking at once can't start a piece twice (outputs.claim).
 
-Spending guards, in code: nothing is made without the owner's "Make them" (an API call made
-by a signed-in person of the business, never by the agent), and make() is refused when the
-estimate would take the business past AGENT_DAILY_SPEND_USD today.
+Spending guards, in code: nothing is made without the owner seeing the prompts and pressing
+"Make them" (an API call made by a signed-in person of the business, never by the agent), and
+make() is refused when the estimate would take the business past AGENT_DAILY_SPEND_USD today.
 
 Files are kept in figgo-files at <business>/<product>/generated/<output id>.<png|mp4>.
 """
@@ -42,7 +45,7 @@ EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "vi
 
 class MakingError(Exception):
     """Why making couldn't start. `kind`: nothing_waiting, no_photo, over_budget, busy,
-    not_configured. The message is safe to show the owner."""
+    stale (the prompts the owner saw are out of date), not_configured. The message is safe to show the owner."""
 
     def __init__(self, kind: str, message: str):
         super().__init__(message)
@@ -84,8 +87,8 @@ def _waiting(business_id: str, product_id: str) -> dict | None:
                  if r["status"] == listing_requests.WAITING), None)
 
 
-def make(business: dict, product_id: str) -> dict:
-    """The owner approved making the product's waiting request. Returns progress() of it.
+def _checked(business: dict, product_id: str) -> tuple[dict, dict, list[str]]:
+    """The waiting request, the product and its photo paths, if making can go ahead.
     Raises MakingError."""
     business_id = business["id"]
     request = _waiting(business_id, product_id)
@@ -102,8 +105,53 @@ def make(business: dict, product_id: str) -> dict:
     except makers.MakerUnavailable as exc:
         log.error("making refused: %s", exc)
         raise MakingError("not_configured", "Making pictures isn't set up on this server yet.") from exc
+    return request, product, paths
 
-    cost = estimate(request["choices"])
+
+def write_prompts(business: dict, product_id: str) -> dict:
+    """Step 1, free: write the final prompt for every piece of the waiting request, and keep
+    them as drafts for the owner to check (writing them again replaces them). Nothing is made
+    or charged. Returns progress(). Raises MakingError."""
+    request, product, paths = _checked(business, product_id)
+    main_photo = storage.download(paths[0])
+    ready = flow.prepare(request["choices"], product, business, photos=paths,
+                         photo_data=[main_photo], use_ai=True)
+    outputs.discard_drafts(business["id"], request["id"])
+    outputs.add(business["id"], product_id, request["id"], [{
+        "piece_id": p.piece.id, "kind": p.job.output,
+        # The scene alone too, so the page can show the part that changes per product; and
+        # which save of the choices these prompts are for, to tell when they're out of date.
+        "job": {**job_to_json(p.job), "scene": p.final.scene, "choices_saved_at": _saved_at(request)},
+        "prompt_by": p.final.written_by, "estimate_usd": piece_estimate(p.piece),
+    } for p in ready], status=outputs.DRAFT)
+    return progress(business["id"], product_id)
+
+
+def _drafts(business_id: str, request: dict) -> list[dict]:
+    return [o for o in outputs.for_request(business_id, request["id"]) if o["status"] == outputs.DRAFT]
+
+
+def _saved_at(request: dict) -> str:
+    saved = request["updated_at"]
+    return saved.isoformat() if hasattr(saved, "isoformat") else str(saved)
+
+
+def _stale(request: dict, drafts: list[dict]) -> bool:
+    """The choices were saved again after these prompts were written."""
+    return any(d["job"].get("choices_saved_at") != _saved_at(request) for d in drafts)
+
+
+def make(business: dict, product_id: str, draft_ids: list[str]) -> dict:
+    """Step 2, the owner's go-ahead on the prompts they saw (`draft_ids`): queue exactly
+    those to be made. Returns progress(). Raises MakingError."""
+    business_id = business["id"]
+    request, _, _ = _checked(business, product_id)
+    drafts = _drafts(business_id, request)
+    if not drafts or sorted(draft_ids) != sorted(d["id"] for d in drafts) or _stale(request, drafts):
+        raise MakingError("stale", "These prompts are out of date: your choices changed. "
+                                   "Write the prompts again and check them first.")
+
+    cost = round(sum(d["estimate_usd"] for d in drafts), 2)
     spent = outputs.spent_today(business_id)
     if spent + cost > config.AGENT_DAILY_SPEND_USD:
         raise MakingError("over_budget", (
@@ -115,20 +163,8 @@ def make(business: dict, product_id: str) -> dict:
     if listing_requests.set_status(business_id, request["id"], listing_requests.WAITING,
                                    listing_requests.MAKING) is None:
         raise MakingError("busy", "These are already being made.")
-    try:
-        main_photo = storage.download(paths[0])
-        ready = flow.prepare(request["choices"], product, business, photos=paths,
-                             photo_data=[main_photo], use_ai=True)
-        outputs.add(business_id, product_id, request["id"], [{
-            "piece_id": p.piece.id, "kind": p.job.output, "job": job_to_json(p.job),
-            "prompt_by": p.final.written_by, "estimate_usd": piece_estimate(p.piece),
-        } for p in ready])
-    except BaseException:
-        # Nothing was queued: the request goes back to waiting, so the owner can try again.
-        listing_requests.set_status(business_id, request["id"], listing_requests.MAKING,
-                                    listing_requests.WAITING)
-        raise
-    log.info("making %d piece(s) for %s/%s, about $%.2f", len(ready), business_id, product_id, cost)
+    outputs.queue_drafts(business_id, request["id"], [d["id"] for d in drafts])
+    log.info("making %d piece(s) for %s/%s, about $%.2f", len(drafts), business_id, product_id, cost)
     return progress(business_id, product_id)
 
 
@@ -228,15 +264,37 @@ def _shown(product_id: str, output: dict) -> dict:
     }
 
 
+def _prompts(business_id: str, product_id: str) -> dict | None:
+    """The drafts written for the waiting request, for the owner to check: {request_id,
+    stale, estimated_cost_usd, pieces: [{id, piece_id, kind, aspect_ratio, scene, prompt,
+    prompt_by, estimate_usd}]}, or None if none were written."""
+    request = _waiting(business_id, product_id)
+    drafts = _drafts(business_id, request) if request else []
+    if not drafts:
+        return None
+    return {
+        "request_id": request["id"],
+        "stale": _stale(request, drafts),
+        "estimated_cost_usd": round(sum(d["estimate_usd"] for d in drafts), 2),
+        "pieces": [{"id": d["id"], "piece_id": d["piece_id"], "kind": d["kind"],
+                    "aspect_ratio": d["job"].get("aspect_ratio"), "scene": d["job"].get("scene"),
+                    "prompt": d["job"].get("prompt"), "prompt_by": d["prompt_by"],
+                    "estimate_usd": d["estimate_usd"]} for d in drafts],
+    }
+
+
 def progress(business_id: str, product_id: str) -> dict:
-    """The newest approved request and its outputs: {request: {id, status, choices} | None,
-    outputs: [...], spent_usd}."""
+    """The newest approved request and its outputs, and the prompts waiting for the owner's
+    go-ahead: {request: {id, status, choices} | None, outputs: [...], spent_usd,
+    prompts: _prompts() | None}."""
+    prompts = _prompts(business_id, product_id)
     request = _latest(business_id, product_id)
     if request is None:
-        return {"request": None, "outputs": [], "spent_usd": 0.0}
+        return {"request": None, "outputs": [], "spent_usd": 0.0, "prompts": prompts}
     rows = outputs.for_request(business_id, request["id"])
     return {
         "request": {"id": request["id"], "status": request["status"], "choices": request["choices"]},
         "outputs": [_shown(product_id, o) for o in rows],
         "spent_usd": round(sum(o["cost_usd"] or 0 for o in rows), 4),
+        "prompts": prompts,
     }

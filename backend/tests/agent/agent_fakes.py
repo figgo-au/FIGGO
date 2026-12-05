@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import listing_requests
 from agent import llm, outputs, sessions
@@ -124,8 +124,15 @@ class RequestsTable:
         monkeypatch.setattr(listing_requests, "list_for", self.list_for)
         monkeypatch.setattr(listing_requests, "set_status", self.set_status)
 
-    def save(self, business_id, product_id, user_id, choices):
+    def _now(self):
+        # Always later than the last change, as the database's are (Windows' clock can give
+        # two saves the same time).
         now = datetime.now(timezone.utc)
+        last = max((r["updated_at"] for r in self.rows), default=None)
+        return max(now, last + timedelta(microseconds=1)) if last else now
+
+    def save(self, business_id, product_id, user_id, choices):
+        now = self._now()
         for row in self.rows:
             if (row["business_id"], row["product_id"], row["status"]) == (business_id, product_id, "waiting"):
                 row.update(choices=copy.deepcopy(choices), requested_by=user_id, updated_at=now)
@@ -143,7 +150,7 @@ class RequestsTable:
     def set_status(self, business_id, request_id, was, now):
         for row in self.rows:
             if (row["business_id"], row["id"], row["status"]) == (business_id, request_id, was):
-                row.update(status=now, updated_at=datetime.now(timezone.utc))
+                row.update(status=now, updated_at=self._now())
                 return self._shown(row)
         return None
 
@@ -158,7 +165,8 @@ class OutputsTable:
 
     def __init__(self, monkeypatch):
         self.rows: list[dict] = []
-        for name in ("add", "for_request", "get", "claim", "update", "spent_today"):
+        for name in ("add", "for_request", "get", "claim", "update", "spent_today",
+                     "discard_drafts", "queue_drafts"):
             monkeypatch.setattr(outputs, name, getattr(self, name))
 
     @staticmethod
@@ -168,13 +176,13 @@ class OutputsTable:
     def _row(self, business_id, output_id):
         return next((r for r in self.rows if (r["business_id"], r["id"]) == (business_id, output_id)), None)
 
-    def add(self, business_id, product_id, request_id, rows):
+    def add(self, business_id, product_id, request_id, rows, status="draft"):
         now = datetime.now(timezone.utc)
         added = []
         for r in rows:
             row = {"id": str(uuid.uuid4()), "business_id": business_id, "product_id": product_id,
                    "request_id": request_id, "piece_id": r["piece_id"], "kind": r["kind"],
-                   "job": copy.deepcopy(r["job"]), "prompt_by": r["prompt_by"], "status": "queued",
+                   "job": copy.deepcopy(r["job"]), "prompt_by": r["prompt_by"], "status": status,
                    "maker": None, "maker_job_id": None, "storage_path": None, "content_type": None,
                    "cost_usd": None, "estimate_usd": r["estimate_usd"], "error": None,
                    "started_at": None, "created_at": now, "updated_at": now}
@@ -203,10 +211,23 @@ class OutputsTable:
         row.update(changes)
         return self._shown(row)
 
+    def discard_drafts(self, business_id, request_id):
+        self.rows = [r for r in self.rows if not (
+            (r["business_id"], r["request_id"], r["status"]) == (business_id, request_id, "draft"))]
+
+    def queue_drafts(self, business_id, request_id, output_ids):
+        n = 0
+        for r in self.rows:
+            if ((r["business_id"], r["request_id"], r["status"]) == (business_id, request_id, "draft")
+                    and r["id"] in output_ids):
+                r["status"] = "queued"
+                n += 1
+        return n
+
     def spent_today(self, business_id):
         total = 0.0
         for r in self.rows:
-            if r["business_id"] != business_id or r["status"] == "failed":
+            if r["business_id"] != business_id or r["status"] in ("failed", "draft"):
                 continue
             total += (r["cost_usd"] if r["status"] == "done" and r["cost_usd"] is not None
                       else r["estimate_usd"])

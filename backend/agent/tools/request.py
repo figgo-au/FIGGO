@@ -239,7 +239,8 @@ def save_request(ctx: ToolContext, arguments: dict) -> dict:
         "request_id": saved["id"],
         "pieces": [_describe(p) for p in pieces],
         "estimated_cost_usd": estimated_cost(pieces),
-        "next": "Nothing is made or charged yet: the owner approves the plan in the app first.",
+        "next": ("Nothing is made or charged yet. In the Pictures and reel panel the owner "
+                 "presses 'Write the prompts' to read the prompt for each piece, then 'Make them'."),
     }
 
 

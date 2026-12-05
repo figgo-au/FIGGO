@@ -732,8 +732,16 @@ def save_listing_request(product_id: uuid.UUID, body: ListingRequestIn, business
 # signed-in business's own: the agent can't approve anything.
 
 MAKING_FAILED = {
-    "nothing_waiting": 409, "no_photo": 409, "over_budget": 409, "busy": 409, "not_configured": 503,
+    "nothing_waiting": 409, "no_photo": 409, "over_budget": 409, "busy": 409, "stale": 409,
+    "not_configured": 503,
 }
+
+
+class MakeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # The prompts the owner saw and said yes to (progress' prompts.pieces[].id): exactly
+    # those are made, and only if the choices haven't changed since they were written.
+    prompt_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
 
 
 def _business_for_making(user: dict) -> dict:
@@ -741,14 +749,28 @@ def _business_for_making(user: dict) -> dict:
     return {**business, "category_label": businesses.CATEGORIES.get(business["category"], "")}
 
 
-@app.post("/api/products/{product_id}/listing-requests/waiting/make")
-def make_listing_request(product_id: uuid.UUID, business_id: Business, user: User) -> dict:
-    """The owner's go-ahead: make the waiting request's pictures and reel. Returns the
-    progress: {request: {id, status, choices}, outputs: [...], spent_usd}."""
+@app.post("/api/products/{product_id}/listing-requests/waiting/prompts")
+def write_listing_prompts(product_id: uuid.UUID, business_id: Business, user: User) -> dict:
+    """Step 1, free: write the prompt for each picture and the reel, for the owner to check.
+    Nothing is made. Returns the progress, with `prompts`."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     try:
-        return making.make(_business_for_making(user), str(product_id))
+        return making.write_prompts(_business_for_making(user), str(product_id))
+    except making.MakingError as exc:
+        raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
+
+
+@app.post("/api/products/{product_id}/listing-requests/waiting/make")
+def make_listing_request(product_id: uuid.UUID, body: MakeIn, business_id: Business,
+                         user: User) -> dict:
+    """Step 2, the owner's go-ahead on the prompts they saw: make them. Returns the progress:
+    {request: {id, status, choices}, outputs: [...], spent_usd, prompts}."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    try:
+        return making.make(_business_for_making(user), str(product_id),
+                           [str(i) for i in body.prompt_ids])
     except making.MakingError as exc:
         raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
 
