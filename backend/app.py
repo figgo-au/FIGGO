@@ -41,6 +41,8 @@ from publishing import flow as publishing_flow
 import security
 import storage
 import zernio
+from agent import making
+from agent import outputs as agent_outputs
 from insights import kept, period, schema
 from insights.performance import PLATFORMS
 
@@ -709,7 +711,8 @@ def list_listing_requests(product_id: uuid.UUID, business_id: Business) -> dict:
     created_at, updated_at}]}."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
-    return {"requests": listing_requests.list_for(business_id, str(product_id))}
+    found = listing_requests.list_for(business_id, str(product_id))
+    return {"requests": [{**r, "estimated_cost_usd": making.estimate(r["choices"])} for r in found]}
 
 
 @app.put("/api/products/{product_id}/listing-requests/waiting")
@@ -720,6 +723,58 @@ def save_listing_request(product_id: uuid.UUID, body: ListingRequestIn, business
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     return listing_requests.save(business_id, str(product_id), user["id"], body.model_dump())
+
+
+# --- Making them (agent plan, A5) -------------------------------------------------------
+# The owner approves making the waiting request; the page then asks for progress every few
+# seconds, and each ask moves the making along one step (agent/making.py). Every call is the
+# signed-in business's own: the agent can't approve anything.
+
+MAKING_FAILED = {
+    "nothing_waiting": 409, "no_photo": 409, "over_budget": 409, "busy": 409, "not_configured": 503,
+}
+
+
+def _business_for_making(user: dict) -> dict:
+    business = businesses.for_user(user["id"])
+    return {**business, "category_label": businesses.CATEGORIES.get(business["category"], "")}
+
+
+@app.post("/api/products/{product_id}/listing-requests/waiting/make")
+def make_listing_request(product_id: uuid.UUID, business_id: Business, user: User) -> dict:
+    """The owner's go-ahead: make the waiting request's pictures and reel. Returns the
+    progress: {request: {id, status, choices}, outputs: [...], spent_usd}."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    try:
+        return making.make(_business_for_making(user), str(product_id))
+    except making.MakingError as exc:
+        raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
+
+
+@app.get("/api/products/{product_id}/outputs")
+def product_outputs(product_id: uuid.UUID, business_id: Business) -> dict:
+    """The newest approved request's pictures and reel, moved along one step first (so
+    asking every few seconds is what makes them). Same shape as make."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    return making.advance(business_id, str(product_id))
+
+
+@app.get("/api/products/{product_id}/outputs/{output_id}/file")
+def output_file(product_id: uuid.UUID, output_id: uuid.UUID, business_id: Business) -> Response:
+    """A finished picture or reel, only for its own business."""
+    output = agent_outputs.get(business_id, str(product_id), str(output_id))
+    if output is None or not output["storage_path"]:
+        raise HTTPException(404, "That file doesn't exist, or isn't yours.")
+    # Sent on to a short-lived signed link rather than through the server: a reel is bigger
+    # than a Vercel function may answer. The link is made only after the business check above.
+    try:
+        link = storage.signed_url(output["storage_path"], seconds=3600)
+    except storage.StorageError as exc:
+        log.error("signing a made file failed: %s", exc)
+        raise HTTPException(502, "We couldn't load that file just now.") from exc
+    return RedirectResponse(link, status_code=307, headers={"Cache-Control": "private, max-age=600"})
 
 
 # --- Posts (prototype M6) ---------------------------------------------------------------

@@ -96,7 +96,13 @@ export function ReviewStep({ product, choices, onGo, onSaved, onBack }: {
 
       {error && <Notice>{error}</Notice>}
 
-      <StepNav next={MAKING_IS_ON ? 'Create my listing' : 'Save my choices'} busy={busy && 'Saving…'} onBack={onBack} />
+      {MAKING_IS_ON && (
+        <p className="text-sm text-muted-foreground">
+          Next, on your product’s page, you’ll see what making them costs and start them.
+        </p>
+      )}
+
+      <StepNav next="Save my choices" busy={busy && 'Saving…'} onBack={onBack} />
     </form>
   )
 }

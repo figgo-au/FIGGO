@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timezone
 
 import listing_requests
-from agent import llm, sessions
+from agent import llm, outputs, sessions
 
 
 def say(text: str) -> dict:
@@ -122,6 +122,7 @@ class RequestsTable:
         self.rows: list[dict] = []
         monkeypatch.setattr(listing_requests, "save", self.save)
         monkeypatch.setattr(listing_requests, "list_for", self.list_for)
+        monkeypatch.setattr(listing_requests, "set_status", self.set_status)
 
     def save(self, business_id, product_id, user_id, choices):
         now = datetime.now(timezone.utc)
@@ -139,6 +140,74 @@ class RequestsTable:
         return [self._shown(r) for r in reversed(self.rows)
                 if (r["business_id"], r["product_id"]) == (business_id, product_id)]
 
+    def set_status(self, business_id, request_id, was, now):
+        for row in self.rows:
+            if (row["business_id"], row["id"], row["status"]) == (business_id, request_id, was):
+                row.update(status=now, updated_at=datetime.now(timezone.utc))
+                return self._shown(row)
+        return None
+
     @staticmethod
     def _shown(row: dict) -> dict:
         return {k: copy.deepcopy(v) for k, v in row.items() if k not in ("business_id", "requested_by")}
+
+
+class OutputsTable:
+    """figgo.agent_outputs in memory (agent/outputs.py), with the same rules as the SQL:
+    every call names the business, and a queued output is claimed only once."""
+
+    def __init__(self, monkeypatch):
+        self.rows: list[dict] = []
+        for name in ("add", "for_request", "get", "claim", "update", "spent_today"):
+            monkeypatch.setattr(outputs, name, getattr(self, name))
+
+    @staticmethod
+    def _shown(row: dict) -> dict:
+        return {k: copy.deepcopy(v) for k, v in row.items() if k != "business_id"}
+
+    def _row(self, business_id, output_id):
+        return next((r for r in self.rows if (r["business_id"], r["id"]) == (business_id, output_id)), None)
+
+    def add(self, business_id, product_id, request_id, rows):
+        now = datetime.now(timezone.utc)
+        added = []
+        for r in rows:
+            row = {"id": str(uuid.uuid4()), "business_id": business_id, "product_id": product_id,
+                   "request_id": request_id, "piece_id": r["piece_id"], "kind": r["kind"],
+                   "job": copy.deepcopy(r["job"]), "prompt_by": r["prompt_by"], "status": "queued",
+                   "maker": None, "maker_job_id": None, "storage_path": None, "content_type": None,
+                   "cost_usd": None, "estimate_usd": r["estimate_usd"], "error": None,
+                   "started_at": None, "created_at": now, "updated_at": now}
+            self.rows.append(row)
+            added.append(self._shown(row))
+        return added
+
+    def for_request(self, business_id, request_id):
+        return [self._shown(r) for r in self.rows
+                if (r["business_id"], r["request_id"]) == (business_id, request_id)]
+
+    def get(self, business_id, product_id, output_id):
+        row = self._row(business_id, output_id)
+        return self._shown(row) if row and row["product_id"] == product_id else None
+
+    def claim(self, business_id, output_id):
+        row = self._row(business_id, output_id)
+        if row is None or row["status"] != "queued":
+            return None
+        row.update(status="starting", started_at=datetime.now(timezone.utc))
+        return self._shown(row)
+
+    def update(self, business_id, output_id, **changes):
+        row = self._row(business_id, output_id)
+        assert row is not None, "update of an output this business doesn't have"
+        row.update(changes)
+        return self._shown(row)
+
+    def spent_today(self, business_id):
+        total = 0.0
+        for r in self.rows:
+            if r["business_id"] != business_id or r["status"] == "failed":
+                continue
+            total += (r["cost_usd"] if r["status"] == "done" and r["cost_usd"] is not None
+                      else r["estimate_usd"])
+        return total

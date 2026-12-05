@@ -77,6 +77,18 @@ def download(path: str) -> bytes:
     return _call("GET", _object(path)).content
 
 
+def signed_url(path: str, seconds: int = 3600) -> str:
+    """A link to one file that works without a key, for `seconds`. For files too big to pass
+    through the server (a reel: Vercel answers at most about 4.5 MB). Only ever given to the
+    business the file belongs to (app.py)."""
+    answer = _call("POST", _object(path).replace("/object/", "/object/sign/", 1),
+                   json={"expiresIn": seconds}).json()
+    link = answer.get("signedURL") or answer.get("signedUrl")
+    if not link:
+        raise StorageError(0, "file storage gave no signed link")
+    return f"{config.SUPABASE_URL}/storage/v1{link}"
+
+
 def remove(path: str) -> None:
     _call("DELETE", _object(path))
 

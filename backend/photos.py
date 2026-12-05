@@ -92,6 +92,14 @@ def list_for(business_id: str, product_ids: list[str]) -> dict[str, list[dict]]:
     return found
 
 
+def paths_for(business_id: str, product_id: str) -> list[str]:
+    """Where the product's photos are kept in storage, oldest (the cover) first."""
+    with db.connection() as conn:
+        return [r["storage_path"] for r in conn.execute(
+            "SELECT storage_path FROM figgo.product_photos WHERE business_id = %s AND product_id = %s"
+            " ORDER BY created_at", (business_id, product_id)).fetchall()]
+
+
 def count(business_id: str, product_id: str) -> int:
     with db.connection() as conn:
         return conn.execute(

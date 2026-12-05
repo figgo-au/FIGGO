@@ -102,7 +102,9 @@ def test_every_choice_is_kept_as_a_waiting_request(client, table):
     assert instagram == {"platform": "instagram", "same_as_instagram": False,
                          "templates": ["hero_poster", "sale_post"], "note": "", "logo": True}
     assert table[0]["_by"] == OWNER                         # who made the choices
-    assert client.get(f"/api/products/{WREN_PRODUCT}/listing-requests").json()["requests"] == [saved]
+    # The list adds what making them would cost, roughly: 3 pictures and a 6-second reel.
+    listed = client.get(f"/api/products/{WREN_PRODUCT}/listing-requests").json()["requests"]
+    assert listed == [{**saved, "estimated_cost_usd": pytest.approx(3 * 0.06 + 0.91)}]
 
 
 def test_saving_again_replaces_the_waiting_request(client, table):

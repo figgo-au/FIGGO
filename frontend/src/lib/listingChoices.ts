@@ -2,12 +2,12 @@
 // Instagram, Facebook), the templates for each, the offer for a sale post, and a product
 // reel. The owner's choices are saved as the product's waiting request
 // (PUT /api/products/{id}/listing-requests/waiting); the server checks the same rules
-// (backend/app.py, ListingRequestIn). Nothing makes the pictures yet: the agent will
-// (docs/AGENT_DESIGN.md).
+// (backend/listing_requests.py, ListingRequestIn). The product's page then shows what making
+// them costs and makes them on the owner's go-ahead (ListingRequestPanel, lib/making.ts).
 
-// False until the agent can make the pictures: the last step then says "Save my choices", and
-// the product page says they are waiting. Switch it on with the agent.
-export const MAKING_IS_ON = false
+// On (5 Dec 2026): the product page shows the cost and a "Make them" button. Off, it only
+// says the choices are waiting.
+export const MAKING_IS_ON = true
 
 // --- The steps --------------------------------------------------------------------------
 
@@ -217,8 +217,9 @@ export type RequestPayload = {
 export type ListingRequest = {
   id: string
   product_id: string
-  status: string                  // 'waiting' until the agent exists
+  status: string                  // 'waiting', then 'making' and 'made' once approved
   choices: RequestPayload
+  estimated_cost_usd?: number     // what making them costs, roughly, in US dollars
   created_at: string
   updated_at: string
 }

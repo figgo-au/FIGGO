@@ -16,7 +16,7 @@ MIGRATIONS = sorted((BACKEND / "migrations").glob("*.sql"))
 SQL_MODULES = [BACKEND / "db.py", BACKEND / "businesses.py", BACKEND / "connections.py",
                BACKEND / "products.py", BACKEND / "photos.py",
                BACKEND / "posts.py", BACKEND / "listing_requests.py",
-               BACKEND / "agent" / "sessions.py"]
+               BACKEND / "agent" / "sessions.py", BACKEND / "agent" / "outputs.py"]
 
 # A table named after one of these words (SQL keywords are written in capitals here).
 TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE(?: IF NOT EXISTS)?)\s+([a-z_][\w.]*)")

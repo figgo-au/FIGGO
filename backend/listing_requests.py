@@ -6,8 +6,8 @@ whether to add the logo and business name), the offer for a sale post, and a pro
 The server checks the choices first (ListingRequestIn, below: the page's PUT and the agent's
 save_request tool both use it) and keeps them as they are.
 
-Nothing makes the pictures yet. A request is saved as 'waiting'; the agent (docs/AGENT_DESIGN.md)
-will start a run from each waiting request. A product has at most one waiting request:
+A request is saved as 'waiting'. When the owner approves making it, it becomes 'making',
+then 'made' (agent/making.py); saving new choices then starts a new waiting request. A product has at most one waiting request:
 saving again replaces it, so an owner who changes their mind never queues two.
 
 The only code that reads or writes figgo.listing_requests (migrations/010). Every query is
@@ -24,7 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 import db
 
-WAITING = "waiting"          # saved, not started (the only status until the agent exists)
+WAITING = "waiting"          # saved, not started: the owner can still change it
+MAKING = "making"            # approved: its pictures and reel are being made (agent/making.py)
+MADE = "made"                # every piece finished (done or failed)
 
 
 def _text(max_length: int, *, required: bool = False):
@@ -118,3 +120,13 @@ def list_for(business_id: str, product_id: str) -> list[dict]:
             f"SELECT {_COLUMNS} FROM figgo.listing_requests"
             " WHERE business_id = %s AND product_id = %s ORDER BY created_at DESC LIMIT 20",
             (business_id, product_id)).fetchall()
+
+
+def set_status(business_id: str, request_id: str, was: str, now: str) -> dict | None:
+    """Move a request from one status to the next. None if it wasn't in `was` (another
+    server, or a double click, got there first)."""
+    with db.connection() as conn:
+        return conn.execute(
+            "UPDATE figgo.listing_requests SET status = %s, updated_at = now()"
+            " WHERE business_id = %s AND id = %s AND status = %s"
+            f" RETURNING {_COLUMNS}", (now, business_id, request_id, was)).fetchone()
