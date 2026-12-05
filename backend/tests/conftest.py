@@ -7,7 +7,8 @@ business's numbers) is worse than no suite. So every test starts with made-up se
 network calls that fail loudly. Tests that need one install a fake (`fake_supabase` in
 test_signup.py, `supabase` in test_login.py, `table` in test_business.py,
 test_connections.py and test_products.py, `fake_zernio` in test_zernio.py and
-test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py).
+test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py,
+`ScriptedModel` in tests/agent/agent_fakes.py).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import db
 import enhance
 import storage
 import zernio
+from agent import llm as agent_llm
 from insights import kept, zernio_analytics
 
 
@@ -100,3 +102,17 @@ def no_real_claude(monkeypatch):
         raise AssertionError("a test tried to call the real Claude")
 
     monkeypatch.setattr(enhance, "_send", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_chat_model(monkeypatch):
+    # The agent's chat model: test settings, and the network call refused. Agent tests
+    # script the model's answers instead (tests/agent/agent_fakes.py).
+    monkeypatch.setattr(config, "AGENT_LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "AGENT_LLM_API_KEY", "test-llm-key")
+    monkeypatch.setattr(config, "AGENT_LLM_MODEL", "test-model")
+
+    def refuse(request):
+        raise AssertionError("a test tried to call the real chat model")
+
+    monkeypatch.setattr(agent_llm, "_send", refuse)

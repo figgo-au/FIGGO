@@ -37,6 +37,16 @@ SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 # spends money. Unset: "Enhance with AI" says it isn't set up.
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 
+# --- The campaign agent's chat model (agent/llm.py) ---------------------------------------
+# Any service that speaks OpenAI's Chat Completions API. OpenAI is the target: leave the
+# address empty for OpenAI itself. Until then a free stand-in, e.g. Gemini:
+#   AGENT_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+# Switching to OpenAI is these three settings, nothing else. The key is a SECRET. Unset
+# key or model: the agent says it isn't set up.
+AGENT_LLM_BASE_URL = os.getenv("AGENT_LLM_BASE_URL", "").strip()
+AGENT_LLM_API_KEY = os.getenv("AGENT_LLM_API_KEY", "").strip()
+AGENT_LLM_MODEL = os.getenv("AGENT_LLM_MODEL", "").strip()
+
 # --- Database ---------------------------------------------------------------------------
 # Postgres at Supabase (db.py), shared with the live prototype: FIGGO's tables are in the
 # figgo schema, never public. A secret: it holds the database password. Unset: features
