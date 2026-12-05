@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Check, Pencil } from 'lucide-react'
 import { BackLink, Loading, Notice, PageHeader, Panel } from '@/components/app/page'
+import { AgentChatPanel } from '@/components/agent/AgentChatPanel'
 import { ListingRequestPanel } from '@/components/listing/ListingRequestPanel'
 import { ProductListing } from '@/components/ProductListing'
 import { ProductPhotos } from '@/components/ProductPhotos'
@@ -22,6 +23,8 @@ export function ProductPage() {
 
 function ProductDetails({ id }: { id: string }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  // Bumped when the assistant saves a new plan, so the Pictures and reel panel shows it.
+  const [planVersion, setPlanVersion] = useState(0)
   // Photos chosen on the Add product form that couldn't be added (see ProductFormPage).
   const photoProblems = (useLocation().state as { photoProblems?: string[] } | null)?.photoProblems
 
@@ -65,7 +68,9 @@ function ProductDetails({ id }: { id: string }) {
       <div className="space-y-6">
         <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
 
-        <ListingRequestPanel productId={p.id} />
+        <ListingRequestPanel key={planVersion} productId={p.id} />
+
+        <AgentChatPanel productId={p.id} onPlanChanged={() => setPlanVersion(v => v + 1)} />
 
         <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
 

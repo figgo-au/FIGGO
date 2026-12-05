@@ -40,8 +40,9 @@ import publishing
 from publishing import flow as publishing_flow
 import security
 import storage
+import text_ai
 import zernio
-from agent import making
+from agent import conversation, making, sessions as agent_sessions
 from agent import outputs as agent_outputs
 from insights import kept, period, schema
 from insights.performance import PLATFORMS
@@ -759,6 +760,58 @@ def product_outputs(product_id: uuid.UUID, business_id: Business) -> dict:
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     return making.advance(business_id, str(product_id))
+
+
+# --- The agent's chat (agent plan, A3) ---------------------------------------------------
+# One conversation per product at a time, about that product: the agent reads it, plans the
+# pictures and reel with the owner, and saves the plan as the product's waiting request
+# (the same one the Add product steps save). It never makes or posts anything itself.
+# A turn answers in one go (a few seconds), not as a stream.
+
+CONVERSATION_FAILED = {"not_found": 404, "busy": 409, "not_configured": 503,
+                       "unavailable": 502, "rejected": 502}
+
+
+class AgentMessageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: _text(2000, required=True)
+    session_id: uuid.UUID | None = None   # None: start a new conversation
+
+
+@app.get("/api/products/{product_id}/agent")
+def agent_chat(product_id: uuid.UUID, business_id: Business, user: User) -> dict:
+    """The product's latest conversation: {session_id | null, messages: [{role, text}],
+    configured}."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    found = agent_sessions.list_for(business_id, str(product_id))
+    business = businesses.for_user(user["id"])
+    messages = conversation.history(business, found[0]["id"]) if found else []
+    return {"session_id": found[0]["id"] if found else None, "messages": messages,
+            "configured": text_ai.is_configured()}
+
+
+@app.post("/api/products/{product_id}/agent/messages")
+def agent_message(product_id: uuid.UUID, body: AgentMessageIn, business_id: Business,
+                  user: User) -> dict:
+    """The owner's message, and the agent's reply: {session_id, reply, plan_changed}.
+    plan_changed: the agent saved a new plan, so the page shows it again."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    business = businesses.for_user(user["id"])
+    try:
+        if body.session_id is None:
+            session_id = conversation.start(business, str(product_id), user["id"])["id"]
+        else:
+            session_id = str(body.session_id)
+            session = agent_sessions.get(business_id, session_id)
+            if session is None or session["product_id"] != str(product_id):
+                raise conversation.ConversationError("not_found", "That conversation doesn't exist.")
+        result = conversation.send(business, session_id, body.text, user_id=user["id"])
+    except conversation.ConversationError as exc:
+        raise HTTPException(CONVERSATION_FAILED[exc.kind], str(exc)) from exc
+    return {"session_id": session_id, "reply": result.reply,
+            "plan_changed": "save_request" in result.tool_calls}
 
 
 @app.get("/api/products/{product_id}/outputs/{output_id}/file")

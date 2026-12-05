@@ -1,4 +1,4 @@
-"""The agent's saved conversations (figgo.agent_sessions, migrations/010).
+"""The agent's saved conversations (figgo.agent_sessions, migrations/011).
 
 The only code that reads or writes that table. Every query names the business, so one
 business can never see or continue another's conversation, whatever session id it sends.

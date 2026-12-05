@@ -1,7 +1,11 @@
 # Campaign agent backend: build plan (sudhin05)
 
-**Status, 5 Dec 2026: A1 (chat layer), A2 (the agent drafts and edits the listing request)
-and the image and video tools are built, on branch `sudhin/image-video-tools`.**
+**Status, 5 Dec 2026, branch `sudhin/image-video-tools`:** built: A1 (chat layer), A2 (the
+agent drafts and edits the listing request), A3 (chat routes and a chat panel on the product
+page, one answer per message, not streamed), A5 ("Make them": the owner's go-ahead, a daily
+spend cap, pieces made one step per progress ask, files kept with the product), and the image
+and video tools. The listing writer and the final prompts use the same chat model (text_ai.py;
+no Anthropic key). Migrations 010, 011 and 012 are applied to the shared database.
 
 > **Changed 5 Dec (decided by Sudhindra):** the agent doesn't plan a separate multi-day
 > campaign. It fills the product's **listing request**, the same one the Add product pages
@@ -221,9 +225,9 @@ Every query names the business, as `products.py` and `posts.py` do.
 |---|---|---|
 | A1 ✅ | `llm.py` (OpenAI-compatible) + `loop.py` + `sessions.py`, migration, fake model | A scripted chat runs end to end in tests, saved per business |
 | A2 ✅ | `get_context` (with the saved plan), `save_request`, `rules.py` (the owner's own figures, no unchecked claims) | The agent drafts and edits the listing request; invented offers are refused |
-| A3 | API and streaming (section 6) | The UI can talk to it |
+| A3 ✅ | Chat routes `/api/products/{id}/agent` (one answer per message, no streaming) and the chat panel | The UI can talk to it |
 | A4 | Prompt library P1 (loader, first templates, LOCKED check) | `find_prompts` returns tested templates |
-| A5 | Approval gate, `guard.py`, jobs (picture tool built: `maker_openai.py`) | An approved item makes a real picture; unapproved ones can't |
+| A5 ✅ | Approval ("Make them"), daily spend cap, `making.py` + `agent_outputs` (migration 012) | An approved item makes a real picture; unapproved ones can't |
 | A6 | `check_output`, `set_text` | A changed product or a misspelt price fails |
 | A7 | Reels in campaigns (video tool built: `maker_runware.py`) | An approved reel is made from the product photo |
 | A8 | Keep, redo, "change it", to M6 posts | The full journey |
