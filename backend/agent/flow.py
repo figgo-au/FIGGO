@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pai import sheet as sheets
-from pai.final_prompt import FinalPrompt, compose
-from pai.makers import MakeJob, Maker
-from pai.pieces import Piece, pieces_from, want_for
-from pai.search import TOP, Found, Index, Want, find_prompts
+from agent import sheet as sheets
+from agent.final_prompt import FinalPrompt, compose
+from agent.makers import MakeJob, Maker
+from agent.pieces import Piece, pieces_from, want_for
+from agent.search import TOP, Found, Index, Want, find_prompts
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ def prepare(choices: dict, product: dict, business: dict, *, photos: list[str],
             business_id=business["id"], product_id=product["id"], piece_id=piece.id,
             output=piece.output, prompt=final.prompt, aspect_ratio=piece.aspect_ratio,
             photos=tuple(photos), seconds=piece.seconds,
-            video_input="first_frame" if piece.output == "video" else None,
+            video_input="reference" if piece.output == "video" else None,
             words=final.words, references=final.references)
         ready.append(Prepared(piece=piece, want=want, found=found, final=final, job=job))
     return ready

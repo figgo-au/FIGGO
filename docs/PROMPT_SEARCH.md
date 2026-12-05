@@ -1,6 +1,6 @@
-# Pai: from the owner's choices to the prompt for the model
+# The agent: from the owner's choices to the prompt for the model
 
-*4 Dec 2026. Code: `backend/pai/`. Branch `nikhil/prompt-retrieval`.*
+*4 Dec 2026. Code: `backend/agent/`. Branch `nikhil/prompt-retrieval`.*
 
 When an owner adds a product, the Add product steps save what they want made: pictures for
 the profile, Instagram and Facebook (a template or two each, a note, the logo), the offer for
@@ -11,7 +11,7 @@ It does this by finding the **top 5 prompts** in the team's **prompt sheet** tha
 piece, and using them as examples to write the final prompt.
 
 > **The prompt sheet in the repository is a DEMO.** Kalam is making the real sheet of tested
-> prompts. Until then, `backend/pai/prompt_sheet.csv` holds 60 demo rows (some adapted from the
+> prompts. Until then, `backend/agent/prompt_sheet.csv` holds 60 demo rows (some adapted from the
 > Model Lab sheets, none tested for FIGGO). How to put the real sheet in its place:
 > [HANDOVER_PROMPT_SHEET.md](HANDOVER_PROMPT_SHEET.md).
 
@@ -37,7 +37,7 @@ flowchart TD
     E --> F["final_prompt.compose<br/>Claude writes the scene;<br/>code adds FIGGO's rules and the exact words"]
     F --> G["flow.prepare<br/>a MakeJob per piece"]
     G --> H["flow.start → makers.py<br/>image tool / video tool"]
-    H --> I["GPT Image 2.6 Sunburst / Seedance 2.5<br/>(to connect)"]
+    H --> I["GPT Image 2.5 Flare / Seedance 2.5 Flash<br/>(agent/maker_openai.py, maker_runware.py)"]
 
     classDef todo stroke-dasharray: 5 5
     class I todo
@@ -45,12 +45,12 @@ flowchart TD
 
 | Step | File | What it does |
 |---|---|---|
-| 1 | `pai/pieces.py` | Turns the saved choices into **pieces**. Each template the owner ticked is one picture. Facebook can reuse Instagram's pictures, so nothing extra is made. The offer goes only on a sale post. The reel is 6 seconds, 9:16. |
-| 2 | `pai/pieces.py` `want_for` | Says what to look for: the **job** (place plus template, e.g. "instagram post poster… hero poster"), the **product** (name, category, the start of the description, features, the kind of business; never the price) and the **look** (the owner's note). |
-| 3 | `pai/search.py` | Finds the **top 5 rows** of the sheet for the piece (section 2). |
-| 4 | `pai/final_prompt.py` | Writes the **final prompt** (section 3). |
-| 5 | `pai/flow.py` | `prepare()` builds a `MakeJob` per piece; `start()` hands each to the tool for its output. |
-| 6 | `pai/makers.py` | The contract with the image and video tools. Only `DryRunMaker` exists so far (it makes nothing). |
+| 1 | `agent/pieces.py` | Turns the saved choices into **pieces**. Each template the owner ticked is one picture. Facebook can reuse Instagram's pictures, so nothing extra is made. The offer goes only on a sale post. The reel is 6 seconds, 9:16. |
+| 2 | `agent/pieces.py` `want_for` | Says what to look for: the **job** (place plus template, e.g. "instagram post poster… hero poster"), the **product** (name, category, the start of the description, features, the kind of business; never the price) and the **look** (the owner's note). |
+| 3 | `agent/search.py` | Finds the **top 5 rows** of the sheet for the piece (section 2). |
+| 4 | `agent/final_prompt.py` | Writes the **final prompt** (section 3). |
+| 5 | `agent/flow.py` | `prepare()` builds a `MakeJob` per piece; `start()` hands each to the tool for its output. |
+| 6 | `agent/makers.py` | The contract with the image and video tools. Only `DryRunMaker` exists so far (it makes nothing). |
 
 Nothing in this code saves anything, spends money on a model, or publishes.
 
@@ -101,7 +101,7 @@ added as a fourth fit without changing anything around it.
 
 ### What it found for the demo serum
 
-`python -m pai try pai/examples/serum.json` (the demo sheet):
+`python -m agent try agent/examples/serum.json` (the demo sheet):
 
 ```
 instagram-1: image 4:5, template hero_poster, also used for facebook
@@ -140,7 +140,8 @@ The final prompt has two parts, always in this order:
    - **the exact words**, or "no words": the offer (sale post only), the product name (posts,
      when Claude says it suits) and the business name (when the owner ticked the logo). The
      code chooses them, so a model never invents a price, a claim or a misspelling;
-   - video: the photo is the first frame, one continuous shot, ends on the business name;
+   - video: the photos are the product's reference, one continuous shot, ambient sound and music
+     only (no speech), ends on the business name;
    - the shape: "Vertical 4:5 frame, with the whole product inside it."
 
 **The scene is checked** before it's used: no quoted words, no money or percentages, no
@@ -177,33 +178,33 @@ From `backend/` (Mac: `.venv/bin/python`):
 
 ```bash
 # Check a prompt sheet: every problem with its row number, and what's in it
-.venv/Scripts/python -m pai check-sheet
+.venv/Scripts/python -m agent check-sheet
 
 # The top 5 for one piece, and why each was picked
-.venv/Scripts/python -m pai search --product "Rose Oud, fragrance" --kind beauty_wellness --template hero_poster
-.venv/Scripts/python -m pai search --product "Linen throw, homewares" --place reel --template light_sweep
+.venv/Scripts/python -m agent search --product "Rose Oud, fragrance" --kind beauty_wellness --template hero_poster
+.venv/Scripts/python -m agent search --product "Linen throw, homewares" --place reel --template light_sweep
 
 # A whole listing request: every piece, its top 5 and its final prompt (free: the rules write it)
-.venv/Scripts/python -m pai try pai/examples/serum.json
+.venv/Scripts/python -m agent try agent/examples/serum.json
 
 # The same, with Claude writing the scenes (needs ANTHROPIC_API_KEY in backend/.env; a few cents a piece)
-.venv/Scripts/python -m pai try pai/examples/serum.json --ai --photo path/to/serum.jpg
+.venv/Scripts/python -m agent try agent/examples/serum.json --ai --photo path/to/serum.jpg
 ```
 
-The examples are `pai/examples/serum.json`, `candle.json`, `latte.json` and `house.json`.
+The examples are `agent/examples/serum.json`, `candle.json`, `latte.json` and `house.json`.
 Each holds the business, the product and the choices exactly as the Add product steps save
 them (a test checks that).
 
-Tests: `tests/test_pai_sheet.py`, `test_pai_search.py`, `test_pai_pieces.py`,
-`test_pai_final_prompt.py`, `test_pai_flow.py`. None calls a real service: Claude is a fake
+Tests: `tests/test_agent_sheet.py`, `test_agent_search.py`, `test_agent_pieces.py`,
+`test_agent_final_prompt.py`, `test_agent_flow.py`. None calls a real service: Claude is a fake
 (`final_prompt._send`), and the tools are `DryRunMaker`.
 
 ---
 
 ## 5. What changed from the architecture plan
 
-`docs/PAI_ARCHITECTURE.md` (branch `pai-agent-design`) planned for Pai to **pick one** tested
-prompt template (YAML files in `backend/pai/prompts/`) and fill in its gaps. This code does it
+`docs/AGENT_ARCHITECTURE.md` planned for the agent to **pick one** tested
+prompt template (YAML files in `backend/agent/prompts/`) and fill in its gaps. This code does it
 differently, as Nikhil asked on 4 Dec:
 
 | Plan (1 Dec) | Now |
@@ -212,7 +213,7 @@ differently, as Nikhil asked on 4 Dec:
 | Pick one template, fill its gaps | **Find the top 5** from any industry, and **write a new prompt** from them |
 | The prompt library's categories match the pieces | The sheet's `category` and `templates` columns are matched as words, so any categories work |
 
-The rest of the plan stands: the models, `pai_runs` and `pai_outputs`, the quality check with
+The rest of the plan stands: the models, `agent_runs` and `agent_outputs`, the quality check with
 one redo, the owner's approval before anything is posted.
 
 ---
@@ -225,8 +226,8 @@ one redo, the owner's approval before anything is posted.
   Add product steps today are placeholders.
 - **Claude's scenes haven't been tried live.** The `ANTHROPIC_API_KEY` in Nikhil's
   `backend/.env` is refused (401), so every live try fell back to the rules. With a working key:
-  `python -m pai try pai/examples/serum.json --ai`.
-- **The image and video tools**, and everything after them: a run record (`pai_runs`,
-  `pai_outputs`), a worker that checks jobs until done, storing the files, the quality check,
+  `python -m agent try agent/examples/serum.json --ai`.
+- **The image and video tools**, and everything after them: a run record (`agent_runs`,
+  `agent_outputs`), a worker that checks jobs until done, storing the files, the quality check,
   the owner's approval ([HANDOVER_IMAGE_VIDEO_TOOLS.md](HANDOVER_IMAGE_VIDEO_TOOLS.md)).
 - **Nothing calls this code from the app yet.** A waiting listing request stays waiting.

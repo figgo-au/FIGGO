@@ -1,4 +1,4 @@
-"""Finding the best prompts in the sheet for one piece: Pai's `find_prompts`.
+"""Finding the best prompts in the sheet for one piece: the agent's `find_prompts`.
 
 Given what is being made (an Instagram hero poster, a profile image, a reel...) and the
 product it's for, find_prompts() returns the top 5 rows of the prompt sheet, best first.
@@ -45,7 +45,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
-from pai.sheet import PromptRow, Sheet
+from agent.sheet import PromptRow, Sheet
 
 TOP = 5
 

@@ -2,11 +2,11 @@
 // Instagram, Facebook), the templates for each, the offer for a sale post, and a product
 // reel. The owner's choices are saved as the product's waiting request
 // (PUT /api/products/{id}/listing-requests/waiting); the server checks the same rules
-// (backend/app.py, ListingRequestIn). Nothing makes the pictures yet: Pai will
-// (docs/PAI_AGENT.md, on the pai-agent-design branch).
+// (backend/app.py, ListingRequestIn). Nothing makes the pictures yet: the agent will
+// (docs/AGENT_DESIGN.md).
 
-// False until Pai can make the pictures: the last step then says "Save my choices", and
-// the product page says they are waiting. Switch it on with Pai.
+// False until the agent can make the pictures: the last step then says "Save my choices", and
+// the product page says they are waiting. Switch it on with the agent.
 export const MAKING_IS_ON = false
 
 // --- The steps --------------------------------------------------------------------------
@@ -30,7 +30,7 @@ export function stepFrom(param: string | null, hasProduct: boolean): StepId {
 // --- Templates --------------------------------------------------------------------------
 // The team will decide the real templates and make an example of each (Nikhil, 2 Dec 2026).
 // Until then a card shows a sketch of the layout. A template's id is what is saved and what
-// Pai will look up in its prompt library, so change an id only with Pai's library.
+// The agent will look up in its prompt library, so change an id only with the agent's library.
 
 export type Sketch = 'studio' | 'setting' | 'flatlay' | 'closeup' | 'hero' | 'sale' | 'lifestyle' | 'info' | 'new'
 
@@ -217,7 +217,7 @@ export type RequestPayload = {
 export type ListingRequest = {
   id: string
   product_id: string
-  status: string                  // 'waiting' until Pai exists
+  status: string                  // 'waiting' until the agent exists
   choices: RequestPayload
   created_at: string
   updated_at: string

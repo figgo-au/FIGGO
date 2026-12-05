@@ -1,12 +1,12 @@
-"""Try Pai's prompt search from the command line (run from backend/):
+"""Try the agent's prompt search from the command line (run from backend/):
 
-    .venv/Scripts/python -m pai check-sheet [sheet.csv]
+    .venv/Scripts/python -m agent check-sheet [sheet.csv]
         Checks a prompt sheet: every problem with its row number, and what's in it.
 
-    .venv/Scripts/python -m pai search --product "Hydrating Serum, skincare" --place instagram --template hero_poster
+    .venv/Scripts/python -m agent search --product "Hydrating Serum, skincare" --place instagram --template hero_poster
         The top 5 prompts for one piece, and why each was picked.
 
-    .venv/Scripts/python -m pai try pai/examples/serum.json [--ai] [--photo photo.jpg]
+    .venv/Scripts/python -m agent try agent/examples/serum.json [--ai] [--photo photo.jpg]
         A whole listing request: every piece, its top 5 and its final prompt. Without --ai the
         scenes are written by the rules (free); with --ai Claude writes them (needs
         ANTHROPIC_API_KEY in backend/.env, and costs a few cents per piece).
@@ -23,9 +23,9 @@ import textwrap
 from collections import Counter
 from pathlib import Path
 
-from pai import flow, sheet as sheets
-from pai.pieces import pieces_from, want_for
-from pai.search import Index, find_prompts
+from agent import flow, sheet as sheets
+from agent.pieces import pieces_from, want_for
+from agent.search import Index, find_prompts
 
 PLACES = ("profile", "instagram", "facebook", "reel")
 
@@ -113,11 +113,11 @@ def try_request(args) -> None:
 def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")       # ≈ and accents on Windows terminals
-    parser = argparse.ArgumentParser(prog="python -m pai", description="Try Pai's prompt search.")
+    parser = argparse.ArgumentParser(prog="python -m agent", description="Try the agent's prompt search.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     c = commands.add_parser("check-sheet", help="check a prompt sheet")
-    c.add_argument("sheet", nargs="?", help="a CSV file (default: pai/prompt_sheet.csv)")
+    c.add_argument("sheet", nargs="?", help="a CSV file (default: agent/prompt_sheet.csv)")
     c.set_defaults(run=check_sheet)
 
     s = commands.add_parser("search", help="the top prompts for one piece")
@@ -129,15 +129,15 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--note", default="", help="the owner's note, e.g. 'warm evening light'")
     s.add_argument("--offer", default="", help="the offer, for a sale post")
     s.add_argument("--k", type=int, default=5)
-    s.add_argument("--sheet", help="a CSV file (default: pai/prompt_sheet.csv)")
+    s.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     s.set_defaults(run=search)
 
     t = commands.add_parser("try", help="a whole listing request, from a JSON file")
-    t.add_argument("request", help="e.g. pai/examples/serum.json")
+    t.add_argument("request", help="e.g. agent/examples/serum.json")
     t.add_argument("--ai", action="store_true", help="let Claude write the scenes (costs money)")
     t.add_argument("--photo", help="the product's photo, so Claude can see it (with --ai)")
     t.add_argument("--k", type=int, default=5)
-    t.add_argument("--sheet", help="a CSV file (default: pai/prompt_sheet.csv)")
+    t.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     t.set_defaults(run=try_request)
 
     args = parser.parse_args(argv)

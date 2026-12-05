@@ -3,8 +3,8 @@
 *For Kalam. 4 Dec 2026. Read [PROMPT_SEARCH.md](PROMPT_SEARCH.md) first (10 minutes): it shows
 how the sheet is used.*
 
-Your sheet of tested prompts is what Pai learns from. For every picture and reel an owner
-asks for, Pai finds the **5 rows of the sheet** that fit best (from any industry), and Claude
+Your sheet of tested prompts is what the agent learns from. For every picture and reel an owner
+asks for, the agent finds the **5 rows of the sheet** that fit best (from any industry), and Claude
 writes the final prompt from them. So the better the sheet, the better every picture.
 
 This handover has four parts:
@@ -14,7 +14,7 @@ This handover has four parts:
 - **C.** Checking and tuning the search on your sheet.
 - **D.** The templates: what Claude will build from your sheet, and what it needs from you.
 
-Today `backend/pai/prompt_sheet.csv` holds a **demo** sheet: 60 rows I wrote or adapted from the
+Today `backend/agent/prompt_sheet.csv` holds a **demo** sheet: 60 rows I wrote or adapted from the
 Model Lab sheets, none tested for FIGGO. Your sheet replaces it completely.
 
 ---
@@ -36,7 +36,7 @@ too, so a Model Lab sheet works as it is, and you can add FIGGO's columns to it.
 | `style` | yes, please | 3 to 7 words for the look. Matched against the owner's note ("warm evening light"). No words about text (typography, headline): the code decides the words. | `warm, golden, marble, soft light` |
 | `output` | if video | `image` (the default) or `video`. | `video` |
 | `aspect_ratio` | if known | The shape it was tested in: `1:1`, `4:5`, `9:16`, `16:9`, `2:3`, `3:2`, `3:4` or `4:3`. A small plus when it matches. | `4:5` |
-| `video_input` | video | `first_frame` (the photo starts the video), `reference` or `text`. FIGGO uses `first_frame`. | `first_frame` |
+| `video_input` | video | `first_frame` (the photo starts the video), `reference` or `text`. FIGGO uses `reference`. | `reference` |
 | `duration` | video | Seconds. | `6` |
 | `score` | if tested | The team's score, 1 to 5 (decimals fine), from the Model Lab votes. 5 lifts a row a little, 1 lowers it. | `4.5` |
 | `status` | | `use` (the default), `demo` (an untested example) or `off` (kept in the sheet, never used). | `use` |
@@ -76,18 +76,18 @@ Columns the code doesn't know are ignored, with a warning when you check the she
    - Excel: File → Save As → **CSV UTF-8 (Comma delimited) (\*.csv)**. Not plain "CSV": that
      breaks accents like *café* (the check tells you if it happens).
    - Google Sheets: File → Download → Comma-separated values (it's UTF-8 already).
-3. **Replace** `backend/pai/prompt_sheet.csv` with it, under the same name. Keep your Excel
+3. **Replace** `backend/agent/prompt_sheet.csv` with it, under the same name. Keep your Excel
    file wherever the team keeps it; the CSV in the repository is the copy the app uses.
 4. **Check it** (from `backend/`; Mac: `.venv/bin/python`):
 
    ```bash
-   .venv/Scripts/python -m pai check-sheet
+   .venv/Scripts/python -m agent check-sheet
    ```
 
    It lists every problem with its row number (a missing id, an id used twice, a score of 7,
    an unknown aspect ratio…), and then what's in the sheet: how many rows per output,
    industry, category and template. Fix the rows in the spreadsheet, save again, check again.
-   You can check a file anywhere first: `python -m pai check-sheet path/to/sheet.csv`.
+   You can check a file anywhere first: `python -m agent check-sheet path/to/sheet.csv`.
 5. **Run the tests:** `.venv/Scripts/python -m pytest`. One test loads the sheet in the
    repository and needs at least one `image` row and one `video` row.
 6. **Try it** (part C), then commit and open a pull request. In the pull request, say how
@@ -108,15 +108,15 @@ The weights and the word list were tuned on the demo sheet. Check them on yours:
 
 ```bash
 # The 4 example requests: every piece, its top 5, and the final prompt
-.venv/Scripts/python -m pai try pai/examples/serum.json
-.venv/Scripts/python -m pai try pai/examples/candle.json
-.venv/Scripts/python -m pai try pai/examples/latte.json
-.venv/Scripts/python -m pai try pai/examples/house.json
+.venv/Scripts/python -m agent try agent/examples/serum.json
+.venv/Scripts/python -m agent try agent/examples/candle.json
+.venv/Scripts/python -m agent try agent/examples/latte.json
+.venv/Scripts/python -m agent try agent/examples/house.json
 
 # One piece at a time, for any product you like
-.venv/Scripts/python -m pai search --product "Rose Oud, fragrance" --kind beauty_wellness --template hero_poster
-.venv/Scripts/python -m pai search --product "Sourdough loaf, bakery" --kind cafes_restaurants --place profile
-.venv/Scripts/python -m pai search --product "Linen throw, homewares" --place reel --template light_sweep --note "warm evening light"
+.venv/Scripts/python -m agent search --product "Rose Oud, fragrance" --kind beauty_wellness --template hero_poster
+.venv/Scripts/python -m agent search --product "Sourdough loaf, bakery" --kind cafes_restaurants --place profile
+.venv/Scripts/python -m agent search --product "Linen throw, homewares" --place reel --template light_sweep --note "warm evening light"
 ```
 
 `--kind` is the kind of business: `cafes_restaurants`, `beauty_wellness`, `home_living`,
@@ -126,7 +126,7 @@ is `profile`, `instagram`, `facebook` or `reel`.
 Try 15 to 20 products across your industries. For each, ask: **would I have picked these
 5?** Each row shows what matched (`≈` means an idea, not the exact word).
 
-| What you see | What to change (in `backend/pai/search.py`) |
+| What you see | What to change (in `backend/agent/search.py`) |
 |---|---|
 | A good row is missing because it uses a different word ("tincture" for a serum) | Add the word to the right idea in **`CONCEPTS`**, singular and lower case: `"skincare": "skincare skin serum … tincture"`. Two-word names go in **`PHRASES`**. |
 | A row comes up for the wrong reason (a word with two meanings, like "cream") | Take the word out of `CONCEPTS`, or add a two-word phrase for the meaning you want (`("face", "cream")`). |
@@ -135,7 +135,7 @@ Try 15 to 20 products across your industries. For each, ask: **would I have pick
 | The five look too alike | `VARIETY` (now 0.25), up. |
 | Weak rows fill the five when the sheet has little for a product | `MIN_RELEVANCE` (now 0.08), up. |
 
-After any change, run `pytest`. `tests/test_pai_search.py` uses its own small sheet, so it
+After any change, run `pytest`. `tests/test_agent_search.py` uses its own small sheet, so it
 checks the rules (other industries allowed, real estate only property, sale only with an
 offer…), not your sheet's rows. Add a test there for each case you fix, so it stays fixed.
 
@@ -177,9 +177,9 @@ shown with a real example picture, linked to the rows of the sheet that make it.
      example files go in the front end (suggestion: `frontend/public/templates/`, small WebP,
      under 200 KB each). It's your area, so the change follows `frontend/DESIGN.md`.
    - The sheet's `templates` column: the new ids on the rows that make each template.
-   - `backend/pai/pieces.py`: `NEEDS_OFFER` lists the templates that show the offer (it must
+   - `backend/agent/pieces.py`: `NEEDS_OFFER` lists the templates that show the offer (it must
      match `needsOffer` in the front end).
-   - The tests and `pai/examples/*.json` that use the old ids.
+   - The tests and `agent/examples/*.json` that use the old ids.
 5. **Later**, so templates can change without a front-end release: the templates move to a
    file next to the sheet, the server serves them (`GET /api/listing-templates`) and checks
    the ids it's sent (today `app.py` checks only their shape), and the cards are ordered by
@@ -198,7 +198,7 @@ Requests already saved with an old id still work: the search reads an unknown id
   will propose the rest.
 - Anything the team already knows: looks owners asked for, looks that never work on a model.
 
-Then ask Claude: *"Read docs/HANDOVER_PROMPT_SHEET.md part D and backend/pai/prompt_sheet.csv,
+Then ask Claude: *"Read docs/HANDOVER_PROMPT_SHEET.md part D and backend/agent/prompt_sheet.csv,
 and propose the templates."*
 
 ### What makes a good template (the strategy)

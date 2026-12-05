@@ -34,8 +34,8 @@ import anthropic
 
 import config
 import copy_rules
-from pai.pieces import Piece, kind_label
-from pai.search import PRODUCT_SLOT_MIN, Found, template_words
+from agent.pieces import Piece, kind_label
+from agent.search import PRODUCT_SLOT_MIN, Found, template_words
 
 log = logging.getLogger(__name__)
 
@@ -56,9 +56,12 @@ KEEP_PRODUCT = ("Use the uploaded photo for the product. Keep the product exactl
                 "photo: the same shape, colours, materials, label, printed text and proportions. "
                 "Show all of it, sharp and in focus; never crop, warp or redesign it.")
 NOTHING_ADDED = "Don't add other products, people, faces, hands, logos, watermarks or badges."
-KEEP_PRODUCT_VIDEO = ("The video starts on the uploaded photo as its first frame. The product stays "
-                      "exactly as it is in the photo in every frame: the same shape, colours, label "
-                      "and printed text, with no warping, melting or morphing.")
+KEEP_PRODUCT_VIDEO = ("Use the uploaded product photos (@Image1 first) as the reference for the "
+                      "product. The product stays exactly as it is in those photos in every frame: "
+                      "the same shape, colours, label and printed text, with no warping, melting or "
+                      "morphing.")
+# The reel has sound, but no words: spoken or sung words would be claims nobody checked.
+SOUND = "Sound: ambient sound effects and music only; no voice-over, speech, singing or lyrics."
 ONE_SHOT = "One smooth, continuous shot with no cuts. No people, faces or hands."
 # Rules for some kinds of business (businesses.CATEGORIES keys).
 KIND_RULES = {
@@ -131,7 +134,7 @@ def assemble(piece: Piece, scene: str, words: tuple[str, ...], product: dict, bu
     """The scene, then FIGGO's rules. The rules always come last and always all of them."""
     kind = business.get("category", "")
     if piece.output == "video":
-        rules = [KEEP_PRODUCT_VIDEO, ONE_SHOT]
+        rules = [KEEP_PRODUCT_VIDEO, ONE_SHOT, SOUND]
         shape = f"{SHAPE_WORDS.get(piece.aspect_ratio, piece.aspect_ratio)}, {piece.seconds} seconds."
     else:
         rules = [KEEP_PRODUCT, NOTHING_ADDED]

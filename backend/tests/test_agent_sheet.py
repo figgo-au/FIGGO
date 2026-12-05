@@ -1,4 +1,4 @@
-"""The prompt sheet (pai/sheet.py): reading it, every problem named with its row, and the
+"""The prompt sheet (agent/sheet.py): reading it, every problem named with its row, and the
 sheet in the repository staying usable (so a broken sheet fails here, not for a customer).
 """
 
@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-from pai import sheet as sheets
+from agent import sheet as sheets
 
 
 def lines(*rows: str) -> str:

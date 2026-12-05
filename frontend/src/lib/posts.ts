@@ -27,7 +27,7 @@ export type Post = {
   id: string
   product_id: string
   caption: string
-  // kind "photo": one of the product's photos. Generated pictures and clips (Pai, M5) arrive
+  // kind "photo": one of the product's photos. Generated pictures and clips (the agent, M5) arrive
   // as another kind with the same shape.
   media: { kind: string; id: string; type: 'image' | 'video'; url: string }
   status: PostStatus

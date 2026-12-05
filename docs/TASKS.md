@@ -8,14 +8,14 @@ Full guide: [HANDOVER_PROMPT_SHEET.md](HANDOVER_PROMPT_SHEET.md)
 
 - [ ] Make the sheet of tested prompts (columns: part A of the guide). Fill `industry`,
       `category`, `templates`, `style`, `score` and `example` on every row.
-- [ ] Export it as **CSV UTF-8** and replace `backend/pai/prompt_sheet.csv` (it's a demo now).
-- [ ] Run `python -m pai check-sheet` and `pytest`; fix any rows it names.
-- [ ] Try the search on 15 to 20 products (`python -m pai search` / `try`) and tune it
+- [ ] Export it as **CSV UTF-8** and replace `backend/agent/prompt_sheet.csv` (it's a demo now).
+- [ ] Run `python -m agent check-sheet` and `pytest`; fix any rows it names.
+- [ ] Try the search on 15 to 20 products (`python -m agent search` / `try`) and tune it
       (part C).
 - [ ] Open a pull request. Then Claude builds the real templates from the sheet (part D).
 
 **Key to add:** the `ANTHROPIC_API_KEY` in `backend/.env` is **refused (401)**. Put in a
-working key, then try `python -m pai try pai/examples/serum.json --ai` to see Claude's
+working key, then try `python -m agent try agent/examples/serum.json --ai` to see Claude's
 scenes (they've never run live).
 
 **Blockers:**
@@ -26,23 +26,21 @@ scenes (they've never run live).
 
 ## Sudhindra Pai (sudhin05): the image and video tools
 
-Full guide: [HANDOVER_IMAGE_VIDEO_TOOLS.md](HANDOVER_IMAGE_VIDEO_TOOLS.md)
+Full guide: [HANDOVER_IMAGE_VIDEO_TOOLS.md](HANDOVER_IMAGE_VIDEO_TOOLS.md). Sudhindra now runs
+the project (from 5 Dec 2026).
 
-- [ ] Build the image tool (GPT Image 2.6 Sunburst) and the video tool (Seedance 2.5) as
-      `Maker`s in `backend/pai/` (the contract is in `makers.py`; section 3 of the guide).
-- [ ] Add `PAI_IMAGE_TOOL` / `PAI_VIDEO_TOOL` settings (default `dryrun`) and `get_makers()`.
-- [ ] Tests with a fake `_send`; add your `_send` to `tests/conftest.py` (no real calls).
-- [ ] Try one real picture on a real product (section 5), note the cost, ask Nikhil first.
+- [x] The image tool, `agent/maker_openai.py`: GPT Image 2.5 Flare through OpenAI (2.6 Flare
+      is the `OPENAI_IMAGE_MODEL` setting), medium quality.
+- [x] The video tool, `agent/maker_runware.py`: Seedance 2.5 Flash through Runware, 720p,
+      with sound, the product photos as reference images.
+- [x] `AGENT_IMAGE_TOOL` / `AGENT_VIDEO_TOOL` settings (default `dryrun`) and `get_makers()`.
+- [x] Tests with fake `_send`s, refused in `tests/conftest.py`.
+- [ ] One real picture on a real product (section 5). OpenAI test budget: $2, so about one
+      picture per try (roughly $0.05 each at medium).
+- [ ] One real reel, once the Runware key arrives (about $0.91 for 6 seconds).
 - [ ] Open a pull request.
 
-**Keys to add:** none of the model keys are in `backend/.env` yet (`OPENAI_API_KEY`,
-`LEONARDO_API_KEY`, `SEEDANCE_API_KEY` or whichever the provider is). Add the real key to
-`backend/.env` (never commit it) and the empty name to `backend/.env.example` in the same PR.
+**Keys:** `OPENAI_API_KEY` and `RUNWARE_API_KEY` in `backend/.env` (never committed).
 
-**Blockers:**
-- Which provider and account GPT Image 2.6 Sunburst and Seedance 2.5 go through (OpenAI
-  directly, Leonardo, or another), and their exact API names: confirm with Nikhil.
-- The model keys (above).
-- A spending limit for real tries: agree with Nikhil.
-- After the tools: the run tables (`pai_runs`, `pai_outputs`), the worker, saving files, the
-  quality check and owner approval still need an owner (guide section 6).
+**Still to build** (guide section 6): the run tables (`agent_runs`, `agent_outputs`), the
+worker that checks jobs, saving files, the quality check and the owner's approval.

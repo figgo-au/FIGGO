@@ -12,7 +12,7 @@ The columns are the Model Lab's (docs/PROMPT_SHEET_FORMAT.md on leonardo-testing
 sheet works in both places, plus FIGGO's own: industry, style, templates, score, status,
 model, example, notes. The Model Lab ignores columns it doesn't know.
 
-Check a sheet:  cd backend && .venv/Scripts/python -m pai check-sheet [path.csv]
+Check a sheet:  cd backend && .venv/Scripts/python -m agent check-sheet [path.csv]
 """
 
 from __future__ import annotations

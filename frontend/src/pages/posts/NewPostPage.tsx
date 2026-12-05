@@ -12,7 +12,7 @@ import { photoUrl, type Product } from '@/lib/products'
 // becomes the caption, which the owner can edit on the next screen. Nothing is published
 // from here: the post starts as a draft.
 //
-// PAI (M5/M7): "Generate with AI" goes here, as a second way to choose the picture: a
+// The agent (M5/M7): "Generate with AI" goes here, as a second way to choose the picture: a
 // generated picture or clip, chosen the same way, sent as {media: {kind: "generation", id}}.
 // Until then the only choice is one of the product's own photos.
 

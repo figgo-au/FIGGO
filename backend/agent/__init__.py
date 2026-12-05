@@ -1,6 +1,6 @@
-"""Pai: from what the owner asked for to the prompts the image and video models get.
+"""The agent: from what the owner asked for to the prompts the image and video models get.
 
-The design is docs/PAI_AGENT.md (branch pai-agent-design). This package is the part that
+The design is docs/AGENT_DESIGN.md. This package is the part that
 turns a saved listing request into ready-to-make jobs. It is plain code except one optional
 Claude call, and it makes nothing itself:
 
@@ -17,5 +17,5 @@ The prompt sheet is sheet.py's prompt_sheet.csv: a DEMO until the team's tested 
 replaces it (docs/HANDOVER_PROMPT_SHEET.md). The whole flow, and who builds what next:
 docs/PROMPT_SEARCH.md.
 
-Try it from backend/:  .venv/Scripts/python -m pai --help
+Try it from backend/:  .venv/Scripts/python -m agent --help
 """

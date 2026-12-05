@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import businesses
-from pai.search import Want, template_words
+from agent.search import Want, template_words
 
 SHAPES = {"profile": "1:1", "instagram": "4:5", "facebook": "4:5", "reel": "9:16"}
 REEL_SECONDS = 6
@@ -106,7 +106,7 @@ def want_for(piece: Piece, product: dict, business: dict) -> Want:
     if piece.offer:
         job += " sale offer poster"
     # Real estate: only prompts about property. A scene from another industry would invent
-    # things around a real property (docs/PAI_AGENT.md, guardrails).
+    # things around a real property (docs/AGENT_DESIGN.md, guardrails).
     require = ("property",) if business.get("category") == "real_estate" else ()
     return Want(output=piece.output, job=job, product=product_words(product, business),
                 look=piece.note, template=piece.template, aspect_ratio=piece.aspect_ratio,

@@ -61,6 +61,22 @@ ZERNIO_ALLOW_PROFILE_CREATE = os.getenv("ZERNIO_ALLOW_PROFILE_CREATE", "") == "1
 # hosted prototype, or one approved live test. Tests always run with dryrun.
 PUBLISHER = os.getenv("PUBLISHER", "dryrun").strip().lower()
 
+# --- The image and video tools (agent/makers.py) -------------------------------------------
+# Which tool makes pictures and which makes the product reel. "dryrun" (the default) makes
+# NOTHING and spends nothing; "openai" (pictures) and "runware" (video) call the real
+# models and every call costs money. Set them only for a deliberate live try or where real
+# generation is meant. Tests always run with dryrun.
+AGENT_IMAGE_TOOL = (os.getenv("AGENT_IMAGE_TOOL") or "dryrun").strip().lower()
+AGENT_VIDEO_TOOL = (os.getenv("AGENT_VIDEO_TOOL") or "dryrun").strip().lower()
+# OpenAI, for pictures (agent/maker_openai.py). A SECRET: it spends money.
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+# The picture model: gpt-image-2.5-flare, or gpt-image-2.6-flare. Quality is always medium.
+# (`or`: an empty line copied from .env.example still means the default.)
+OPENAI_IMAGE_MODEL = (os.getenv("OPENAI_IMAGE_MODEL") or "gpt-image-2.5-flare").strip()
+# Runware, for the product reel with Seedance 2.5 Flash at 720p (agent/maker_runware.py). A
+# SECRET: it spends money (about $0.15 a second of video).
+RUNWARE_API_KEY = os.getenv("RUNWARE_API_KEY", "").strip()
+
 # --- The app ----------------------------------------------------------------------------
 
 # The address people open FIGGO at, e.g. http://localhost:5173 while developing. Links in

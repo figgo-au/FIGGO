@@ -4,8 +4,8 @@
 --
 -- Additive only: one new table. Code already deployed never reads it.
 --
--- Nothing makes the pictures yet. A request is saved as 'waiting'; Pai, the AI agent that
--- will make them (docs/PAI_AGENT.md on the pai-agent-design branch), starts a run from each
+-- Nothing makes the pictures yet. A request is saved as 'waiting'; the AI agent that
+-- will make them (docs/AGENT_DESIGN.md), starts a run from each
 -- waiting request. A product has at most one waiting request: choosing again replaces it,
 -- so an owner who changes their mind never queues the same work twice.
 --
@@ -15,7 +15,7 @@
 --                  "logo": true, "same_as_instagram": false}, ...],
 --    "offer": {"text": "20% off until Sunday", "confirmed": true} or null,
 --    "reel": {"templates": ["slow_push_in"], "note": "", "logo": false} or null}
--- JSON rather than columns because the places and the templates will grow, and only Pai
+-- JSON rather than columns because the places and the templates will grow, and only the agent
 -- reads them.
 
 CREATE TABLE figgo.listing_requests (
@@ -23,7 +23,7 @@ CREATE TABLE figgo.listing_requests (
     business_id   uuid        NOT NULL REFERENCES figgo.businesses (id) ON DELETE CASCADE,
     product_id    uuid        NOT NULL,
     choices       jsonb       NOT NULL CHECK (jsonb_typeof(choices) = 'object'),
-    -- 'waiting' for now; Pai adds its own (listing_requests.py). No CHECK on the values,
+    -- 'waiting' for now; the agent adds its own (listing_requests.py). No CHECK on the values,
     -- as for posts.status, so a new status never needs a destructive migration.
     status        text        NOT NULL DEFAULT 'waiting',
     requested_by  uuid        NOT NULL,             -- the person who made the choices

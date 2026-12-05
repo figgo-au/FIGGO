@@ -8,7 +8,8 @@ network calls that fail loudly. Tests that need one install a fake (`fake_supaba
 test_signup.py, `supabase` in test_login.py, `table` in test_business.py,
 test_connections.py and test_products.py, `fake_zernio` in test_zernio.py and
 test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py and
-test_pai_final_prompt.py).
+test_agent_final_prompt.py, `openai_api` in test_agent_maker_openai.py, `runware_api` in
+test_agent_maker_runware.py).
 """
 
 from __future__ import annotations
@@ -24,7 +25,8 @@ import enhance
 import storage
 import zernio
 from insights import kept, zernio_analytics
-from pai import final_prompt as pai_final_prompt
+from agent import final_prompt as agent_final_prompt
+from agent import maker_openai, maker_runware
 
 
 @pytest.fixture(autouse=True)
@@ -102,5 +104,22 @@ def no_real_claude(monkeypatch):
         raise AssertionError("a test tried to call the real Claude")
 
     monkeypatch.setattr(enhance, "_send", refuse)
-    # Pai's final prompts call Claude through their own door: refused too.
-    monkeypatch.setattr(pai_final_prompt, "_send", refuse)
+    # The agent's final prompts call Claude through their own door: refused too.
+    monkeypatch.setattr(agent_final_prompt, "_send", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_image_or_video_models(monkeypatch):
+    # The picture and video tools: dry run unless a test picks a tool, test keys, and the
+    # network calls refused. Every real call costs money.
+    monkeypatch.setattr(config, "AGENT_IMAGE_TOOL", "dryrun")
+    monkeypatch.setattr(config, "AGENT_VIDEO_TOOL", "dryrun")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-openai-key")
+    monkeypatch.setattr(config, "OPENAI_IMAGE_MODEL", "gpt-image-2.5-flare")
+    monkeypatch.setattr(config, "RUNWARE_API_KEY", "test-runware-key")
+
+    def refuse(method, url, **kwargs):
+        raise AssertionError(f"a test tried to call a real image or video model: {method} {url}")
+
+    monkeypatch.setattr(maker_openai, "_send", refuse)
+    monkeypatch.setattr(maker_runware, "_send", refuse)

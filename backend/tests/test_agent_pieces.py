@@ -1,4 +1,4 @@
-"""From a saved listing request to the pieces to make (pai/pieces.py), and what the search
+"""From a saved listing request to the pieces to make (agent/pieces.py), and what the search
 looks for for each. The choices are checked against the real ListingRequestIn first, so
 these tests use exactly what the Add product steps save.
 """
@@ -6,7 +6,7 @@ these tests use exactly what the Add product steps save.
 from __future__ import annotations
 
 from app import ListingRequestIn
-from pai.pieces import REEL_SECONDS, pieces_from, product_words, want_for
+from agent.pieces import REEL_SECONDS, pieces_from, product_words, want_for
 
 PRODUCT = {"id": "p1", "name": "Hydrating Serum", "category": "Skincare",
            "description": "A light daily serum in an amber dropper bottle. " + "More words. " * 80,

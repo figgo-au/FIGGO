@@ -1,5 +1,5 @@
-"""The whole flow (pai/flow.py): a saved listing request in, ready jobs out, started on the
-tools; the examples in pai/examples; and the `python -m pai` commands. No real Claude (the
+"""The whole flow (agent/flow.py): a saved listing request in, ready jobs out, started on the
+tools; the examples in agent/examples; and the `python -m agent` commands. No real Claude (the
 scenes are written by the rules here) and no real image or video tool (DryRunMaker).
 """
 
@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 
 from app import ListingRequestIn
-from pai import flow
-from pai.__main__ import main
-from pai.makers import DONE, DryRunMaker
-from pai.search import terms
+from agent import flow
+from agent.__main__ import main
+from agent.makers import DONE, DryRunMaker
+from agent.search import terms
 
 EXAMPLES = sorted((Path(flow.__file__).parent / "examples").glob("*.json"))
 SERUM = json.loads((Path(flow.__file__).parent / "examples" / "serum.json").read_text(encoding="utf-8"))
@@ -36,7 +36,7 @@ def test_a_ready_job_for_every_piece():
     sale, reel = ready[2], ready[3]
     assert sale.job.words[0] == "20% off until Sunday"
     assert (reel.job.output, reel.job.aspect_ratio, reel.job.seconds, reel.job.video_input) == (
-        "video", "9:16", 6, "first_frame")
+        "video", "9:16", 6, "reference")
     assert all(f.row.output == "video" for f in reel.found)
 
 
@@ -73,7 +73,7 @@ def test_the_house_uses_only_property_prompts():
                                for f in p.found)
 
 
-# --- python -m pai ---------------------------------------------------------------------------------
+# --- python -m agent ---------------------------------------------------------------------------------
 
 def test_check_sheet(capsys):
     main(["check-sheet"])

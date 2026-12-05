@@ -696,11 +696,11 @@ def save_listing(product_id: uuid.UUID, body: ListingIn, business_id: Business) 
 # --- What to make: pictures and a reel (listing requests) ------------------------------
 # The Add product steps end with the owner's choices: the places to make pictures for, a
 # template or two for each, a note, the offer for a sale post, and a product reel. They are
-# saved as the product's waiting request (listing_requests.py). Nothing makes them yet: Pai
-# will (docs/PAI_AGENT.md).
+# saved as the product's waiting request (listing_requests.py). Nothing makes them yet: the agent
+# will (docs/AGENT_DESIGN.md).
 
 # A template's id, like "hero_poster". The templates themselves are listed in the front end
-# (lib/listingChoices.ts) and will change as the team decides them; Pai will check the ids
+# (lib/listingChoices.ts) and will change as the team decides them; the agent will check the ids
 # against its prompt library. Here only their shape is checked.
 TemplateId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
 

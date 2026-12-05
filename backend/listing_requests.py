@@ -5,7 +5,7 @@ the product's profile, Instagram and Facebook (each with optional templates, a n
 whether to add the logo and business name), the offer for a sale post, and a product reel.
 The server checks the choices first (app.py, ListingRequestIn) and keeps them as they are.
 
-Nothing makes the pictures yet. A request is saved as 'waiting'; Pai (docs/PAI_AGENT.md)
+Nothing makes the pictures yet. A request is saved as 'waiting'; the agent (docs/AGENT_DESIGN.md)
 will start a run from each waiting request. A product has at most one waiting request:
 saving again replaces it, so an owner who changes their mind never queues two.
 
@@ -20,7 +20,7 @@ from psycopg.types.json import Jsonb
 
 import db
 
-WAITING = "waiting"          # saved, not started (the only status until Pai exists)
+WAITING = "waiting"          # saved, not started (the only status until the agent exists)
 
 # What a request looks like to the rest of the app.
 _COLUMNS = ("id::text AS id, product_id::text AS product_id, choices, status, created_at,"

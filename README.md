@@ -11,7 +11,7 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 |---|---|
 | `backend/` | The server, in Python with [FastAPI](https://fastapi.tiangolo.com/). It answers the API under `/api` and serves the built front end. |
 | `frontend/` | The web app, in React and TypeScript, built with [Vite](https://vite.dev/) and styled with [Tailwind CSS](https://tailwindcss.com/). |
-| `docs/` | How the bigger pieces work, and handovers. Pai's prompt search: [docs/PROMPT_SEARCH.md](docs/PROMPT_SEARCH.md) (code in `backend/pai/`). Open tasks: [docs/TASKS.md](docs/TASKS.md). |
+| `docs/` | How the bigger pieces work, and handovers. The agent's prompt search: [docs/PROMPT_SEARCH.md](docs/PROMPT_SEARCH.md) (code in `backend/agent/`). Open tasks: [docs/TASKS.md](docs/TASKS.md). |
 
 Today the app has a home page (which checks that the server is up), sign-up, log in and
 out, business set-up (after the first login, name the business and say what kind it is:

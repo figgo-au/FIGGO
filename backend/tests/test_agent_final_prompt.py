@@ -1,4 +1,4 @@
-"""The final prompt (pai/final_prompt.py), against a FAKE Claude (final_prompt._send). The real
+"""The final prompt (agent/final_prompt.py), against a FAKE Claude (final_prompt._send). The real
 Claude is not called by these tests.
 
 What matters most: FIGGO's rules are always in the prompt, after the scene; the only words
@@ -18,11 +18,11 @@ import pytest
 from PIL import Image
 
 import config
-from pai import final_prompt
-from pai.final_prompt import compose, scene_problems
-from pai.pieces import Piece
-from pai.search import Found
-from pai.sheet import PromptRow
+from agent import final_prompt
+from agent.final_prompt import compose, scene_problems
+from agent.pieces import Piece
+from agent.search import Found
+from agent.sheet import PromptRow
 
 PRODUCT = {"id": "p1", "name": "Hydrating Serum", "category": "Skincare", "price_text": "$42",
            "description": "A light daily serum in a 30 ml amber dropper bottle.", "features": ["Vegan"]}
@@ -130,6 +130,7 @@ def test_a_reel():
     f = compose(REEL, PRODUCT, BUSINESS, FOUND, use_ai=False)
     assert f.output == "video" and f.seconds == 6 and f.words == ("Saltbush Skin Co",)
     assert final_prompt.KEEP_PRODUCT_VIDEO in f.prompt and final_prompt.ONE_SHOT in f.prompt
+    assert final_prompt.SOUND in f.prompt                       # sound, but no spoken words
     assert "End on the business name “Saltbush Skin Co”" in f.prompt
     assert f.prompt.endswith("Vertical 9:16 frame, 6 seconds.")
 

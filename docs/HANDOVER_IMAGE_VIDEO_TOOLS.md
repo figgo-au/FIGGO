@@ -4,12 +4,13 @@
 Lab, which already calls them). 4 Dec 2026. Read [PROMPT_SEARCH.md](PROMPT_SEARCH.md) first:
 it shows everything that happens before your tool is called.*
 
-Pai now turns an owner's choices into **ready jobs**: one per picture or reel, each with the
+The agent now turns an owner's choices into **ready jobs**: one per picture or reel, each with the
 final prompt, the shape and the owner's photos. Your tools take a job, make the picture or
-video with the model (**GPT Image 2.6 Sunburst** for pictures, **Seedance 2.5** for video,
+video with the model (**GPT Image 2.5 Flare** through OpenAI for pictures, **Seedance 2.5
+Flash** through Runware for video,
 the team's choices), and hand back the file and what it cost.
 
-The contract is already in the code (`backend/pai/makers.py`). Today only `DryRunMaker`
+The contract is already in the code (`backend/agent/makers.py`). Today only `DryRunMaker`
 implements it: it makes nothing and records what it was asked. Your job is a real one.
 
 ---
@@ -21,16 +22,16 @@ sequenceDiagram
     autonumber
     actor Owner
     participant App as FIGGO server
-    participant Pai as Pai (backend/pai)
+    participant Agent as The agent (backend/agent)
     participant Tool as Your tool (a Maker)
-    participant Model as GPT Image 2.6 Sunburst / Seedance 2.5
+    participant Model as GPT Image 2.5 Flare / Seedance 2.5 Flash
     participant Store as figgo-files (storage)
 
     Owner->>App: Add product: pictures, templates, offer, reel
     App->>App: save figgo.listing_requests ('waiting')
-    App->>Pai: flow.prepare(choices, product, business, photos)
-    Pai->>Pai: pieces → top 5 prompts → final prompt
-    Pai-->>App: a MakeJob per piece
+    App->>Agent: flow.prepare(choices, product, business, photos)
+    Agent->>Agent: pieces → top 5 prompts → final prompt
+    Agent-->>App: a MakeJob per piece
     App->>Tool: flow.start(ready, makers) → maker.start(job)
     Tool->>Store: storage.download(job.photos[0])
     Tool->>Model: the photo + job.prompt + the shape
@@ -64,7 +65,7 @@ class MakeJob:                       # what your tool is given (built by flow.pr
     aspect_ratio: str                # "1:1" (profile), "4:5" (Instagram, Facebook), "9:16" (reel)
     photos: tuple[str, ...]          # the owner's photos: paths in figgo-files, main first
     seconds: int | None = None       # video: how long (6)
-    video_input: str | None = None   # video: "first_frame" (the main photo starts the video)
+    video_input: str | None = None   # video: "reference" (the photos guide the product)
     words: tuple[str, ...] = ()      # the exact words the picture should show (for checking)
     references: tuple[str, ...] = () # the prompt sheet rows the prompt was written from
 
@@ -92,8 +93,8 @@ The rules:
   rules). Never shorten or rewrite it. If a model has a prompt limit, tell us and we'll fit
   the prompt to it in `final_prompt.py`.
 - **The owner's main photo is the product.** For pictures, pass `job.photos[0]` as the
-  model's reference image (the edit or reference input, not a style hint). For video, it's
-  the **first frame**. Get the bytes with `storage.download(path)` (the `figgo-files` bucket,
+  model's reference image (the edit or reference input, not a style hint). For video, the
+  photos (main first) are the **reference images**. Get the bytes with `storage.download(path)` (the `figgo-files` bucket,
   private). Paths look like `<business_id>/<product_id>/<photo_id>.jpg`.
 - **`start` returns at once** with the provider's job id. A picture takes seconds and a video
   minutes; no request may wait that long (the server runs on Vercel).
@@ -112,8 +113,8 @@ The rules:
 
 ## 3. Building a tool
 
-One file per provider, next to `makers.py`: for example `backend/pai/maker_openai.py`,
-`backend/pai/maker_seedance.py`, or a single `backend/pai/maker_leonardo.py` if both models
+One file per provider, next to `makers.py`: for example `backend/agent/maker_openai.py`,
+`backend/agent/maker_seedance.py`, or a single `backend/agent/maker_leonardo.py` if both models
 go through Leonardo as they do in the Model Lab. A class that implements `Maker`, and **one
 function, `_send`, that is the only network call in the file**, like `zernio._send`,
 `storage._send` and `final_prompt._send`. Tests replace `_send`; nothing else in the file
@@ -128,7 +129,7 @@ import httpx
 
 import config
 import storage
-from pai.makers import DONE, FAILED, WORKING, Made, MakeJob
+from agent.makers import DONE, FAILED, WORKING, Made, MakeJob
 
 BASE = "https://..."                       # the provider's API
 MODEL = "..."                              # the exact model id
@@ -173,20 +174,20 @@ which tool to use, both `dryrun` by default so nothing spends money by accident 
 `PUBLISHER`):
 
 ```
-PAI_IMAGE_TOOL=dryrun      # or openai, leonardo...
-PAI_VIDEO_TOOL=dryrun      # or seedance, leonardo...
+AGENT_IMAGE_TOOL=dryrun      # or openai, leonardo...
+AGENT_VIDEO_TOOL=dryrun      # or seedance, leonardo...
 ```
 
 with a small `get_makers()` in `makers.py` that reads them, like `publishing.get_publisher()`
 does. If a setting names a tool whose key is missing, refuse with a clear error; never fall
 back to dry run quietly.
 
-**Tests** (`backend/tests/test_pai_maker_<provider>.py`). No test may call the real provider.
+**Tests** (`backend/tests/test_agent_maker_<provider>.py`). No test may call the real provider.
 Add your `_send` to `tests/conftest.py`, refused like the others (see `no_real_claude`), and
 in your tests replace it with a fake that records requests and returns canned answers. Test:
 
 - the prompt is sent unchanged, with the right model and size for each shape;
-- the main photo is sent as the reference (pictures) or the first frame (video);
+- the main photo is sent as the reference (pictures), and the photos as reference images (video);
 - `check` maps the provider's states to `working`, `done` (with the file, the type and the
   cost) and `failed` (with a plain reason);
 - an HTTP error, a timeout and a refusal each become `failed`, never an exception that stops
@@ -214,7 +215,7 @@ Leonardo. The same ideas, in FIGGO's shape:
 | `getBalance()` | worth keeping: a check before a run that the account has credit |
 
 Still to confirm (the architecture's open question): **which provider and account** GPT Image
-2.6 Sunburst and Seedance 2.5 are called through (OpenAI directly, Leonardo, or another), and
+2.5 Flare and Seedance 2.5 Flash are called through (settled: OpenAI and Runware), and
 their exact API names.
 
 ---
@@ -226,10 +227,10 @@ Use a product you added yourself on the dev app: its photos' paths are in
 
 ```python
 import json
-from pai import flow
-from pai.maker_provider import ProviderMaker          # your tool
+from agent import flow
+from agent.maker_provider import ProviderMaker          # your tool
 
-ex = json.load(open("pai/examples/serum.json", encoding="utf-8"))
+ex = json.load(open("agent/examples/serum.json", encoding="utf-8"))
 ready = flow.prepare(ex["choices"], ex["product"], ex["business"],
                      photos=["<business_id>/<product_id>/<photo_id>.jpg"], use_ai=False)
 one = [r for r in ready if r.piece.id == "instagram-1"]   # one picture, not four
@@ -246,16 +247,15 @@ what each one cost in the pull request.
 
 ## 6. After the tools (to design, in their own pull requests)
 
-These are the next steps of the architecture (`docs/PAI_ARCHITECTURE.md`, branch
-`pai-agent-design`). Who does each is still to agree.
+These are the next steps of the architecture (`docs/AGENT_ARCHITECTURE.md`). Who does each is still to agree.
 
-1. **The run record.** `figgo.pai_runs` (one per listing request: status, spending cap) and
-   `figgo.pai_outputs` (one per job: the piece, the prompt, the references, the model, the
+1. **The run record.** `figgo.agent_runs` (one per listing request: status, spending cap) and
+   `figgo.agent_outputs` (one per job: the piece, the prompt, the references, the model, the
    provider's job id, the status, the cost, the file's path, kept or not). Tables only in the
    `figgo` schema, never `public`; the migration adds, never removes.
 2. **The worker.** Something that calls `check` for every working job until it's done. On
    Vercel a request can't wait minutes: a cron route that runs every minute, or a queue.
-3. **Saving the file** in `figgo-files`, at `<business_id>/<product_id>/pai/<output_id>.<ext>`,
+3. **Saving the file** in `figgo-files`, at `<business_id>/<product_id>/generated/<output_id>.<ext>`,
    with `storage.upload`.
 4. **The quality check**: the product unchanged, the words exactly `job.words`, the shape
    right, nothing the rules forbid. At most one redo.

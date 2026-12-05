@@ -1,12 +1,12 @@
-"""The prompt search (pai/search.py), on a small made-up sheet: the right output only, other
+"""The prompt search (agent/search.py), on a small made-up sheet: the right output only, other
 industries allowed, the template, offer, people and real-estate rules, variety, the
 product's own slot, and `why`.
 """
 
 from __future__ import annotations
 
-from pai.search import Index, Want, find_prompts, stem, terms
-from pai.sheet import parse
+from agent.search import Index, Want, find_prompts, stem, terms
+from agent.sheet import parse
 
 SHEET = """test_id,industry,category,output,aspect_ratio,templates,style,prompt
 SK-HERO,Skincare,Hero product,image,4:5,hero_poster,"warm, golden",The serum bottle on warm sandstone with golden light.
