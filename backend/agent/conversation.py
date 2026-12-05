@@ -7,6 +7,7 @@ so they can simply send it again.
 
 from __future__ import annotations
 
+import json
 import logging
 
 from agent import llm, loop, sessions
@@ -29,14 +30,36 @@ def start(business: dict, product_id: str, user_id: str | None) -> dict:
     return sessions.create(business["id"], product_id, user_id)
 
 
+def _plan_saved(message: dict) -> dict | None:
+    """A tool result that saved a plan, as the card the owner sees: {role: "plan", pieces,
+    credits_needed}. None for any other message."""
+    if message.get("role") != "tool":
+        return None
+    try:
+        result = json.loads(message.get("content") or "")
+    except ValueError:
+        return None
+    if not isinstance(result, dict) or result.get("saved") is not True:
+        return None
+    return {"role": "plan", "pieces": result.get("pieces") or [],
+            "credits_needed": result.get("credits_needed")}
+
+
 def history(business: dict, session_id: str) -> list[dict]:
-    """The conversation as the owner sees it: their messages and the agent's replies, in
-    order, without tool calls and tool results."""
+    """The conversation as the owner sees it, in order: their messages, the agent's replies,
+    and a card for each time the agent saved the plan ({role: "plan", pieces,
+    credits_needed}), so it's clear what the agent actually did. Other tool calls are left
+    out."""
     session = sessions.get(business["id"], session_id)
     if session is None:
         raise ConversationError("not_found", "That conversation doesn't exist.")
-    return [{"role": m["role"], "text": m["content"]} for m in session["messages"]
-            if m.get("role") in ("user", "assistant") and m.get("content")]
+    shown = []
+    for m in session["messages"]:
+        if m.get("role") in ("user", "assistant") and m.get("content"):
+            shown.append({"role": m["role"], "text": m["content"]})
+        elif (card := _plan_saved(m)) is not None:
+            shown.append(card)
+    return shown
 
 
 def _owner_words(messages: list[dict], text: str) -> str:

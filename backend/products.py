@@ -6,7 +6,10 @@ is enhanced by AI, given a design and posted (FIGG-12, FIGG-13).
 
 The only code that reads or writes figgo.products (migrations/003 and 005). Every query is filtered
 by the business, so one business can never see or change another's products. Tests replace
-the five functions below with a fake table.
+the functions below with a fake table.
+
+delete() is the one exception: deleting a product deletes everything that hangs off it (its
+photos, plans, made pictures and reels, conversations and posts), in one transaction.
 """
 
 from __future__ import annotations
@@ -74,6 +77,46 @@ def save_listing(business_id: str, product_id: str, listing: dict) -> dict | Non
             f" RETURNING {_COLUMNS}",
             {**listing, "highlights": Jsonb(listing["highlights"]), "business_id": business_id,
              "id": product_id}).fetchone()
+
+
+BUSY = "busy"
+
+
+def delete(business_id: str, product_id: str) -> list[str] | str | None:
+    """Delete a product and everything made for it. Returns the storage paths of its files,
+    for the caller to remove; BUSY if a picture or reel is being made or a post is being
+    published right now (try again when it's done); None if there's no such product.
+
+    Posts already on Instagram or Facebook stay there: only FIGGO's copy is deleted. Credits
+    used are not given back (agent/credits.py keeps its own record)."""
+    with db.connection() as conn, conn.transaction():
+        found = conn.execute(
+            "SELECT id FROM figgo.products WHERE business_id = %s AND id = %s FOR UPDATE",
+            (business_id, product_id)).fetchone()
+        if found is None:
+            return None
+        busy = conn.execute(
+            "SELECT 1 FROM figgo.agent_outputs WHERE business_id = %(b)s AND product_id = %(p)s"
+            "   AND status IN ('queued', 'starting', 'working')"
+            " UNION ALL SELECT 1 FROM figgo.posts WHERE business_id = %(b)s AND product_id = %(p)s"
+            "   AND status = 'publishing' LIMIT 1", {"b": business_id, "p": product_id}).fetchone()
+        if busy:
+            return BUSY
+        paths = [r["path"] for r in conn.execute(
+            "SELECT storage_path AS path FROM figgo.product_photos WHERE business_id = %(b)s AND product_id = %(p)s"
+            " UNION ALL SELECT storage_path FROM figgo.agent_outputs"
+            "   WHERE business_id = %(b)s AND product_id = %(p)s AND storage_path IS NOT NULL"
+            " UNION ALL SELECT media_path FROM figgo.posts WHERE business_id = %(b)s AND product_id = %(p)s",
+            {"b": business_id, "p": product_id}).fetchall()]
+        # Posts and plans point at the product without ON DELETE CASCADE, so they go first;
+        # photos, conversations and made files go with the product (and its plans).
+        conn.execute("DELETE FROM figgo.posts WHERE business_id = %s AND product_id = %s",
+                     (business_id, product_id))
+        conn.execute("DELETE FROM figgo.listing_requests WHERE business_id = %s AND product_id = %s",
+                     (business_id, product_id))
+        conn.execute("DELETE FROM figgo.products WHERE business_id = %s AND id = %s",
+                     (business_id, product_id))
+        return paths
 
 
 def _params(business_id: str, fields: dict) -> dict:

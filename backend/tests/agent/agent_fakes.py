@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import listing_requests
-from agent import llm, outputs, sessions
+from agent import credits, llm, outputs, sessions
 
 
 def say(text: str) -> dict:
@@ -123,6 +123,13 @@ class RequestsTable:
         monkeypatch.setattr(listing_requests, "save", self.save)
         monkeypatch.setattr(listing_requests, "list_for", self.list_for)
         monkeypatch.setattr(listing_requests, "set_status", self.set_status)
+        monkeypatch.setattr(listing_requests, "discard_waiting", self.discard_waiting)
+
+    def discard_waiting(self, business_id, product_id):
+        before = len(self.rows)
+        self.rows = [r for r in self.rows
+                     if (r["business_id"], r["product_id"], r["status"]) != (business_id, product_id, "waiting")]
+        return len(self.rows) < before
 
     def _now(self):
         # Always later than the last change, as the database's are (Windows' clock can give
@@ -165,7 +172,7 @@ class OutputsTable:
 
     def __init__(self, monkeypatch):
         self.rows: list[dict] = []
-        for name in ("add", "for_request", "get", "claim", "update", "spent_today",
+        for name in ("add", "for_request", "get", "claim", "update",
                      "discard_drafts", "queue_drafts"):
             monkeypatch.setattr(outputs, name, getattr(self, name))
 
@@ -211,9 +218,10 @@ class OutputsTable:
         row.update(changes)
         return self._shown(row)
 
-    def discard_drafts(self, business_id, request_id):
+    def discard_drafts(self, business_id, request_id, piece_id=None):
         self.rows = [r for r in self.rows if not (
-            (r["business_id"], r["request_id"], r["status"]) == (business_id, request_id, "draft"))]
+            (r["business_id"], r["request_id"], r["status"]) == (business_id, request_id, "draft")
+            and piece_id in (None, r["piece_id"]))]
 
     def queue_drafts(self, business_id, request_id, output_ids):
         n = 0
@@ -224,11 +232,34 @@ class OutputsTable:
                 n += 1
         return n
 
-    def spent_today(self, business_id):
-        total = 0.0
+
+class CreditsTable:
+    """figgo.agent_credit_use in memory (agent/credits.py): this month only."""
+
+    def __init__(self, monkeypatch):
+        self.rows: list[dict] = []
+        for name in ("used", "use", "refund"):
+            monkeypatch.setattr(credits, name, getattr(self, name))
+
+    def used(self, business_id, month=None):
+        found = {credits.IMAGE: 0, credits.VIDEO: 0}
         for r in self.rows:
-            if r["business_id"] != business_id or r["status"] in ("failed", "draft"):
-                continue
-            total += (r["cost_usd"] if r["status"] == "done" and r["cost_usd"] is not None
-                      else r["estimate_usd"])
-        return total
+            if r["business_id"] == business_id and not r["refunded"]:
+                found[r["kind"]] += r["units"]
+        return found
+
+    def use(self, business_id, pieces):
+        want = {credits.IMAGE: 0, credits.VIDEO: 0}
+        for p in pieces:
+            want[p["kind"]] += p["units"]
+        problem = credits.shortfall(want, self.used(business_id))
+        if problem:
+            raise credits.NotEnoughCredits(problem)
+        known = {r["output_id"] for r in self.rows}
+        self.rows += [{**p, "business_id": business_id, "refunded": False}
+                      for p in pieces if p["output_id"] not in known]
+
+    def refund(self, business_id, output_id):
+        for r in self.rows:
+            if (r["business_id"], r["output_id"]) == (business_id, output_id):
+                r["refunded"] = True

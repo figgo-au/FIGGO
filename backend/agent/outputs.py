@@ -38,12 +38,13 @@ def add(business_id: str, product_id: str, request_id: str, rows: list[dict],
              r["prompt_by"], r["estimate_usd"], status)).fetchone() for r in rows]
 
 
-def discard_drafts(business_id: str, request_id: str) -> None:
-    """Forget a request's drafts (their prompts are being written again)."""
+def discard_drafts(business_id: str, request_id: str, piece_id: str | None = None) -> None:
+    """Forget a request's drafts, or one piece's (their prompts are being written again)."""
     with db.connection() as conn:
         conn.execute("DELETE FROM figgo.agent_outputs"
-                     " WHERE business_id = %s AND request_id = %s AND status = 'draft'",
-                     (business_id, request_id))
+                     " WHERE business_id = %s AND request_id = %s AND status = 'draft'"
+                     " AND (%s::text IS NULL OR piece_id = %s)",
+                     (business_id, request_id, piece_id, piece_id))
 
 
 def queue_drafts(business_id: str, request_id: str, output_ids: list[str]) -> int:
@@ -94,15 +95,3 @@ def update(business_id: str, output_id: str, **changes) -> dict | None:
             " WHERE business_id = %(business_id)s AND id = %(output_id)s"
             f" RETURNING {_COLUMNS}",
             {**changes, "business_id": business_id, "output_id": output_id}).fetchone()
-
-
-def spent_today(business_id: str) -> float:
-    """What the business has spent on making today (UTC), counting the estimate of anything
-    not finished yet, and nothing for failures or drafts."""
-    with db.connection() as conn:
-        return float(conn.execute(
-            "SELECT coalesce(sum(CASE WHEN status = 'done' THEN coalesce(cost_usd, estimate_usd)"
-            "                         WHEN status IN ('failed', 'draft') THEN 0"
-            "                         ELSE estimate_usd END), 0) AS spent"
-            " FROM figgo.agent_outputs WHERE business_id = %s AND created_at >= date_trunc('day', now())",
-            (business_id,)).fetchone()["spent"])

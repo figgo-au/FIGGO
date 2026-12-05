@@ -4,8 +4,9 @@ import { Notice, Panel } from '@/components/app/page'
 import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { ApiError, api } from '@/lib/api'
+import { creditWords } from '@/lib/credits'
 import {
-  MAKING_IS_ON, REEL_NAME, makesWords, requestPayload, validateChoices, type ChoiceErrors,
+  MAKING_IS_ON, REEL_NAME, creditsFor, makesWords, requestPayload, validateChoices, type ChoiceErrors,
   type ListingChoices, type ListingRequest, type StepId,
 } from '@/lib/listingChoices'
 import { photoUrl, type Product } from '@/lib/products'
@@ -98,7 +99,8 @@ export function ReviewStep({ product, choices, onGo, onSaved, onBack }: {
 
       {MAKING_IS_ON && (
         <p className="text-sm text-muted-foreground">
-          Next, on your product’s page, you’ll see what making them costs and start them.
+          Next, on your product’s page, you’ll read the prompt for each one and choose which to make.
+          Making all of them uses {creditWords(creditsFor(choices))} from your monthly credits.
         </p>
       )}
 

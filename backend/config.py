@@ -81,10 +81,11 @@ OPENAI_IMAGE_MODEL = (os.getenv("OPENAI_IMAGE_MODEL") or "gpt-image-2.5-flare").
 # Runware, for the product reel with Seedance 2.5 Flash at 720p (agent/maker_runware.py). A
 # SECRET: it spends money (about $0.15 a second of video).
 RUNWARE_API_KEY = os.getenv("RUNWARE_API_KEY", "").strip()
-# The most one business may spend on making pictures and reels in a day (UTC), in US dollars:
-# "Make them" is refused when the estimate would go past it. A guard against a bug or a
-# double click spending the test budget, not a price plan.
-AGENT_DAILY_SPEND_USD = float(os.getenv("AGENT_DAILY_SPEND_USD") or 3)
+# Each business's monthly credits for making (agent/credits.py): pictures, and seconds of
+# product reel. They start again on the 1st, Sydney time. They also bound the spending: about
+# US$0.06 a picture and US$0.15 a second of reel.
+MONTHLY_PICTURES = int(os.getenv("MONTHLY_PICTURES") or 20)
+MONTHLY_REEL_SECONDS = int(os.getenv("MONTHLY_REEL_SECONDS") or 40)
 
 # --- The app ----------------------------------------------------------------------------
 

@@ -1,5 +1,6 @@
 """agent/making.py and its routes: the owner approves, pieces are made one step per ask,
-files are kept with the product, and the day's spending cap holds.
+files are kept with the product, one piece can be written again or made again, and the
+monthly credits hold.
 
 Everything is FAKED: the database (agent_fakes' tables), storage (a dict), and the image and
 video tools (FakeMaker). No real tool, model or storage is called.
@@ -18,7 +19,7 @@ import products
 import storage
 from agent import makers, making
 from agent.makers import DONE, FAILED, WORKING, Made
-from agent_fakes import OutputsTable, RequestsTable
+from agent_fakes import CreditsTable, OutputsTable, RequestsTable
 
 BIZ = {"id": "8c1d6f3e-1a2b-4c3d-9e8f-000000000001", "name": "Coastal Candle Co.", "category": "home_living"}
 OTHER = "5e2a9b7c-1a2b-4c3d-9e8f-000000000002"
@@ -28,7 +29,7 @@ PRODUCT = {"id": PRODUCT_ID, "name": "Salt & Driftwood candle", "category": "Can
            "description": "Soy wax.", "price_text": "$34.95", "target_audience": None, "features": [],
            "availability": "in_stock", "custom_fields": [], "ai_enhanced_at": None}
 PHOTO = f"{BIZ['id']}/{PRODUCT_ID}/photo-1.jpg"
-# Two pictures and a reel: about 2 x $0.06 + $0.91.
+# Two pictures and a 6-second reel: 2 picture credits and 6 reel seconds.
 CHOICES = {
     "pictures": [{"platform": "profile", "same_as_instagram": False, "templates": ["clean_studio"], "note": "", "logo": False},
                  {"platform": "instagram", "same_as_instagram": False, "templates": ["lifestyle"], "note": "", "logo": False}],
@@ -66,12 +67,13 @@ class FakeMaker:
 
 @pytest.fixture
 def world(monkeypatch):
-    requests, outs = RequestsTable(monkeypatch), OutputsTable(monkeypatch)
+    requests, outs, used = RequestsTable(monkeypatch), OutputsTable(monkeypatch), CreditsTable(monkeypatch)
     files = {PHOTO: b"jpeg"}
     removed: list[str] = []
     monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "test-service-key")
     monkeypatch.setattr(config, "AGENT_LLM_API_KEY", "")             # the rules write the scenes
-    monkeypatch.setattr(config, "AGENT_DAILY_SPEND_USD", 3.0)
+    monkeypatch.setattr(config, "MONTHLY_PICTURES", 20)
+    monkeypatch.setattr(config, "MONTHLY_REEL_SECONDS", 40)
     monkeypatch.setattr(storage, "download", lambda path: files[path])
     monkeypatch.setattr(storage, "upload", lambda path, data, ct: files.__setitem__(path, data))
     monkeypatch.setattr(storage, "remove", lambda path: removed.append(path))
@@ -83,63 +85,152 @@ def world(monkeypatch):
     monkeypatch.setattr(makers, "get_makers", lambda: [picture, video])
     requests.save(BIZ["id"], PRODUCT_ID, OWNER, CHOICES)
     return {"requests": requests, "outputs": outs, "files": files, "removed": removed,
-            "picture": picture, "video": video}
+            "picture": picture, "video": video, "credits": used}
 
 
 def statuses(progress):
     return {o["piece_id"]: o["status"] for o in progress["outputs"]}
 
 
+def drafts(progress):
+    return progress["drafts"]
+
+
 def approve(business=BIZ):
-    """The owner's two steps: read the prompts, then say yes to exactly those."""
-    prompts = making.write_prompts(business, PRODUCT_ID)["prompts"]
-    return making.make(business, PRODUCT_ID, [p["id"] for p in prompts["pieces"]])
+    """The owner's two steps: read the prompts, then say yes to all of them."""
+    written = drafts(making.write_prompts(business, PRODUCT_ID))
+    return making.make(business, PRODUCT_ID, [p["id"] for p in written])
 
 
-def test_the_estimate_is_shown_before_approving():
-    assert making.estimate(CHOICES) == pytest.approx(0.06 * 2 + 0.91)
+def finish(times=5):
+    for _ in range(times):
+        last = making.advance(BIZ["id"], PRODUCT_ID)
+    return last
+
+
+def test_the_credits_are_shown_before_approving():
+    assert making.credits_for(CHOICES) == {"pictures": 2, "reel_seconds": 6}
+    longer = {**CHOICES, "reel": {**CHOICES["reel"], "seconds": 10, "aspect_ratio": "16:9"}}
+    assert making.credits_for(longer) == {"pictures": 2, "reel_seconds": 10}
 
 
 def test_the_prompts_are_written_for_the_owner_to_read_and_nothing_is_made(world):
     progress = making.write_prompts(BIZ, PRODUCT_ID)
-    prompts = progress["prompts"]
-    assert [p["piece_id"] for p in prompts["pieces"]] == ["profile", "instagram-1", "reel"]
-    assert prompts["stale"] is False and prompts["estimated_cost_usd"] == pytest.approx(1.03)
-    reel = prompts["pieces"][2]
+    written = drafts(progress)
+    assert [p["piece_id"] for p in written] == ["profile", "instagram-1", "reel"]
+    assert {p["stale"] for p in written} == {False} and [p["credits"] for p in written] == [1, 1, 6]
+    reel = written[2]
     assert reel["scene"] and reel["scene"] in reel["prompt"] and reel["aspect_ratio"] == "9:16"
     assert progress["request"] is None and progress["outputs"] == []
+    assert progress["credits"]["pictures"] == {"used": 0, "limit": 20, "left": 20}
     assert world["requests"].rows[0]["status"] == "waiting"
     # Asking for progress never starts a draft.
     making.advance(BIZ["id"], PRODUCT_ID)
     assert world["picture"].started == [] and {r["status"] for r in world["outputs"].rows} == {"draft"}
 
 
-def test_writing_the_prompts_again_replaces_them(world):
-    first = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
-    second = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+def test_the_reel_is_made_in_the_length_and_shape_chosen(world):
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER,
+                           {**CHOICES, "reel": {**CHOICES["reel"], "seconds": 10, "aspect_ratio": "16:9"}})
+    reel = drafts(making.write_prompts(BIZ, PRODUCT_ID))[2]
+    assert (reel["seconds"], reel["aspect_ratio"], reel["credits"]) == (10, "16:9", 10)
+
+
+def test_writing_them_all_again_replaces_them(world):
+    first = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    second = drafts(making.write_prompts(BIZ, PRODUCT_ID, everything=True))
     assert len(world["outputs"].rows) == 3 and {p["id"] for p in first}.isdisjoint(p["id"] for p in second)
 
 
-def test_drafts_cost_nothing_against_the_days_cap(world):
+def test_writing_again_keeps_the_prompts_that_are_up_to_date(world):
+    first = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    again = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    assert [p["id"] for p in again] == [p["id"] for p in first]
+
+
+def test_editing_one_picture_only_dates_its_own_prompt(world):
+    first = {p["piece_id"]: p for p in drafts(making.write_prompts(BIZ, PRODUCT_ID))}
+    edited = {**CHOICES, "pictures": [CHOICES["pictures"][0],
+                                      {**CHOICES["pictures"][1], "templates": ["hero_poster"]}]}
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, edited)
+    stale = {p["piece_id"]: p["stale"] for p in drafts(making.progress(BIZ["id"], PRODUCT_ID))}
+    assert stale == {"profile": False, "instagram-1": True, "reel": False}
+    # "Write the prompts" now writes just the edited one.
+    after = {p["piece_id"]: p for p in drafts(making.write_prompts(BIZ, PRODUCT_ID))}
+    assert after["profile"]["id"] == first["profile"]["id"] and after["reel"]["id"] == first["reel"]["id"]
+    assert after["instagram-1"]["id"] != first["instagram-1"]["id"] and not after["instagram-1"]["stale"]
+
+
+def test_a_removed_pictures_prompt_goes(world):
     making.write_prompts(BIZ, PRODUCT_ID)
-    assert world["outputs"].spent_today(BIZ["id"]) == 0
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, {**CHOICES, "reel": None})
+    after = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    assert [p["piece_id"] for p in after] == ["profile", "instagram-1"]
 
 
-def test_only_the_prompts_the_owner_saw_can_be_made(world):
-    pieces = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
+def test_one_prompt_can_be_written_by_itself(world):
+    written = drafts(making.write_prompts(BIZ, PRODUCT_ID, piece_id="reel"))
+    assert [p["piece_id"] for p in written] == ["reel"]
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID, [pieces[0]["id"]])               # not the whole set
-    assert refused.value.kind == "stale"
-    assert world["requests"].rows[0]["status"] == "waiting"
+        making.write_prompts(BIZ, PRODUCT_ID, piece_id="facebook-1")
+    assert refused.value.kind == "not_found"
+
+
+def test_drafts_use_no_credits(world):
+    making.write_prompts(BIZ, PRODUCT_ID)
+    assert world["credits"].rows == []
+
+
+def test_one_prompt_can_be_written_again_with_a_change(world):
+    first = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    progress = making.rewrite(BIZ, PRODUCT_ID, first[1]["id"], "more festive, with pine leaves")
+    after = drafts(progress)
+    assert [p["piece_id"] for p in after] == ["profile", "reel", "instagram-1"]
+    assert after[0]["id"] == first[0]["id"] and after[1]["id"] == first[2]["id"]   # the others kept
+    assert after[2]["id"] != first[1]["id"] and after[2]["change"] == "more festive, with pine leaves"
+    assert world["picture"].started == [] and world["credits"].rows == []
+
+
+def test_the_owner_can_make_just_some_of_the_prompts(world):
+    written = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    progress = making.make(BIZ, PRODUCT_ID, [written[0]["id"]])
+    assert progress["request"]["status"] == "making"
+    assert statuses(progress) == {"profile": "working"}
+    # The others wait, still drafts, for the owner to make later.
+    assert [p["piece_id"] for p in progress["drafts"]] == ["instagram-1", "reel"]
+    last = finish()
+    assert last["request"]["status"] == "made" and statuses(last) == {"profile": "done"}
+    assert world["video"].started == []
+    later = making.make(BIZ, PRODUCT_ID, [p["id"] for p in last["drafts"] if p["piece_id"] == "reel"])
+    assert later["request"]["status"] == "making"
+    assert finish()["request"]["status"] == "made" and world["video"].started == ["reel"]
+
+
+def test_a_made_picture_can_be_made_again_and_the_first_is_kept(world):
+    approve()
+    made = finish()
+    first = next(o for o in made["outputs"] if o["piece_id"] == "instagram-1")
+    again = drafts(making.rewrite(BIZ, PRODUCT_ID, first["id"], "brighter"))
+    assert [(p["piece_id"], p["change"]) for p in again] == [("instagram-1", "brighter")]
+    making.make(BIZ, PRODUCT_ID, [again[0]["id"]])
+    last = finish()
+    both = [o for o in last["outputs"] if o["piece_id"] == "instagram-1"]
+    assert [o["status"] for o in both] == ["done", "done"] and both[0]["id"] == first["id"]
+    assert world["credits"].used(BIZ["id"])["image"] == 3
 
 
 def test_prompts_written_before_the_choices_changed_are_out_of_date(world):
-    pieces = making.write_prompts(BIZ, PRODUCT_ID)["prompts"]["pieces"]
-    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, CHOICES)      # saved again
-    assert making.progress(BIZ["id"], PRODUCT_ID)["prompts"]["stale"] is True
+    written = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    changed = {"pictures": [{**p, "note": "warmer"} for p in CHOICES["pictures"]],
+               "offer": None, "reel": {**CHOICES["reel"], "note": "warmer"}}
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, changed)
+    assert {p["stale"] for p in drafts(making.progress(BIZ["id"], PRODUCT_ID))} == {True}
     with pytest.raises(making.MakingError) as refused:
-        making.make(BIZ, PRODUCT_ID, [p["id"] for p in pieces])
+        making.make(BIZ, PRODUCT_ID, [p["id"] for p in written])
     assert refused.value.kind == "stale" and world["picture"].started == []
+    with pytest.raises(making.MakingError) as refused:
+        making.rewrite(BIZ, PRODUCT_ID, written[0]["id"])
+    assert refused.value.kind == "stale"
 
 
 def test_without_prompts_nothing_can_be_made(world):
@@ -150,11 +241,12 @@ def test_without_prompts_nothing_can_be_made(world):
 
 def test_approving_queues_one_output_per_piece_and_starts_nothing(world):
     progress = approve()
-    assert progress["request"]["status"] == "making" and progress["prompts"] is None
+    assert progress["request"]["status"] == "making" and progress["drafts"] == []
     assert statuses(progress) == {"profile": "working", "instagram-1": "working", "reel": "working"}
     assert world["picture"].started == [] and world["video"].started == []
     job = world["outputs"].rows[0]["job"]
     assert job["photos"] == [PHOTO] and job["prompt"] and world["outputs"].rows[0]["prompt_by"] == "rules"
+    assert progress["credits"]["pictures"]["used"] == 2 and progress["credits"]["reel_seconds"]["used"] == 6
 
 
 def test_each_ask_starts_one_piece_and_keeps_finished_files(world):
@@ -174,55 +266,56 @@ def test_each_ask_starts_one_piece_and_keeps_finished_files(world):
     assert statuses(third)["reel"] == "working" and third["request"]["status"] == "making"
     last = making.advance(BIZ["id"], PRODUCT_ID)                # the reel is checked again: done
     assert set(statuses(last).values()) == {"done"} and last["request"]["status"] == "made"
-    assert last["spent_usd"] == pytest.approx(0.02 * 2 + 0.91)
     assert world["video"].started == ["reel"]
 
 
 def test_once_made_asking_again_changes_nothing(world):
     approve()
-    for _ in range(5):
-        making.advance(BIZ["id"], PRODUCT_ID)
+    finish()
     before = [dict(r) for r in world["outputs"].rows]
     making.advance(BIZ["id"], PRODUCT_ID)
     assert world["outputs"].rows == before and world["picture"].started == ["profile", "instagram-1"]
 
 
-def test_a_piece_that_fails_doesnt_stop_the_others(world):
+def test_a_piece_that_fails_doesnt_stop_the_others_and_gets_its_credits_back(world):
     world["picture"].fail_make = ("profile",)
     world["video"].fail_start = ("reel",)
     approve()
-    for _ in range(4):
-        last = making.advance(BIZ["id"], PRODUCT_ID)
+    last = finish(4)
     assert statuses(last) == {"profile": "failed", "instagram-1": "done", "reel": "failed"}
     assert last["request"]["status"] == "made"
     errors = {o["piece_id"]: o["error"] for o in last["outputs"]}
     assert errors["profile"] == "the model refused it" and "couldn't be started" in errors["reel"]
+    assert world["credits"].used(BIZ["id"]) == {"image": 1, "video": 0}
 
 
 def test_a_double_click_makes_it_once(world):
-    approve()
+    written = drafts(making.write_prompts(BIZ, PRODUCT_ID))
+    making.make(BIZ, PRODUCT_ID, [p["id"] for p in written])
     with pytest.raises(making.MakingError) as refused:
-        approve()
-    assert refused.value.kind == "nothing_waiting"
-    assert len(world["outputs"].rows) == 3
+        making.make(BIZ, PRODUCT_ID, [p["id"] for p in written])
+    assert refused.value.kind == "stale"
+    assert len(world["outputs"].rows) == 3 and len(world["credits"].rows) == 3
 
 
-def test_over_the_days_cap_nothing_is_made(world, monkeypatch):
-    monkeypatch.setattr(config, "AGENT_DAILY_SPEND_USD", 1.0)
+def test_past_the_months_credits_nothing_is_made(world, monkeypatch):
+    monkeypatch.setattr(config, "MONTHLY_REEL_SECONDS", 5)
     with pytest.raises(making.MakingError) as refused:
         approve()
-    assert refused.value.kind == "over_budget" and "$1.03" in str(refused.value)
+    assert refused.value.kind == "no_credits" and "6 seconds of reel" in str(refused.value)
     assert {r["status"] for r in world["outputs"].rows} == {"draft"}         # nothing queued
     assert world["requests"].rows[0]["status"] == "waiting" and world["picture"].started == []
+    assert world["credits"].rows == []
 
 
-def test_whats_already_being_made_counts_against_the_cap(world, monkeypatch):
-    approve()                                                  # about $1.03, not finished
+def test_credits_used_earlier_in_the_month_count(world, monkeypatch):
+    monkeypatch.setattr(config, "MONTHLY_PICTURES", 3)
+    approve()                                                   # 2 of 3 pictures
+    finish()
     world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, CHOICES)
-    monkeypatch.setattr(config, "AGENT_DAILY_SPEND_USD", 2.0)
     with pytest.raises(making.MakingError) as refused:
         approve()
-    assert refused.value.kind == "over_budget"
+    assert refused.value.kind == "no_credits" and "1 of your 3 left" in str(refused.value)
 
 
 def test_without_a_photo_nothing_is_made(world, monkeypatch):
@@ -243,8 +336,9 @@ def test_if_writing_the_prompts_fails_nothing_is_kept(world, monkeypatch):
 
 def test_another_business_sees_and_moves_nothing(world):
     approve()
-    assert making.advance(OTHER, PRODUCT_ID) == {"request": None, "outputs": [], "spent_usd": 0.0,
-                                                 "prompts": None}
+    other = making.advance(OTHER, PRODUCT_ID)
+    assert (other["request"], other["outputs"], other["drafts"]) == (None, [], [])
+    assert other["credits"]["pictures"]["used"] == 0
     assert world["picture"].started == []
 
 
@@ -268,30 +362,37 @@ def client(world, monkeypatch):
     overrides.clear()
 
 
-def test_the_requests_list_shows_the_estimate(client):
+def test_the_requests_list_shows_the_credits_needed(client):
     r = client.get(f"/api/products/{PRODUCT_ID}/listing-requests")
-    assert r.json()["requests"][0]["estimated_cost_usd"] == pytest.approx(1.03)
+    assert r.json()["requests"][0]["credits"] == {"pictures": 2, "reel_seconds": 6}
+
+
+def test_the_credits_route(client, world):
+    read_and_approve(client)
+    r = client.get("/api/credits").json()
+    assert r["pictures"] == {"used": 2, "limit": 20, "left": 18}
+    assert r["reel_seconds"] == {"used": 6, "limit": 40, "left": 34}
 
 
 WAITING = f"/api/products/{PRODUCT_ID}/listing-requests/waiting"
 
 
 def read_and_approve(client):
-    prompts = client.post(f"{WAITING}/prompts").json()["prompts"]
-    return client.post(f"{WAITING}/make", json={"prompt_ids": [p["id"] for p in prompts["pieces"]]})
+    written = client.post(f"{WAITING}/prompts").json()["drafts"]
+    return client.post(f"{WAITING}/make", json={"prompt_ids": [p["id"] for p in written]})
 
 
 def test_the_prompts_route_shows_them_and_makes_nothing(client, world):
     r = client.post(f"{WAITING}/prompts")
-    assert r.status_code == 200 and len(r.json()["prompts"]["pieces"]) == 3
-    assert client.get(f"/api/products/{PRODUCT_ID}/outputs").json()["prompts"]["pieces"]
+    assert r.status_code == 200 and len(r.json()["drafts"]) == 3
+    assert client.get(f"/api/products/{PRODUCT_ID}/outputs").json()["drafts"]
     assert world["picture"].started == []
 
 
 def test_make_needs_the_prompts_the_owner_saw(client):
     assert client.post(f"{WAITING}/make", json={"prompt_ids": []}).status_code == 422
     r = client.post(f"{WAITING}/make", json={"prompt_ids": ["00000000-0000-4000-8000-000000000000"]})
-    assert r.status_code == 409 and "Write the prompts again" in r.json()["detail"]
+    assert r.status_code == 409 and "Write them again" in r.json()["detail"]
 
 
 def test_make_then_ask_until_made_then_open_the_file(client, world):
@@ -312,6 +413,19 @@ def test_make_twice_says_so(client):
     assert r.status_code == 409 and "nothing waiting" in r.json()["detail"]
 
 
+def test_the_rewrite_route_writes_one_prompt_again(client, world):
+    assert client.post(f"{WAITING}/prompts", json={"piece_id": "reel"}).json()["drafts"][0]["piece_id"] == "reel"
+    assert client.post(f"{WAITING}/prompts", json={"piece_id": "../x"}).status_code == 422
+    written = client.post(f"{WAITING}/prompts").json()["drafts"]
+    r = client.post(f"/api/products/{PRODUCT_ID}/outputs/{written[0]['id']}/rewrite",
+                    json={"change": "slower"})
+    assert r.status_code == 200
+    assert [(p["piece_id"], p["change"]) for p in r.json()["drafts"]][-1] == ("reel", "slower")
+    missing = client.post(f"/api/products/{PRODUCT_ID}/outputs/00000000-0000-4000-8000-000000000000/rewrite",
+                          json={})
+    assert missing.status_code == 404
+
+
 def test_another_businesss_product_or_file_is_not_found(client, world):
     read_and_approve(client)
     client.get(f"/api/products/{PRODUCT_ID}/outputs")
@@ -322,3 +436,49 @@ def test_another_businesss_product_or_file_is_not_found(client, world):
     assert client.get(f"/api/products/{PRODUCT_ID}/outputs").status_code == 404
     assert client.get(f"/api/products/{PRODUCT_ID}/outputs/{output_id}/file",
                       follow_redirects=False).status_code == 404
+    assert client.post(f"/api/products/{PRODUCT_ID}/outputs/{output_id}/rewrite", json={}).status_code == 404
+
+
+def test_progress_says_how_long_each_piece_has_been_making(world):
+    approve()
+    first = making.advance(BIZ["id"], PRODUCT_ID)               # profile made; the rest queued
+    shown = {o["piece_id"]: o for o in first["outputs"]}
+    assert shown["instagram-1"]["elapsed_seconds"] is None      # waiting its turn
+    assert shown["profile"]["expected_seconds"] == making.PICTURE_SECONDS
+    making.advance(BIZ["id"], PRODUCT_ID)
+    reel = {o["piece_id"]: o for o in making.advance(BIZ["id"], PRODUCT_ID)["outputs"]}["reel"]
+    assert reel["status"] == "working" and reel["elapsed_seconds"] == 0
+    assert reel["expected_seconds"] == 6 * making.REEL_SECONDS_PER_SECOND
+
+
+def test_the_waiting_plan_can_be_cancelled(client, world):
+    r = client.delete(WAITING)
+    assert r.status_code == 200 and world["requests"].rows == []
+    assert client.delete(WAITING).status_code == 404
+
+
+def test_what_was_made_before_stays_in_view_when_a_new_plan_is_made(world):
+    approve()
+    first = finish()
+    assert len(first["outputs"]) == 3
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, {**CHOICES, "reel": None})   # a new plan
+    making_now = approve()
+    assert making_now["request"]["status"] == "making"
+    pieces = [(o["piece_id"], o["status"]) for o in making_now["outputs"]]
+    # The new plan's pictures first, then everything made before.
+    assert pieces[:2] == [("profile", "working"), ("instagram-1", "working")]
+    assert [s for _, s in pieces[2:]] == ["done", "done", "done"]
+    last = finish()
+    assert len(last["outputs"]) == 5 and last["request"]["status"] == "made"
+
+
+def test_a_picture_from_an_older_plan_can_be_made_again(world):
+    approve()
+    old = finish()["outputs"][0]
+    world["requests"].save(BIZ["id"], PRODUCT_ID, OWNER, {**CHOICES, "reel": None})
+    approve()
+    finish()
+    again = making.rewrite(BIZ, PRODUCT_ID, old["id"], "brighter")["drafts"]
+    assert [(d["piece_id"], d["change"]) for d in again] == [("profile", "brighter")]
+    making.make(BIZ, PRODUCT_ID, [again[0]["id"]])
+    assert finish()["request"]["status"] == "made"

@@ -9,7 +9,7 @@ import photos
 import products
 from agent import conversation, llm
 from agent.conversation import ConversationError
-from agent_fakes import RequestsTable, ScriptedModel, SessionsTable, say, use
+from agent_fakes import CreditsTable, RequestsTable, ScriptedModel, SessionsTable, say, use
 
 BIZ = {"id": "biz-1", "name": "Coastal Candle Co.", "category": "home_living"}
 OTHER = {"id": "biz-2", "name": "Someone Else", "category": "cafes_restaurants"}
@@ -29,6 +29,7 @@ def catalogue(monkeypatch):
                         lambda b, p: product if (b, p) == ("biz-1", "prod-1") else None)
     monkeypatch.setattr(photos, "list_for", lambda b, ids: {})
     RequestsTable(monkeypatch)
+    CreditsTable(monkeypatch)
 
 
 def test_a_turn_is_saved_with_its_usage_and_model(monkeypatch, table, catalogue):
@@ -113,3 +114,15 @@ def test_history_shows_only_the_owners_messages_and_the_replies(monkeypatch, tab
     assert conversation.history(BIZ, session["id"]) == [
         {"role": "user", "text": "Look at my candle"},
         {"role": "assistant", "text": "Lovely candle!"}]
+
+
+def test_the_history_shows_a_card_when_the_plan_was_saved(monkeypatch, table, catalogue):
+    session = conversation.start(BIZ, "prod-1", "user-1")
+    plan = {"pictures": [{"place": "instagram", "styles": ["hero_poster"], "same_as_instagram": False,
+                          "note": "", "logo": False}], "offer": None, "reel": None}
+    ScriptedModel(monkeypatch, use(("get_context", {})), use(("save_request", plan)), say("Saved."))
+    conversation.send(BIZ, session["id"], "One Instagram poster please", user_id="user-1")
+    shown = conversation.history(BIZ, session["id"])
+    assert [m["role"] for m in shown] == ["user", "plan", "assistant"]
+    assert [p["id"] for p in shown[1]["pieces"]] == ["instagram-1"]
+    assert shown[1]["credits_needed"] == {"pictures": 1, "reel_seconds": 0}

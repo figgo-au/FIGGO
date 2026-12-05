@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { Check, Pencil } from 'lucide-react'
 import { BackLink, Loading, Notice, PageHeader, Panel } from '@/components/app/page'
 import { AgentChatPanel } from '@/components/agent/AgentChatPanel'
+import { DeleteProduct } from '@/components/DeleteProduct'
 import { ListingRequestPanel } from '@/components/listing/ListingRequestPanel'
 import { ProductListing } from '@/components/ProductListing'
 import { ProductPhotos } from '@/components/ProductPhotos'
@@ -101,6 +102,8 @@ function ProductDetails({ id }: { id: string }) {
             </dl>
           )}
         </Panel>
+
+        <DeleteProduct productId={p.id} name={p.name} />
       </div>
     </article>
   )

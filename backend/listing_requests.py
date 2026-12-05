@@ -57,11 +57,19 @@ class OfferIn(BaseModel):
     confirmed: Literal[True]             # the owner ticked "This is a real offer"
 
 
+# The reel's lengths and shapes the owner can choose (each second uses a credit:
+# agent/credits.py). The same lists as REEL_SECONDS and REEL_SHAPES in lib/listingChoices.ts.
+REEL_SECONDS = (5, 6, 8, 10)
+REEL_SHAPES = ("9:16", "1:1", "16:9")
+
+
 class ReelChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     templates: list[TemplateId] = Field(default_factory=list, max_length=1)  # none: FIGGO picks
     note: _text(500) = ""
     logo: bool = False
+    seconds: Literal[5, 6, 8, 10] = 6
+    aspect_ratio: Literal["9:16", "1:1", "16:9"] = "9:16"
 
 
 class ListingRequestIn(BaseModel):
@@ -111,6 +119,16 @@ def save(business_id: str, product_id: str, user_id: str, choices: dict) -> dict
             f" RETURNING {_COLUMNS}",
             {"business_id": business_id, "product_id": product_id, "user_id": user_id,
              "choices": Jsonb(choices)}).fetchone()
+
+
+def discard_waiting(business_id: str, product_id: str) -> bool:
+    """Cancel the product's waiting request (the owner removed everything from it), with its
+    unmade prompts. Requests already made, and what was made, stay. False if none waits."""
+    with db.connection() as conn:
+        return conn.execute(
+            "DELETE FROM figgo.listing_requests"
+            " WHERE business_id = %s AND product_id = %s AND status = 'waiting'",
+            (business_id, product_id)).rowcount > 0
 
 
 def list_for(business_id: str, product_id: str) -> list[dict]:

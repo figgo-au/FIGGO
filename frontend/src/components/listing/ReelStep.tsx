@@ -1,18 +1,23 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Ban, Check, Clapperboard, Play, Sparkles } from 'lucide-react'
 import { Notice, Panel } from '@/components/app/page'
 import { FormField, textareaClass } from '@/components/FormField'
 import { Pill } from '@/components/ui/pill'
 import type { Business } from '@/lib/businessSetup'
+import { getCredits, type Credits } from '@/lib/credits'
 import { describedBy } from '@/lib/forms'
-import { REEL_NAME, REEL_TEMPLATES, validateReel, type ListingChoices, type ReelTemplate } from '@/lib/listingChoices'
+import {
+  REEL_NAME, REEL_SECONDS, REEL_SHAPES, REEL_TEMPLATES, pictureCount, validateReel, type ListingChoices,
+  type ReelSeconds, type ReelShape, type ReelTemplate,
+} from '@/lib/listingChoices'
 import { cn } from '@/lib/utils'
 import { CheckRow, OptionCard, StepNav } from './parts'
 import { MotionPreview, ReelPreviewDialog } from './ReelPreview'
 
-// Step 3: the product reel. Make one or not; if so, a style (pointing at a card plays it;
-// tapping opens it large, with "Use this style"), anything the owner wants in it, and
-// whether to end with their logo and name.
+// Step 3: the product reel. Make one or not; if so, how long and what shape (each second
+// uses one of the month's reel credits), a style (pointing at a card plays it; tapping opens
+// it large, with "Use this style"), anything the owner wants in it, and whether to end with
+// their logo and name.
 
 export function ReelStep({ business, choices, photo, onChange, onNext, onBack }: {
   business: Business; choices: ListingChoices; photo: string | null
@@ -38,7 +43,7 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
   return (
     <>
     <form onSubmit={submit} noValidate className="space-y-6">
-      <Panel title={`Make a ${REEL_NAME.toLowerCase()}?`} description="A short vertical video of your product, for Reels on Instagram and Facebook.">
+      <Panel title={`Make a ${REEL_NAME.toLowerCase()}?`} description="A short video of your product, with sound, for Reels on Instagram and Facebook.">
         <ul className="grid gap-3 sm:grid-cols-2">
           <li>
             <OptionCard type="radio" name="reel" checked={reel.on} onChange={() => setReel({ on: true })}>
@@ -59,6 +64,9 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
 
       {reel.on && (
         <>
+          <LengthAndShape seconds={reel.seconds} shape={reel.shape} pictures={pictureCount(choices)}
+            onSeconds={seconds => setReel({ seconds })} onShape={shape => setReel({ shape })} />
+
           <Panel title="Pick a style (optional)" description="Point at a style to see it move; tap it to see it large. Or let FIGGO choose.">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <li>
@@ -106,6 +114,77 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
         onClose={() => setOpen(null)} />
     )}
     </>
+  )
+}
+
+// How long the reel is and its shape, with what it uses of the month's credits.
+function LengthAndShape({ seconds, shape, pictures, onSeconds, onShape }: {
+  seconds: ReelSeconds; shape: ReelShape; pictures: number
+  onSeconds: (s: ReelSeconds) => void; onShape: (s: ReelShape) => void
+}) {
+  const [credits, setCredits] = useState<Credits | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    getCredits(controller.signal).then(setCredits).catch(() => { /* the words below are enough */ })
+    return () => controller.abort()
+  }, [])
+  const left = credits?.reel_seconds.left
+  const over = left !== undefined && seconds > left
+  return (
+    <Panel title="Length and shape" description="Each second of reel uses one of your monthly reel credits.">
+      <div className="space-y-6">
+        <fieldset>
+          <legend className="text-sm font-medium">How long?</legend>
+          <div className="mt-2 grid grid-cols-4 gap-2">
+            {REEL_SECONDS.map(s => (
+              <label key={s} className={cn('flex cursor-pointer flex-col items-center rounded-2xl border bg-card px-2 py-3 text-center transition-colors hover:border-primary/40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
+                seconds === s && 'border-primary bg-leaf-soft hover:border-primary')}>
+                <input type="radio" name="reel-seconds" value={s} checked={seconds === s} onChange={() => onSeconds(s)} className="sr-only" />
+                <span className="font-display text-xl font-semibold">{s}s</span>
+                <span className="text-xs text-muted-foreground">{s === 6 ? 'Usual' : s < 6 ? 'Quick' : s === 10 ? 'Longest' : 'Longer'}</span>
+              </label>
+            ))}
+          </div>
+          {/* A bar of the month's reel seconds: used, this reel, and what's left after it. */}
+          {credits && (
+            <div className="mt-3">
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <span className="bg-muted-foreground/40" style={{ width: `${(credits.reel_seconds.used / credits.reel_seconds.limit) * 100}%` }} />
+                <span className={over ? 'bg-destructive' : 'bg-primary'}
+                  style={{ width: `${(Math.min(seconds, credits.reel_seconds.left) / credits.reel_seconds.limit) * 100}%` }} />
+              </div>
+              <p className={cn('mt-1.5 text-sm', over ? 'text-destructive' : 'text-muted-foreground')}>
+                {over
+                  ? `You have ${left} reel seconds left this month: choose a shorter reel, or make it next month.`
+                  : `Uses ${seconds} of your ${left} reel seconds left this month${pictures ? `, plus ${pictures} of your ${credits.pictures.left} pictures` : ''}.`}
+              </p>
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset>
+          <legend className="text-sm font-medium">What shape?</legend>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {REEL_SHAPES.map(s => {
+              const [w, h] = s.id.split(':').map(Number)
+              return (
+                <label key={s.id} className={cn('flex cursor-pointer flex-col items-center gap-2 rounded-2xl border bg-card px-2 py-3 text-center transition-colors hover:border-primary/40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
+                  shape === s.id && 'border-primary bg-leaf-soft hover:border-primary')}>
+                  <input type="radio" name="reel-shape" value={s.id} checked={shape === s.id} onChange={() => onShape(s.id)} className="sr-only" />
+                  {/* The frame itself, to scale. */}
+                  <span className="grid h-16 w-full place-items-center" aria-hidden="true">
+                    <span className={cn('rounded-md border-2', shape === s.id ? 'border-primary bg-primary/10' : 'border-muted-foreground/40')}
+                      style={{ aspectRatio: `${w} / ${h}`, height: h >= w ? '100%' : undefined, width: w > h ? '80%' : undefined }} />
+                  </span>
+                  <span className="text-sm font-semibold">{s.name} <span className="font-normal text-muted-foreground">{s.id}</span></span>
+                  <span className="text-xs leading-snug text-muted-foreground">{s.use}</span>
+                </label>
+              )
+            })}
+          </div>
+        </fieldset>
+      </div>
+    </Panel>
   )
 }
 

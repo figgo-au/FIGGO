@@ -14,6 +14,9 @@ docs/HANDOVER_IMAGE_VIDEO_TOOLS.md.
 
 from __future__ import annotations
 
+import dataclasses
+
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from agent import sheet as sheets
@@ -46,15 +49,21 @@ def default_index() -> Index:
 
 def prepare(choices: dict, product: dict, business: dict, *, photos: list[str],
             photo_data: list[bytes] | None = None, index: Index | None = None,
-            use_ai: bool = True, k: int = TOP) -> list[Prepared]:
+            use_ai: bool = True, k: int = TOP, only: Collection[str] | None = None,
+            change: str = "") -> list[Prepared]:
     """A ready job for every piece in `choices` (a saved listing request's choices).
 
     `photos` are the product's photos as storage paths, main first (the tools send them to
     the model). `photo_data` is the main photo's bytes, if at hand, so Claude can see the
-    product when it writes the scene."""
+    product when it writes the scene. `only`: just these pieces (by id).
+    `change`: what the owner wants different this time, added to the piece's note."""
     index = index or default_index()
     ready: list[Prepared] = []
     for piece in pieces_from(choices):
+        if only is not None and piece.id not in only:
+            continue
+        if change.strip():
+            piece = dataclasses.replace(piece, note=" ".join(filter(None, [piece.note, change.strip()])))
         want = want_for(piece, product, business)
         found = find_prompts(index, want, k=k)
         final = compose(piece, product, business, found, use_ai=use_ai, photos=photo_data)

@@ -8,7 +8,8 @@ the product's waiting request, so every change the owner asks for is one more ca
 
 Nothing is made here and nothing is spent: the pictures and the reel are made only after the
 owner approves the request (a later step). The result tells the model what each piece will
-be and roughly what making them would cost, so it can tell the owner before they approve.
+be and the monthly credits making them would use, so it can tell the owner before they
+approve.
 
 Checked in code before saving:
     - the styles fit the place (profile styles for the profile image, post styles for posts)
@@ -26,7 +27,7 @@ from pydantic import ValidationError
 
 import listing_requests
 import products
-from agent import maker_openai, maker_runware, rules
+from agent import credits, rules
 from agent.pieces import NEEDS_OFFER, Piece, pieces_from
 from agent.tools import Tool, ToolContext, ToolRefused
 
@@ -55,7 +56,8 @@ REEL_STYLES = {
 STYLES_FOR = {"profile": PROFILE_STYLES, "instagram": POST_STYLES, "facebook": POST_STYLES}
 MAX_STYLES = {"profile": 1, "instagram": 3, "facebook": 3}
 
-SHAPE_WORDS = {"1:1": "square", "4:5": "portrait (4:5)", "9:16": "vertical (9:16)"}
+SHAPE_WORDS = {"1:1": "square", "4:5": "portrait (4:5)", "9:16": "vertical (9:16)",
+               "16:9": "wide (16:9)"}
 
 
 def _listed(styles: dict[str, str]) -> str:
@@ -109,14 +111,20 @@ PARAMETERS = {
         },
         "reel": {
             "type": ["object", "null"],
-            "description": "A short product video (6 seconds, vertical, with sound), or null for none.",
+            "description": "A short product video with sound, or null for none.",
             "properties": {
                 "style": {"type": ["string", "null"], "enum": [*REEL_STYLES, None],
                           "description": "null: FIGGO chooses."},
                 "note": {"type": "string", "description": "The owner's wishes for the reel. Empty if none."},
                 "logo": {"type": "boolean"},
+                "seconds": {"type": "integer", "enum": list(listing_requests.REEL_SECONDS),
+                            "description": "How long. 6 unless the owner wants otherwise; each "
+                                           "second uses one of the month's reel seconds."},
+                "aspect_ratio": {"type": "string", "enum": list(listing_requests.REEL_SHAPES),
+                                 "description": "9:16 vertical (Reels, Stories; the usual), 1:1 "
+                                                "square, or 16:9 wide."},
             },
-            "required": ["style", "note", "logo"],
+            "required": ["style", "note", "logo", "seconds", "aspect_ratio"],
             "additionalProperties": False,
         },
     },
@@ -128,7 +136,8 @@ DESCRIPTION = (
     "Save what FIGGO will make for this product: pictures for its profile, Instagram and "
     "Facebook, and an optional product reel. It replaces the plan saved before, so use it "
     "for every change too, always with the whole plan. Nothing is made or charged until the "
-    "owner approves the plan in the app. Returns each piece and the estimated cost. "
+    "owner approves the plan in the app. Returns each piece and the monthly credits it would "
+    "use (each picture is 1 credit; a reel uses 1 per second). "
     f"Profile styles: {_listed(PROFILE_STYLES)}. Post styles (Instagram, Facebook): "
     f"{_listed(POST_STYLES)}. Reel styles: {_listed(REEL_STYLES)}.")
 
@@ -151,7 +160,8 @@ def _choices(arguments: dict) -> dict:
     reel = arguments.get("reel")
     if reel is not None:
         reel = {"templates": [reel["style"]] if reel.get("style") else [],
-                "note": reel.get("note") or "", "logo": bool(reel.get("logo"))}
+                "note": reel.get("note") or "", "logo": bool(reel.get("logo")),
+                "seconds": reel.get("seconds") or 6, "aspect_ratio": reel.get("aspect_ratio") or "9:16"}
     return {"pictures": pictures, "offer": arguments.get("offer"), "reel": reel}
 
 
@@ -211,10 +221,9 @@ def _describe(piece: Piece) -> dict:
     return described
 
 
-def estimated_cost(pieces: list[Piece]) -> float:
-    cost = sum(maker_runware.estimate_usd(p.seconds) if p.output == "video"
-               else maker_openai.ESTIMATE_USD for p in pieces)
-    return round(cost, 2)
+def credits_needed(pieces: list[Piece]) -> dict:
+    need = credits.needed([(p.output, p.seconds) for p in pieces])
+    return {"pictures": need[credits.IMAGE], "reel_seconds": need[credits.VIDEO]}
 
 
 def save_request(ctx: ToolContext, arguments: dict) -> dict:
@@ -238,9 +247,12 @@ def save_request(ctx: ToolContext, arguments: dict) -> dict:
         "saved": True,
         "request_id": saved["id"],
         "pieces": [_describe(p) for p in pieces],
-        "estimated_cost_usd": estimated_cost(pieces),
+        "credits_needed": credits_needed(pieces),
+        "credits_left_this_month": {k: v["left"] for k, v in credits.summary(ctx.business_id).items()
+                                    if k in ("pictures", "reel_seconds")},
         "next": ("Nothing is made or charged yet. In the Pictures and reel panel the owner "
-                 "presses 'Write the prompts' to read the prompt for each piece, then 'Make them'."),
+                 "presses 'Write the prompts' to read the prompt for each piece, then chooses "
+                 "which to make. Credits are used only for the ones they make."),
     }
 
 

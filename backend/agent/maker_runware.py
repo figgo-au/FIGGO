@@ -39,7 +39,7 @@ DEFAULT_SECONDS = 6
 MIN_SECONDS, MAX_SECONDS = 4, 30                    # what Seedance 2.5 Flash accepts
 MAX_REFERENCES = 10                                  # Seedance takes 1 to 10 reference images
 # Each shape at Seedance's 720p size for it. 4:5 isn't one of Seedance's sizes.
-SIZES = {"9:16": (720, 1280), "1:1": (960, 960)}
+SIZES = {"9:16": (720, 1280), "1:1": (960, 960), "16:9": (1280, 720)}
 PRICE_PER_SECOND_USD = 0.15246                       # 720p, Runware's model page, 5 Dec 2026
 
 

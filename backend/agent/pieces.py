@@ -8,7 +8,8 @@ and what product it's for, which is what the prompt search looks for (search.py)
     Instagram          1 piece per template chosen (up to 3), or 1 when FIGGO chooses; 4:5
     Facebook           the same as Instagram, unless "use the same pictures as Instagram"
                        is ticked: then nothing extra is made and Instagram's are reused
-    product reel       1 video, 9:16, REEL_SECONDS long, starting on the product photo
+    product reel       1 video, in the shape and length the owner chose (9:16 and
+                       REEL_SECONDS unless they chose), made from the product photos
 """
 
 from __future__ import annotations
@@ -79,8 +80,10 @@ def pieces_from(choices: dict) -> list[Piece]:
     if reel is not None:
         template = (reel.get("templates") or [None])[0]
         pieces.append(Piece(
-            id="reel", place="reel", output="video", aspect_ratio=SHAPES["reel"], template=template,
-            note=(reel.get("note") or "").strip(), logo=bool(reel.get("logo")), seconds=REEL_SECONDS))
+            id="reel", place="reel", output="video",
+            aspect_ratio=reel.get("aspect_ratio") or SHAPES["reel"], template=template,
+            note=(reel.get("note") or "").strip(), logo=bool(reel.get("logo")),
+            seconds=int(reel.get("seconds") or REEL_SECONDS)))
     return pieces
 
 

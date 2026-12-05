@@ -259,3 +259,21 @@
     display: none !important;
   }
 }
+
+/* Making progress (components/listing/MakingProgress.tsx): the step's words shimmer, as a
+   sign something is happening between the progress bar's steps. Still for reduced motion. */
+@keyframes making-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+.making-shimmer {
+  background: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: making-shimmer 2.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .making-shimmer { animation: none; color: var(--muted-foreground); background: none; }
+}

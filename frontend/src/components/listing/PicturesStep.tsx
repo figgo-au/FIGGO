@@ -153,7 +153,7 @@ function TemplatePicker({ place: p, chosen, onChange }: {
       <legend className="text-sm font-medium">Template (optional)</legend>
       <p className="mt-1 text-sm text-muted-foreground">
         {one ? 'Pick one, or let FIGGO choose.' : `Pick up to ${p.maxTemplates}: each one makes a picture. Or let FIGGO choose.`}
-        {p.templates.some(t => !t.example) && ' The sketches show each layout; real examples are coming.'}
+        {p.templates.some(t => !t.example) && ' The drawings show each layout; real examples are coming.'}
       </p>
       <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <li>

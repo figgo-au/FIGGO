@@ -97,14 +97,14 @@ def test_every_choice_is_kept_as_a_waiting_request(client, table):
     saved = r.json()
     assert saved["status"] == "waiting" and saved["product_id"] == WREN_PRODUCT
     assert saved["choices"]["offer"] == EVERYTHING["offer"]
-    assert saved["choices"]["reel"] == EVERYTHING["reel"]
+    assert saved["choices"]["reel"] == {**EVERYTHING["reel"], "seconds": 6, "aspect_ratio": "9:16"}
     instagram = saved["choices"]["pictures"][1]
     assert instagram == {"platform": "instagram", "same_as_instagram": False,
                          "templates": ["hero_poster", "sale_post"], "note": "", "logo": True}
     assert table[0]["_by"] == OWNER                         # who made the choices
-    # The list adds what making them would cost, roughly: 3 pictures and a 6-second reel.
+    # The list adds the credits making them would use: 3 pictures and a 6-second reel.
     listed = client.get(f"/api/products/{WREN_PRODUCT}/listing-requests").json()["requests"]
-    assert listed == [{**saved, "estimated_cost_usd": pytest.approx(3 * 0.06 + 0.91)}]
+    assert listed == [{**saved, "credits": {"pictures": 3, "reel_seconds": 6}}]
 
 
 def test_saving_again_replaces_the_waiting_request(client, table):
@@ -120,7 +120,20 @@ def test_only_a_reel_is_fine(client):
     r = save(client, {"reel": {}})
     assert r.status_code == 200, r.text
     assert r.json()["choices"]["pictures"] == []
-    assert r.json()["choices"]["reel"] == {"templates": [], "note": "", "logo": False}
+    assert r.json()["choices"]["reel"] == {"templates": [], "note": "", "logo": False,
+                                           "seconds": 6, "aspect_ratio": "9:16"}
+
+
+@pytest.mark.parametrize("reel", [{"seconds": 10, "aspect_ratio": "16:9"}, {"seconds": 5, "aspect_ratio": "1:1"}])
+def test_the_reels_length_and_shape_can_be_chosen(client, reel):
+    r = save(client, {"reel": reel})
+    assert r.status_code == 200, r.text
+    assert {k: r.json()["choices"]["reel"][k] for k in reel} == reel
+
+
+@pytest.mark.parametrize("reel", [{"seconds": 7}, {"seconds": 30}, {"aspect_ratio": "4:5"}])
+def test_other_reel_lengths_and_shapes_are_refused(client, reel):
+    assert save(client, {"reel": reel}).status_code == 422
 
 
 def test_notes_are_trimmed(client):

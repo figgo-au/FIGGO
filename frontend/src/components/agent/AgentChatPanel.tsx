@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { LoaderCircle, MessageCircle, RotateCcw, Send } from 'lucide-react'
+import { ArrowUp, CircleCheck, LoaderCircle, MessageCircle, RotateCcw, Send } from 'lucide-react'
 import { Loading, Notice, Panel } from '@/components/app/page'
 import { textareaClass } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
+import { creditWords, type CreditsNeeded } from '@/lib/credits'
 import { cn } from '@/lib/utils'
 
 // On a product's page: a conversation with FIGGO's assistant about this product. It asks
 // what the owner wants, then saves the pictures and reel to make as the product's plan (the
 // same choices as the Add product steps), shown in the "Pictures and reel" panel above.
-// It never makes or posts anything itself: the owner does, with "Make them".
+// It never makes or posts anything itself: the owner does, in that panel.
+// Each time it saves the plan, the conversation shows a card saying exactly what it saved.
 //   GET  /api/products/{id}/agent             the latest conversation
-//   POST /api/products/{id}/agent/messages    a message, and the reply
+//   POST /api/products/{id}/agent/messages    a message; answers with the whole conversation
 
-type Message = { role: 'user' | 'assistant'; text: string }
+type PlanPiece = { id: string; kind: 'picture' | 'reel'; for: string[]; shape: string; style: string; seconds?: number; note?: string; offer?: string }
+type Message =
+  | { role: 'user' | 'assistant'; text: string }
+  | { role: 'plan'; pieces: PlanPiece[]; credits_needed: CreditsNeeded | null }
 type Chat = { session_id: string | null; messages: Message[]; configured: boolean }
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; chat: Chat }
 
@@ -61,11 +66,10 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
     // The owner's message shows at once; it's taken back if the turn fails, so they can resend.
     setLoad({ kind: 'ready', chat: { ...chat, messages: [...chat.messages, { role: 'user', text: said }] } })
     setText('')
-    api<{ session_id: string; reply: string; plan_changed: boolean }>(`/api/products/${productId}/agent/messages`,
+    api<{ session_id: string; reply: string; plan_changed: boolean; messages: Message[] }>(`/api/products/${productId}/agent/messages`,
       { method: 'POST', json: { text: said, session_id: chat.session_id } })
       .then(answer => {
-        setLoad({ kind: 'ready', chat: { ...chat, session_id: answer.session_id,
-          messages: [...chat.messages, { role: 'user', text: said }, { role: 'assistant', text: answer.reply }] } })
+        setLoad({ kind: 'ready', chat: { ...chat, session_id: answer.session_id, messages: answer.messages } })
         if (answer.plan_changed) onPlanChanged()
       })
       .catch((e: unknown) => {
@@ -83,7 +87,7 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
 
   return (
     <Panel title={title} id="assistant"
-      description="Tell the assistant what you want this product’s pictures and reel for. It plans them with you and saves the plan above. Nothing is made until you press “Make them”."
+      description="Tell the assistant what this product’s pictures and reel are for. It plans them with you and saves the plan in Pictures and reel, above. It can’t make or post anything: there you check the prompts and choose what to make."
       actions={chat.messages.length > 0 && (
         <Button type="button" variant="ghost" size="sm" onClick={startAgain} disabled={sending}>
           <RotateCcw aria-hidden="true" />Start again
@@ -92,7 +96,9 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
       <div className="space-y-4">
         {chat.messages.length > 0 && (
           <ol aria-label="Conversation" className="max-h-[28rem] space-y-3 overflow-y-auto rounded-2xl bg-background p-3 sm:p-4">
-            {chat.messages.map((m, i) => (
+            {chat.messages.map((m, i) => m.role === 'plan' ? (
+              <li key={i}><PlanCard plan={m} /></li>
+            ) : (
               <li key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
                 <p className={cn('max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line break-words',
                   m.role === 'user' ? 'bg-leaf-soft' : 'bg-card shadow-soft')}>
@@ -111,9 +117,17 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
           </ol>
         )}
         {chat.messages.length === 0 && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <MessageCircle className="size-4" aria-hidden="true" />For example: “I want to push this for Christmas on Instagram.”
-          </p>
+          <div className="space-y-2 rounded-2xl bg-background p-4 text-sm">
+            <p className="font-medium">How it works</p>
+            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+              <li>Say what you want: the occasion, where you’ll post, the look you like.</li>
+              <li>The assistant asks a question or two, then saves a plan: you’ll see a card here when it does.</li>
+              <li>In Pictures and reel, above, check the prompt for each one and choose which to make.</li>
+            </ol>
+            <p className="flex items-center gap-2 pt-1 text-muted-foreground">
+              <MessageCircle className="size-4 shrink-0" aria-hidden="true" />For example: “I want to push this for Christmas on Instagram.”
+            </p>
+          </div>
         )}
         {error && <Notice>{error}</Notice>}
         <form onSubmit={send} className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -128,5 +142,33 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
         </form>
       </div>
     </Panel>
+  )
+}
+
+// What the assistant saved, piece by piece, and where to go next.
+function PlanCard({ plan }: { plan: Extract<Message, { role: 'plan' }> }) {
+  const where = (p: PlanPiece) => p.kind === 'reel' ? 'Product reel'
+    : p.for.map(f => f === 'profile' ? 'Profile image' : f === 'instagram' ? 'Instagram' : f === 'facebook' ? 'Facebook' : f).join(' and ')
+  return (
+    <div className="rounded-2xl border border-primary/30 bg-leaf-soft/60 px-4 py-3 text-sm">
+      <p className="flex items-center gap-2 font-medium">
+        <CircleCheck className="size-4 text-leaf-ink" aria-hidden="true" />The assistant saved this plan
+      </p>
+      <ul className="mt-2 space-y-1">
+        {plan.pieces.map(p => (
+          <li key={p.id} className="break-words">
+            <span className="font-medium">{where(p)}</span>
+            <span className="text-muted-foreground"> · {p.style} · {p.shape}{p.seconds ? `, ${p.seconds} seconds` : ''}</span>
+            {p.note && <span className="block text-muted-foreground">“{p.note}”</span>}
+            {p.offer && <span className="block text-muted-foreground">Offer: {p.offer}</span>}
+          </li>
+        ))}
+      </ul>
+      {plan.credits_needed && <p className="mt-2 text-muted-foreground">Making all of it uses {creditWords(plan.credits_needed)}.</p>}
+      <a href="#pictures-and-reel" className="mt-2 inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+        <ArrowUp className="size-3.5" aria-hidden="true" />Check the prompts in Pictures and reel
+      </a>
+      <p className="mt-1 text-xs text-muted-foreground">Nothing is made yet.</p>
+    </div>
   )
 }

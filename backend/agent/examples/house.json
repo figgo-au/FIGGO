@@ -1,6 +1,10 @@
 {
   "about": "A made-up real-estate agency: a profile image and a reel of a listing. Only prompts about property are used, and the rules forbid changing the property.",
-  "business": {"id": "example-business-4", "name": "Example Realty", "category": "real_estate"},
+  "business": {
+    "id": "example-business-4",
+    "name": "Example Realty",
+    "category": "real_estate"
+  },
   "product": {
     "id": "example-product-4",
     "name": "12 Example Street",
@@ -11,12 +15,26 @@
     "features": [],
     "custom_fields": []
   },
-  "photos": ["example-business-4/example-product-4/front.jpg"],
+  "photos": [
+    "example-business-4/example-product-4/front.jpg"
+  ],
   "choices": {
     "pictures": [
-      {"platform": "profile", "same_as_instagram": false, "templates": [], "note": "", "logo": false}
+      {
+        "platform": "profile",
+        "same_as_instagram": false,
+        "templates": [],
+        "note": "",
+        "logo": false
+      }
     ],
     "offer": null,
-    "reel": {"templates": [], "note": "", "logo": true}
+    "reel": {
+      "templates": [],
+      "note": "",
+      "logo": true,
+      "seconds": 6,
+      "aspect_ratio": "9:16"
+    }
   }
 }

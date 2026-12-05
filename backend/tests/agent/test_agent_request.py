@@ -17,7 +17,7 @@ import products
 from agent import conversation, rules, tools
 from agent.tools import ToolContext
 from agent.tools import request as request_tool
-from agent_fakes import RequestsTable, ScriptedModel, SessionsTable, say, use
+from agent_fakes import CreditsTable, RequestsTable, ScriptedModel, SessionsTable, say, use
 
 BUSINESS = {"id": "biz-1", "name": "Coastal Candle Co.", "category": "home_living"}
 PRODUCT = {"id": "prod-1", "name": "Salt & Driftwood candle", "category": "Candles",
@@ -34,6 +34,7 @@ def table(monkeypatch):
     monkeypatch.setattr(products, "get",
                         lambda b, p: dict(PRODUCT) if (b, p) == ("biz-1", "prod-1") else None)
     monkeypatch.setattr(photos, "list_for", lambda b, ids: {})
+    CreditsTable(monkeypatch)
     return RequestsTable(monkeypatch)
 
 
@@ -86,7 +87,8 @@ def test_a_plan_is_saved_as_the_products_waiting_request(table):
                                    "shape": "portrait (4:5)", "style": "Hero poster",
                                    "note": "warm, summery", "logo": True}
     assert result["pieces"][3]["kind"] == "reel" and result["pieces"][3]["seconds"] == 6
-    assert result["estimated_cost_usd"] == pytest.approx(3 * 0.06 + 0.91)
+    assert result["credits_needed"] == {"pictures": 3, "reel_seconds": 6}
+    assert result["credits_left_this_month"] == {"pictures": 20, "reel_seconds": 40}
     [row] = table.rows
     assert (row["business_id"], row["product_id"], row["requested_by"]) == ("biz-1", "prod-1", "user-1")
     # Exactly what the page would have saved for the same choices.
@@ -96,7 +98,15 @@ def test_a_plan_is_saved_as_the_products_waiting_request(table):
             {"platform": "instagram", "same_as_instagram": False, "templates": ["hero_poster", "lifestyle"],
              "note": "warm, summery", "logo": True}],
         "offer": None,
-        "reel": {"templates": ["slow_push_in"], "note": "", "logo": False}}
+        "reel": {"templates": ["slow_push_in"], "note": "", "logo": False, "seconds": 6,
+                 "aspect_ratio": "9:16"}}
+
+
+def test_the_reel_can_be_longer_and_wide(table):
+    result = save(plan([], reel={"style": None, "note": "", "logo": False, "seconds": 10,
+                                 "aspect_ratio": "16:9"}))
+    assert result["pieces"][0]["seconds"] == 10 and result["pieces"][0]["shape"] == "wide (16:9)"
+    assert result["credits_needed"] == {"pictures": 0, "reel_seconds": 10}
 
 
 def test_saving_again_replaces_the_plan(table):

@@ -42,7 +42,7 @@ import security
 import storage
 import text_ai
 import zernio
-from agent import conversation, making, sessions as agent_sessions
+from agent import conversation, credits, making, sessions as agent_sessions
 from agent import outputs as agent_outputs
 from insights import kept, period, schema
 from insights.performance import PLATFORMS
@@ -530,6 +530,22 @@ def edit_product(product_id: uuid.UUID, body: ProductIn, business_id: Business) 
     return _with_photos(business_id, [product])[0]
 
 
+@app.delete("/api/products/{product_id}")
+def delete_product(product_id: uuid.UUID, business_id: Business) -> dict:
+    """Delete the product, with its photos, plans, made pictures and reels, conversations and
+    FIGGO's copy of its posts. Posts already on Instagram or Facebook stay there."""
+    paths = products.delete(business_id, str(product_id))
+    if paths is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    if paths == products.BUSY:
+        raise HTTPException(409, "Something is being made or posted for this product right now. "
+                                 "Try again when it's finished.")
+    if storage.is_configured():
+        for path in paths:
+            _remove_file(path)
+    return {"ok": True}
+
+
 # --- Product photos (FIGG-11) -----------------------------------------------------------
 # The page sends the file itself as the request body, with its type (image/jpeg...).
 
@@ -713,7 +729,17 @@ def list_listing_requests(product_id: uuid.UUID, business_id: Business) -> dict:
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     found = listing_requests.list_for(business_id, str(product_id))
-    return {"requests": [{**r, "estimated_cost_usd": making.estimate(r["choices"])} for r in found]}
+    return {"requests": [{**r, "credits": making.credits_for(r["choices"])} for r in found]}
+
+
+@app.delete("/api/products/{product_id}/listing-requests/waiting")
+def cancel_listing_request(product_id: uuid.UUID, business_id: Business) -> dict:
+    """Cancel the waiting plan and its unmade prompts. What was made before stays."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    if not listing_requests.discard_waiting(business_id, str(product_id)):
+        raise HTTPException(404, "There's no plan waiting for this product.")
+    return {"ok": True}
 
 
 @app.put("/api/products/{product_id}/listing-requests/waiting")
@@ -732,15 +758,15 @@ def save_listing_request(product_id: uuid.UUID, body: ListingRequestIn, business
 # signed-in business's own: the agent can't approve anything.
 
 MAKING_FAILED = {
-    "nothing_waiting": 409, "no_photo": 409, "over_budget": 409, "busy": 409, "stale": 409,
-    "not_configured": 503,
+    "nothing_waiting": 409, "no_photo": 409, "no_credits": 409, "busy": 409, "stale": 409,
+    "not_found": 404, "not_configured": 503,
 }
 
 
 class MakeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # The prompts the owner saw and said yes to (progress' prompts.pieces[].id): exactly
-    # those are made, and only if the choices haven't changed since they were written.
+    # The prompts the owner saw and chose (progress' drafts[].id, all of one request):
+    # exactly those are made, and only if the choices haven't changed since they were written.
     prompt_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
 
 
@@ -749,14 +775,24 @@ def _business_for_making(user: dict) -> dict:
     return {**business, "category_label": businesses.CATEGORIES.get(business["category"], "")}
 
 
+class WritePromptsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    piece_id: Annotated[str, StringConstraints(pattern=r"^[a-z]+(-[0-9])?$")] | None = None  # just this one
+    everything: bool = False             # all of them again
+
+
 @app.post("/api/products/{product_id}/listing-requests/waiting/prompts")
-def write_listing_prompts(product_id: uuid.UUID, business_id: Business, user: User) -> dict:
-    """Step 1, free: write the prompt for each picture and the reel, for the owner to check.
-    Nothing is made. Returns the progress, with `prompts`."""
+def write_listing_prompts(product_id: uuid.UUID, business_id: Business, user: User,
+                          body: WritePromptsIn | None = None) -> dict:
+    """Step 1, free: write the prompts for the owner to check: every picture and the reel
+    without an up-to-date one (or just `piece_id`, or `everything` again). Nothing is made.
+    Returns the progress, with `drafts`."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
+    body = body or WritePromptsIn()
     try:
-        return making.write_prompts(_business_for_making(user), str(product_id))
+        return making.write_prompts(_business_for_making(user), str(product_id),
+                                    piece_id=body.piece_id, everything=body.everything)
     except making.MakingError as exc:
         raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
 
@@ -764,8 +800,8 @@ def write_listing_prompts(product_id: uuid.UUID, business_id: Business, user: Us
 @app.post("/api/products/{product_id}/listing-requests/waiting/make")
 def make_listing_request(product_id: uuid.UUID, body: MakeIn, business_id: Business,
                          user: User) -> dict:
-    """Step 2, the owner's go-ahead on the prompts they saw: make them. Returns the progress:
-    {request: {id, status, choices}, outputs: [...], spent_usd, prompts}."""
+    """Step 2, the owner's go-ahead on the prompts they chose: make them, using their
+    credits. Returns the progress: {request, outputs, drafts, credits}."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     try:
@@ -773,6 +809,32 @@ def make_listing_request(product_id: uuid.UUID, body: MakeIn, business_id: Busin
                            [str(i) for i in body.prompt_ids])
     except making.MakingError as exc:
         raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
+
+
+class RewriteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    change: _text(300) = ""               # what the owner wants different this time
+
+
+@app.post("/api/products/{product_id}/outputs/{output_id}/rewrite")
+def rewrite_prompt(product_id: uuid.UUID, output_id: uuid.UUID, body: RewriteIn,
+                   business_id: Business, user: User) -> dict:
+    """Free: write one piece's prompt again, with what the owner wants changed. From a
+    prompt (it's replaced) or from a finished picture or reel (a new prompt, to make it
+    again). Nothing is made. Returns the progress."""
+    if products.get(business_id, str(product_id)) is None:
+        raise HTTPException(404, NO_SUCH_PRODUCT)
+    try:
+        return making.rewrite(_business_for_making(user), str(product_id), str(output_id), body.change)
+    except making.MakingError as exc:
+        raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
+
+
+@app.get("/api/credits")
+def monthly_credits(business_id: Business) -> dict:
+    """The business's credits this month: {month, resets_on, pictures: {used, limit, left},
+    reel_seconds: {used, limit, left}}."""
+    return credits.summary(business_id)
 
 
 @app.get("/api/products/{product_id}/outputs")
@@ -816,8 +878,9 @@ def agent_chat(product_id: uuid.UUID, business_id: Business, user: User) -> dict
 @app.post("/api/products/{product_id}/agent/messages")
 def agent_message(product_id: uuid.UUID, body: AgentMessageIn, business_id: Business,
                   user: User) -> dict:
-    """The owner's message, and the agent's reply: {session_id, reply, plan_changed}.
-    plan_changed: the agent saved a new plan, so the page shows it again."""
+    """The owner's message, and the agent's reply: {session_id, reply, plan_changed,
+    messages}. plan_changed: the agent saved a new plan, so the page shows it again.
+    messages: the whole conversation as GET .../agent gives it (with the plan cards)."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     business = businesses.for_user(user["id"])
@@ -833,7 +896,8 @@ def agent_message(product_id: uuid.UUID, body: AgentMessageIn, business_id: Busi
     except conversation.ConversationError as exc:
         raise HTTPException(CONVERSATION_FAILED[exc.kind], str(exc)) from exc
     return {"session_id": session_id, "reply": result.reply,
-            "plan_changed": "save_request" in result.tool_calls}
+            "plan_changed": "save_request" in result.tool_calls,
+            "messages": conversation.history(business, session_id)}
 
 
 @app.get("/api/products/{product_id}/outputs/{output_id}/file")

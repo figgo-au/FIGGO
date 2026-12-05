@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  PLACES, REEL_TEMPLATES, STEPS, choicesFromRequest, clearDraft, defaultChoices, loadDraft, makesWords,
+  PLACES, REEL_TEMPLATES, STEPS, choicesFromRequest, clearDraft, creditsFor, defaultChoices, loadDraft, makesWords,
   needsOffer, pictureCount, requestPayload, saveDraft, stepFrom, templateWords, toggleTemplate,
   validateChoices, validatePictures, validateReel, type ListingChoices,
 } from './listingChoices'
@@ -74,9 +74,9 @@ describe('counting the pictures', () => {
   })
 
   it('says what will be made', () => {
-    expect(makesWords(defaultChoices())).toBe('1 picture and a reel')
+    expect(makesWords(defaultChoices())).toBe('1 picture and a 6-second reel')
     expect(makesWords(choices(c => { c.reel.on = false; c.pictures.instagram.on = true }))).toBe('2 pictures')
-    expect(makesWords(choices(c => { c.pictures.profile.on = false }))).toBe('a reel')
+    expect(makesWords(choices(c => { c.pictures.profile.on = false }))).toBe('a 6-second reel')
   })
 
   it('names the templates, or says FIGGO picks', () => {
@@ -135,7 +135,7 @@ describe('requestPayload and choicesFromRequest', () => {
     c.pictures.instagram = { on: true, templates: ['hero_poster', 'sale_post'], note: '', logo: true, sameAsInstagram: false }
     c.pictures.facebook = { on: true, templates: [], note: '', logo: false, sameAsInstagram: true }
     c.offer = { text: ' 20% off until Sunday ', confirmed: true }
-    c.reel = { on: true, template: 'slow_push_in', note: 'Calm', logo: true }
+    c.reel = { on: true, template: 'slow_push_in', note: 'Calm', logo: true, seconds: 10, shape: '16:9' }
   })
 
   it('sends only what was chosen, trimmed, as the server expects', () => {
@@ -146,7 +146,7 @@ describe('requestPayload and choicesFromRequest', () => {
         { platform: 'facebook', same_as_instagram: true },
       ],
       offer: { text: '20% off until Sunday', confirmed: true },
-      reel: { templates: ['slow_push_in'], note: 'Calm', logo: true },
+      reel: { templates: ['slow_push_in'], note: 'Calm', logo: true, seconds: 10, aspect_ratio: '16:9' },
     })
   })
 
@@ -168,7 +168,13 @@ describe('requestPayload and choicesFromRequest', () => {
     })
     expect(back.pictures.instagram.templates).toEqual(['hero_poster'])
     expect(back.pictures.profile.on).toBe(false)
-    expect(back.reel).toEqual({ on: true, template: null, note: '', logo: false })
+    // A reel saved before lengths and shapes could be chosen: 6 seconds, vertical.
+    expect(back.reel).toEqual({ on: true, template: null, note: '', logo: false, seconds: 6, shape: '9:16' })
+  })
+
+  it('counts the credits the choices would use', () => {
+    expect(creditsFor(full)).toEqual({ pictures: 3, reel_seconds: 10 })
+    expect(creditsFor(choices(c => { c.reel.on = false }))).toMatchObject({ reel_seconds: 0 })
   })
 })
 

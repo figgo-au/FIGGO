@@ -17,7 +17,7 @@ import app as app_module
 import businesses
 import photos
 import products
-from agent_fakes import RequestsTable, ScriptedModel, SessionsTable, say, use
+from agent_fakes import CreditsTable, RequestsTable, ScriptedModel, SessionsTable, say, use
 
 BIZ = {"id": "8c1d6f3e-1a2b-4c3d-9e8f-000000000001", "name": "Coastal Candle Co.", "category": "home_living"}
 OTHER = {"id": "5e2a9b7c-1a2b-4c3d-9e8f-000000000002", "name": "Other", "category": "cafes_restaurants"}
@@ -41,6 +41,7 @@ def world(monkeypatch):
     overrides = app_module.app.dependency_overrides
     overrides[app_module.current_business] = lambda: who["business"]["id"]
     overrides[app_module.current_user] = lambda: {"id": OWNER, "email": "owner@example.com"}
+    CreditsTable(monkeypatch)
     yield {"who": who, "sessions": SessionsTable(monkeypatch), "requests": RequestsTable(monkeypatch),
            "client": TestClient(app_module.app)}
     overrides.clear()

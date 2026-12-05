@@ -122,6 +122,19 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   { id: 'scene_pan', name: 'Scene pan', blurb: 'The camera glides past it, in a setting that suits it.', motion: 'pan', video: null, poster: null },
 ]
 
+// How long the reel is, and its shape. Each second uses one of the month's reel credits
+// (lib/credits.ts). The same lists as REEL_SECONDS and REEL_SHAPES in the backend's
+// listing_requests.py.
+export const REEL_SECONDS = [5, 6, 8, 10] as const
+export type ReelSeconds = (typeof REEL_SECONDS)[number]
+export const REEL_SHAPES = [
+  { id: '9:16', name: 'Vertical', use: 'Reels and Stories' },
+  { id: '1:1', name: 'Square', use: 'The feed' },
+  { id: '16:9', name: 'Wide', use: 'Facebook and websites' },
+] as const
+export type ReelShape = (typeof REEL_SHAPES)[number]['id']
+export const reelShapeName = (id: string) => REEL_SHAPES.find(s => s.id === id)?.name ?? id
+
 // --- The owner's choices ----------------------------------------------------------------
 
 export type PictureChoice = {
@@ -135,7 +148,7 @@ export type PictureChoice = {
 export type ListingChoices = {
   pictures: Record<PlatformId, PictureChoice>
   offer: { text: string; confirmed: boolean }
-  reel: { on: boolean; template: string | null; note: string; logo: boolean }
+  reel: { on: boolean; template: string | null; note: string; logo: boolean; seconds: ReelSeconds; shape: ReelShape }
 }
 
 export const LIMITS = { note: 500, offer: 120 } as const
@@ -147,7 +160,7 @@ export function defaultChoices(): ListingChoices {
   return {
     pictures: { profile: { ...off(), on: true }, instagram: off(), facebook: { ...off(), sameAsInstagram: true } },
     offer: { text: '', confirmed: false },
-    reel: { on: true, template: null, note: '', logo: false },
+    reel: { on: true, template: null, note: '', logo: false, seconds: 6, shape: '9:16' },
   }
 }
 
@@ -211,7 +224,7 @@ export const validateChoices = (c: ListingChoices): ChoiceErrors => ({ ...valida
 export type RequestPayload = {
   pictures: { platform: PlatformId; same_as_instagram?: boolean; templates?: string[]; note?: string; logo?: boolean }[]
   offer: { text: string; confirmed: boolean } | null
-  reel: { templates: string[]; note: string; logo: boolean } | null
+  reel: { templates: string[]; note: string; logo: boolean; seconds?: number; aspect_ratio?: string } | null
 }
 
 export type ListingRequest = {
@@ -219,7 +232,7 @@ export type ListingRequest = {
   product_id: string
   status: string                  // 'waiting', then 'making' and 'made' once approved
   choices: RequestPayload
-  estimated_cost_usd?: number     // what making them costs, roughly, in US dollars
+  credits?: { pictures: number; reel_seconds: number }   // what making them would use
   created_at: string
   updated_at: string
 }
@@ -234,7 +247,10 @@ export function requestPayload(c: ListingChoices): RequestPayload {
       return { platform: id, templates: p.templates, note: p.note.trim(), logo: p.logo }
     }),
     offer: needsOffer(c) ? { text: c.offer.text.trim(), confirmed: true } : null,
-    reel: c.reel.on ? { templates: c.reel.template ? [c.reel.template] : [], note: c.reel.note.trim(), logo: c.reel.logo } : null,
+    reel: c.reel.on
+      ? { templates: c.reel.template ? [c.reel.template] : [], note: c.reel.note.trim(), logo: c.reel.logo,
+          seconds: c.reel.seconds, aspect_ratio: c.reel.shape }
+      : null,
   }
 }
 
@@ -255,8 +271,11 @@ export function choicesFromRequest(saved: RequestPayload): ListingChoices {
     }
   }
   if (saved.offer) c.offer = { text: saved.offer.text, confirmed: saved.offer.confirmed }
+  const seconds = REEL_SECONDS.find(s => s === saved.reel?.seconds) ?? 6
+  const shape = REEL_SHAPES.find(s => s.id === saved.reel?.aspect_ratio)?.id ?? '9:16'
   c.reel = saved.reel
-    ? { on: true, template: REEL_TEMPLATES.find(t => t.id === saved.reel?.templates[0])?.id ?? null, note: saved.reel.note, logo: saved.reel.logo }
+    ? { on: true, template: REEL_TEMPLATES.find(t => t.id === saved.reel?.templates[0])?.id ?? null, note: saved.reel.note,
+        logo: saved.reel.logo, seconds, shape }
     : { ...c.reel, on: false }
   return c
 }
@@ -279,9 +298,12 @@ export const reelTemplateWords = (id: string | null) =>
 // "3 pictures and a reel", "1 picture", "a reel".
 export function makesWords(c: ListingChoices): string {
   const n = pictureCount(c)
-  const parts = [n ? `${n} ${n === 1 ? 'picture' : 'pictures'}` : '', c.reel.on ? 'a reel' : ''].filter(Boolean)
+  const parts = [n ? `${n} ${n === 1 ? 'picture' : 'pictures'}` : '', c.reel.on ? `a ${c.reel.seconds}-second reel` : ''].filter(Boolean)
   return listWords(parts) || 'nothing yet'
 }
+
+// The monthly credits making them would use: a picture each, and a credit per reel second.
+export const creditsFor = (c: ListingChoices) => ({ pictures: pictureCount(c), reel_seconds: c.reel.on ? c.reel.seconds : 0 })
 
 // --- A draft, kept while the owner moves between steps ----------------------------------
 // In this browser tab only (sessionStorage), so a refresh or the phone's back button
@@ -316,5 +338,6 @@ function isChoices(x: unknown): x is ListingChoices {
   return !!c && typeof c === 'object' && !!c.pictures && PLACES.every(p => isPicture(c.pictures[p.id])) &&
     !!c.offer && typeof c.offer.text === 'string' && typeof c.offer.confirmed === 'boolean' &&
     !!c.reel && typeof c.reel.on === 'boolean' && typeof c.reel.note === 'string' && typeof c.reel.logo === 'boolean' &&
-    (c.reel.template === null || typeof c.reel.template === 'string')
+    (c.reel.template === null || typeof c.reel.template === 'string') &&
+    REEL_SECONDS.some(s => s === c.reel.seconds) && REEL_SHAPES.some(s => s.id === c.reel.shape)
 }

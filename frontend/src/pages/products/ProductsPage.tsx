@@ -67,10 +67,17 @@ function ProductCard({ product }: { product: Product }) {
     <Link to={`/products/${product.id}`}
       className="group flex h-full items-center gap-4 overflow-hidden rounded-3xl border bg-card p-3 shadow-soft transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block sm:p-0 sm:hover:-translate-y-1">
       {/* Phones: a small square photo beside the words. Wider: the photo across the top. */}
-      <div className="grid size-22 shrink-0 place-items-center overflow-hidden rounded-2xl bg-muted sm:aspect-[4/3] sm:size-auto sm:rounded-none">
-        {photo
-          ? <img src={`/api/products/${product.id}/photos/${photo.id}`} alt="" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-          : <ImageOff aria-hidden="true" className="size-7 text-muted-foreground" />}
+      {/* The whole photo, centred, whatever its shape: a soft blurred copy fills the space
+          around it, so a tall bottle or a wide watch is never cut off. */}
+      <div className="relative grid size-22 shrink-0 place-items-center overflow-hidden rounded-2xl bg-muted sm:aspect-[4/3] sm:size-auto sm:rounded-none">
+        {photo ? (
+          <>
+            <img src={`/api/products/${product.id}/photos/${photo.id}`} alt="" aria-hidden="true"
+              className="absolute inset-0 size-full scale-125 object-cover opacity-60 blur-2xl" />
+            <img src={`/api/products/${product.id}/photos/${photo.id}`} alt=""
+              className="relative size-full object-contain object-center transition-transform duration-500 group-hover:scale-[1.03]" />
+          </>
+        ) : <ImageOff aria-hidden="true" className="size-7 text-muted-foreground" />}
       </div>
       <div className="min-w-0 flex-1 sm:p-5">
         <p className="font-display text-base leading-snug font-semibold sm:text-lg">{product.name}</p>

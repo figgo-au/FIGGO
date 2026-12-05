@@ -1,6 +1,6 @@
 import { Clapperboard } from 'lucide-react'
 import {
-  PLACES, REEL_NAME, needsOffer, picturesFor, reelTemplateWords, sharesInstagram, templateWords,
+  PLACES, REEL_NAME, needsOffer, picturesFor, reelShapeName, reelTemplateWords, sharesInstagram, templateWords,
   type ListingChoices,
 } from '@/lib/listingChoices'
 import { PlaceIcon } from './parts'
@@ -49,7 +49,7 @@ export function ReelSummary({ choices }: { choices: ListingChoices }) {
         <Clapperboard className="size-4" />
       </span>
       <div className="min-w-0 space-y-0.5">
-        <p className="font-medium">{REEL_NAME}<span className="font-normal text-muted-foreground"> · vertical (9:16)</span></p>
+        <p className="font-medium">{REEL_NAME}<span className="font-normal text-muted-foreground"> · {reel.seconds} seconds, {reelShapeName(reel.shape).toLowerCase()} ({reel.shape})</span></p>
         <p className="text-sm text-muted-foreground">{reelTemplateWords(reel.template)}</p>
         {reel.note.trim() && <p className="text-sm break-words">“{reel.note.trim()}”</p>}
         {reel.logo && <p className="text-sm text-muted-foreground">Ends with your logo and business name</p>}
