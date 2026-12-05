@@ -1,14 +1,14 @@
 """Shared test set-up.
 
-No test may reach a real Supabase (accounts, database or file storage), Zernio or Claude,
+No test may reach a real Supabase (accounts, database or file storage), Zernio or an AI model,
 whatever is in a developer's backend/.env: a suite whose results depend on the machine it
 runs on (and that creates real accounts, links real Instagram accounts, or reads a real
 business's numbers) is worse than no suite. So every test starts with made-up settings and
 network calls that fail loudly. Tests that need one install a fake (`fake_supabase` in
 test_signup.py, `supabase` in test_login.py, `table` in test_business.py,
 test_connections.py and test_products.py, `fake_zernio` in test_zernio.py and
-test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py and
-test_agent_final_prompt.py, `openai_api` in test_agent_maker_openai.py, `runware_api` in
+test_insights_*.py, `fake_storage` in test_photos.py, `FakeModel` (fake_text_ai.py) in test_enhance.py
+and test_agent_final_prompt.py, `openai_api` in test_agent_maker_openai.py, `runware_api` in
 test_agent_maker_runware.py, `ScriptedModel` in tests/agent/agent_fakes.py).
 """
 
@@ -21,10 +21,9 @@ import pytest
 import auth
 import config
 import db
-import enhance
 import storage
+import text_ai
 import zernio
-from agent import final_prompt as agent_final_prompt
 from agent import llm as agent_llm
 from agent import maker_openai, maker_runware
 from insights import kept, zernio_analytics
@@ -98,15 +97,13 @@ def no_real_publishing(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_real_claude(monkeypatch):
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-anthropic-key")
+def no_real_text_ai(monkeypatch):
+    # The listing writer and the agent's final prompts ask the chat model through text_ai:
+    # refused (the chat model's test settings are set by no_real_chat_model).
+    def refuse(request):
+        raise AssertionError("a test tried to call the real AI model (text_ai)")
 
-    def refuse(**request):
-        raise AssertionError("a test tried to call the real Claude")
-
-    monkeypatch.setattr(enhance, "_send", refuse)
-    # The agent's final prompts call Claude through their own door: refused too.
-    monkeypatch.setattr(agent_final_prompt, "_send", refuse)
+    monkeypatch.setattr(text_ai, "_send", refuse)
 
 
 @pytest.fixture(autouse=True)

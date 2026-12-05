@@ -38,8 +38,8 @@ from PIL import Image
 import app as app_module
 import config
 import db
-import enhance
 import storage
+import text_ai
 import zernio
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -57,13 +57,12 @@ def use_test_project(mp: pytest.MonkeyPatch, settings: dict) -> None:
     mp.setattr(config, "DATABASE_URL", settings["DATABASE_URL"])
     mp.setattr(config, "APP_URL", "http://localhost:5173")
     mp.setattr(config, "ZERNIO_API_KEY", "sk_test")
-    mp.setattr(config, "ANTHROPIC_API_KEY", "test-anthropic-key")
     mp.setattr(zernio, "_send", _refuse)
-    mp.setattr(enhance, "_send", _refuse)
+    mp.setattr(text_ai, "_send", _refuse)
 
 
 # --- These replace the top-level "no real service" fixtures for this folder only -----------
-# (Same names, so pytest uses these here.) Zernio and Claude keep the top-level refusals.
+# (Same names, so pytest uses these here.) Zernio and the AI model keep the top-level refusals.
 
 @pytest.fixture(scope="session")
 def settings() -> dict:

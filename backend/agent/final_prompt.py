@@ -2,13 +2,13 @@
 
 The image or video model gets one prompt per piece. It is built in two parts:
 
-1. The scene: the setting, light, props, mood and (for a reel) the camera movement. Claude
+1. The scene: the setting, light, props, mood and (for a reel) the camera movement. The AI
    writes it, learning from the 5 tested prompts the search found (search.py): what they
    describe and how, for THIS product, the owner's note and the template they chose. The
-   references were written for other products, so Claude is told never to copy their names,
+   references were written for other products, so the AI is told never to copy their names,
    prices, words or facts, and the code checks it didn't (no quoted words, no money, no
    number the owner didn't give, no banned claim; copy_rules.py). A scene that fails gets one
-   more try with the problems named; a second failure, or no Claude at all, uses a plain
+   more try with the problems named; a second failure, or no AI at all, uses a plain
    scene built by rules from the same references (`written_by` says which).
 2. FIGGO's rules, added by code after the scene, so no reference and no model can drop them:
    keep the product exactly as in the photo, no people, the exact words (and nothing else)
@@ -17,32 +17,26 @@ The image or video model gets one prompt per piece. It is built in two parts:
 
 The exact words are chosen by code too: the offer as the owner wrote it (sale posts), the
 business's name (when "add my logo and business name" is ticked), and the product's name on
-an Instagram or Facebook post when Claude thinks it helps. Nothing else is ever drawn.
+an Instagram or Facebook post when the AI thinks it helps. Nothing else is ever drawn.
 
-Tests replace _send with a fake Claude; no test calls the real one.
+Tests replace text_ai._send with a fake model; no test calls the real one.
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import re
 from dataclasses import dataclass
 
-import anthropic
-
 import config
 import copy_rules
+import text_ai
 from agent.pieces import Piece, kind_label
 from agent.search import PRODUCT_SLOT_MIN, Found, template_words
 
 log = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-5"
-# One short prompt from given examples: care, not deep reasoning. Opus 5.5's default is
-# already "medium"; it is written here so the choice is visible.
-EFFORT = "medium"
 MAX_PHOTOS_SENT = 1          # the main photo: enough to choose colours and surfaces that suit it
 MIN_SCENE_WORDS, MAX_SCENE_WORDS = 25, 220
 STYLE_FROM, MAX_STYLE_WORDS = 2, 7     # the rules' scene: style words from the best 2 references
@@ -90,8 +84,8 @@ class FinalPrompt:
     aspect_ratio: str
     seconds: int | None
     references: tuple[str, ...]      # the sheet ids it was written from
-    written_by: str                  # "claude" or "rules"
-    note: str = ""                   # Claude's reason, or why the rules were used
+    written_by: str                  # "ai" or "rules"
+    note: str = ""                   # the AI's reason, or why the rules were used
 
 
 def _quoted(text: str) -> str:
@@ -167,7 +161,7 @@ _PROPERTY_JOB = ("The property exactly as photographed, improved only in light, 
 
 def rules_scene(piece: Piece, business: dict, found: list[Found]) -> str:
     """A plain scene from the job, the template, the references' style words and the owner's
-    note. Used when Claude isn't available or its scenes failed the checks."""
+    note. Used when the AI isn't available or its scenes failed the checks."""
     if business.get("category") == "real_estate":
         parts = [_PROPERTY_JOB]
     else:
@@ -191,7 +185,7 @@ def rules_scene(piece: Piece, business: dict, found: list[Found]) -> str:
     return " ".join(parts)
 
 
-# --- The scene from Claude --------------------------------------------------------------------
+# --- The scene from the AI -----------------------------------------------------------------------
 
 SCHEMA = {
     "type": "object",
@@ -251,7 +245,7 @@ _TECH = re.compile(r"\b\d+(?:\.\d+)?\s*-?\s*(?:(?:degrees?|k|px|mm|fps|seconds?|
 
 
 def facts(product: dict, business: dict) -> dict:
-    """What the owner told us, as the facts Claude may use. Never the price."""
+    """What the owner told us, as the facts the AI may use. Never the price."""
     return {
         "business": business["name"],
         "kind_of_business": kind_label(business),
@@ -265,7 +259,7 @@ def facts(product: dict, business: dict) -> dict:
 
 
 def scene_problems(scene: str, source: str) -> list[str]:
-    """What's wrong with a scene Claude wrote. `source` is everything the owner gave us."""
+    """What's wrong with a scene the AI wrote. `source` is everything the owner gave us."""
     found: list[str] = []
     if _QUOTE_MARKS.search(scene):
         found.append("it has quoted words (the code adds the exact words; describe only the scene)")
@@ -284,57 +278,14 @@ def scene_problems(scene: str, source: str) -> list[str]:
 
 
 class _NoScene(Exception):
-    """Claude couldn't write a usable scene; the message says why."""
-
-
-_client: anthropic.Anthropic | None = None
-
-
-def _send(**request):
-    """The one network call. Tests replace this with a fake Claude."""
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=120.0, max_retries=2)
-    return _client.beta.messages.create(**request)
+    """The AI couldn't write a usable scene; the message says why."""
 
 
 def _ask(content: list[dict]) -> dict:
     try:
-        response = _send(
-            model=MODEL,
-            max_tokens=16000,
-            # The instructions are the same on every call, so they're cached.
-            system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": content}],
-            output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
-            # If a safety check declines by mistake, the API re-runs the request on the model
-            # Anthropic recommends for that case.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.AuthenticationError as exc:
-        log.error("Claude rejected ANTHROPIC_API_KEY: %s", exc)
-        raise _NoScene("the API key was rejected") from exc
-    except anthropic.RateLimitError as exc:
-        log.warning("Claude is rate-limiting us: %s", exc)
-        raise _NoScene("rate limited") from exc
-    except anthropic.APIStatusError as exc:
-        log.error("Claude answered %s: %s", exc.status_code, exc)
-        raise _NoScene(f"Claude answered {exc.status_code}") from exc
-    except anthropic.APIConnectionError as exc:
-        log.warning("couldn't reach Claude: %s", exc)
-        raise _NoScene("couldn't reach Claude") from exc
-
-    if response.stop_reason == "refusal":
-        log.warning("Claude declined a scene: %s", getattr(response, "stop_details", None))
-        raise _NoScene("Claude declined")
-    text = next((block.text for block in response.content if block.type == "text"), None)
-    if response.stop_reason == "max_tokens" or text is None:
-        raise _NoScene("Claude's answer was incomplete")
-    try:
-        return json.loads(text)
-    except ValueError as exc:
-        raise _NoScene("Claude's answer was unreadable") from exc
+        return text_ai.ask_json(SYSTEM, content, SCHEMA, "scene")
+    except text_ai.TextAIError as exc:
+        raise _NoScene(str(exc)) from exc
 
 
 def _request(piece: Piece, product: dict, business: dict, found: list[Found], photos: list[bytes]) -> list[dict]:
@@ -354,8 +305,7 @@ def _request(piece: Piece, product: dict, business: dict, found: list[Found], ph
         f'<reference id="{f.row.id}" industry="{f.row.industry}" category="{f.row.category}"'
         f' style="{f.row.style}">\n{f.row.prompt}\n</reference>' for f in found)
     content: list[dict] = [
-        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                     "data": base64.standard_b64encode(small_jpeg(p)).decode("ascii")}}
+        {"type": "image", "jpeg": small_jpeg(p)}
         for p in photos[:MAX_PHOTOS_SENT]]
     content.append({"type": "text", "text": (
         "THE PIECE:\n" + json.dumps(the_piece, ensure_ascii=False, indent=2)
@@ -365,10 +315,10 @@ def _request(piece: Piece, product: dict, business: dict, found: list[Found], ph
     return content
 
 
-def _claude_scene(piece: Piece, product: dict, business: dict, found: list[Found],
+def _ai_scene(piece: Piece, product: dict, business: dict, found: list[Found],
                   photos: list[bytes]) -> dict:
-    if not config.ANTHROPIC_API_KEY:
-        raise _NoScene("ANTHROPIC_API_KEY isn't set")
+    if not text_ai.is_configured():
+        raise _NoScene("the AI model isn't set up (AGENT_LLM_*)")
     content = _request(piece, product, business, found, photos)
     source = json.dumps({**facts(product, business), "note": piece.note, "offer": piece.offer},
                         ensure_ascii=False)
@@ -387,19 +337,19 @@ def _claude_scene(piece: Piece, product: dict, business: dict, found: list[Found
 
 def compose(piece: Piece, product: dict, business: dict, found: list[Found], *,
             use_ai: bool = True, photos: list[bytes] | None = None) -> FinalPrompt:
-    """The final prompt for `piece`, from the references `found`. Never raises for Claude's
-    sake: without a usable scene from Claude, the rules write it (and `note` says why)."""
+    """The final prompt for `piece`, from the references `found`. Never raises for the AI's
+    sake: without a usable scene from the AI, the rules write it (and `note` says why)."""
     known = {f.row.id for f in found}
     if use_ai:
         try:
-            answer = _claude_scene(piece, product, business, found, list(photos or []))
+            answer = _ai_scene(piece, product, business, found, list(photos or []))
             words = choose_words(piece, product, business, show_product_name=bool(answer.get("show_product_name")))
             used = tuple(i for i in answer.get("used", []) if i in known) or tuple(f.row.id for f in found)
             return FinalPrompt(
                 piece_id=piece.id, output=piece.output,
                 prompt=assemble(piece, answer["scene"], words, product, business),
                 scene=answer["scene"], words=words, aspect_ratio=piece.aspect_ratio,
-                seconds=piece.seconds, references=used, written_by="claude",
+                seconds=piece.seconds, references=used, written_by="ai",
                 note=str(answer.get("why", "")).strip())
         except _NoScene as exc:
             reason = f"written by the rules: {exc}"

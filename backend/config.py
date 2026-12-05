@@ -32,11 +32,6 @@ SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 # Unset: product photos say they aren't set up.
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
-# --- AI (Claude) --------------------------------------------------------------------------
-# Anthropic's API key, for the AI that polishes product listings (enhance.py). A SECRET: it
-# spends money. Unset: "Enhance with AI" says it isn't set up.
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-
 # --- The campaign agent's chat model (agent/llm.py) ---------------------------------------
 # Any service that speaks OpenAI's Chat Completions API. OpenAI is the target: leave the
 # address empty for OpenAI itself. Until then a free stand-in, e.g. Gemini:

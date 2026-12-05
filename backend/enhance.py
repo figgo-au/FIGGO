@@ -1,42 +1,38 @@
-"""AI enhancement of a product listing (FIGG-11, scenarios 2 to 5): the only code that
-calls Claude.
+"""AI enhancement of a product listing (FIGG-11, scenarios 2 to 5).
+
+The AI is the configured chat model (text_ai.py: Gemini's free tier now, OpenAI later). It
+was Claude until 5 Dec 2026; there is no Anthropic key.
 
 What happens when the owner presses "Enhance with AI":
 1. Everything the owner wrote about the product, and up to 3 of its photos (made small),
-   go to Claude with fixed instructions: write a tagline, a description and highlights
+   go to the AI with fixed instructions: write a tagline, a description and highlights
    from these facts only, and say what's missing.
-2. Claude answers in an exact shape (structured outputs, a JSON schema), so the code
+2. The AI answers in an exact shape (structured outputs, a JSON schema), so the code
    never has to guess at its answer.
 3. The draft is checked in plain code (copy_rules.py): no number the owner didn't give, no
-   claim Australian Consumer Law forbids. If it fails, Claude gets one more try with the
+   claim Australian Consumer Law forbids. If it fails, the AI gets one more try with the
    problems named. A second failure is reported, never shown as a draft.
 4. Nothing is saved here: the owner reviews and edits the draft, then saves it.
 
 If the facts are too thin for a good listing, the owner is told what's missing and can add
 it, or press "Write it anyway" (go_ahead) to get a listing from what there is.
 
-Tests replace _send with a fake Claude; no test calls the real one.
+Tests replace text_ai._send with a fake model; no test calls the real one.
 """
 
 from __future__ import annotations
 
-import base64
 import io
 import json
 import logging
 
-import anthropic
 from PIL import Image
 
-import config
 import copy_rules
+import text_ai
 
 log = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-5"
-# Short copy from given facts: care, not deep reasoning. Claude Opus 5.5's default is
-# already "medium"; it is written here so the choice is visible.
-EFFORT = "medium"
 MAX_PHOTOS_SENT = 3
 PHOTO_SIDE = 1024                      # enough to see the product; smaller costs less
 MAX_HIGHLIGHTS = 5
@@ -100,9 +96,9 @@ GO_AHEAD = ("The owner has chosen to go ahead with what they have: write the bes
 class EnhanceError(Exception):
     """The listing couldn't be written. `kind` says why:
 
-    - "not_configured": no ANTHROPIC_API_KEY on this server
-    - "unavailable": Claude couldn't be reached, was busy, or failed
-    - "declined": Claude declined to write it (a safety check), after the fallback too
+    - "not_configured": no AI model set up on this server (AGENT_LLM_*)
+    - "unavailable": the AI couldn't be reached, was busy, or failed
+    - "declined": the AI declined to write it (a safety check)
     - "unsafe": both drafts broke the rules in copy_rules.py, so neither is shown
     """
 
@@ -112,64 +108,19 @@ class EnhanceError(Exception):
 
 
 def is_configured() -> bool:
-    return bool(config.ANTHROPIC_API_KEY)
-
-
-_client: anthropic.Anthropic | None = None
-
-
-def _send(**request):
-    """The one network call. Tests replace this with a fake Claude."""
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=120.0, max_retries=2)
-    return _client.beta.messages.create(**request)
+    return text_ai.is_configured()
 
 
 def _ask(content: list[dict]) -> dict:
-    """Claude's answer, as the dict SCHEMA describes. Raises EnhanceError."""
+    """The AI's answer, as the dict SCHEMA describes. Raises EnhanceError."""
     try:
-        response = _send(
-            model=MODEL,
-            max_tokens=16000,
-            system=SYSTEM,
-            messages=[{"role": "user", "content": content}],
-            output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
-            # If a safety check declines (it can misfire on, say, a supplement's wording),
-            # the API re-runs the request on the model Anthropic recommends for that case.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.AuthenticationError as exc:
-        log.error("Claude rejected ANTHROPIC_API_KEY: %s", exc)
-        raise EnhanceError("unavailable", "the API key was rejected") from exc
-    except anthropic.RateLimitError as exc:
-        log.warning("Claude is rate-limiting us: %s", exc)
-        raise EnhanceError("unavailable", "rate limited") from exc
-    except anthropic.APIStatusError as exc:
-        log.error("Claude answered %s: %s", exc.status_code, exc)
-        raise EnhanceError("unavailable", f"Claude answered {exc.status_code}") from exc
-    except anthropic.APIConnectionError as exc:
-        log.warning("couldn't reach Claude: %s", exc)
-        raise EnhanceError("unavailable", "couldn't reach Claude") from exc
-
-    if response.stop_reason == "refusal":
-        log.warning("Claude declined a listing: %s", getattr(response, "stop_details", None))
-        raise EnhanceError("declined", "Claude declined")
-    text = next((block.text for block in response.content if block.type == "text"), None)
-    if response.stop_reason == "max_tokens" or text is None:
-        log.error("Claude's answer was cut off or empty (stop_reason %s)", response.stop_reason)
-        raise EnhanceError("unavailable", "Claude's answer was incomplete")
-    try:
-        answer = json.loads(text)
-    except ValueError as exc:
-        log.error("Claude's answer wasn't JSON: %s", text[:200])
-        raise EnhanceError("unavailable", "Claude's answer was unreadable") from exc
-    return answer
+        return text_ai.ask_json(SYSTEM, content, SCHEMA, "listing")
+    except text_ai.TextAIError as exc:
+        raise EnhanceError(exc.kind, str(exc)) from exc
 
 
 def _facts(product: dict, business: dict) -> dict:
-    """What the owner wrote, as the facts Claude may use. Never the price: it is shown as
+    """What the owner wrote, as the facts the AI may use. Never the price: it is shown as
     the owner typed it, beside the listing."""
     return {
         "business": business["name"],
@@ -195,7 +146,7 @@ def _draft_text(draft: dict) -> str:
 
 
 def small_jpeg(data: bytes) -> bytes:
-    """A copy of a photo small enough to send to Claude."""
+    """A copy of a photo small enough to send to the AI."""
     with Image.open(io.BytesIO(data)) as picture:
         picture = picture.convert("RGB")
         picture.thumbnail((PHOTO_SIDE, PHOTO_SIDE))
@@ -210,11 +161,10 @@ def enhance(product: dict, business: dict, photos: list[bytes], *, go_ahead: boo
     highlights} or None}; the draft is None when information is missing and the owner
     hasn't chosen to go ahead. Raises EnhanceError."""
     if not is_configured():
-        raise EnhanceError("not_configured", "ANTHROPIC_API_KEY is not set")
+        raise EnhanceError("not_configured", "the AI model isn't set up (AGENT_LLM_*)")
 
     content: list[dict] = [
-        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                     "data": base64.standard_b64encode(small_jpeg(photo)).decode("ascii")}}
+        {"type": "image", "jpeg": small_jpeg(photo)}
         for photo in photos[:MAX_PHOTOS_SENT]
     ]
     request = "FACTS:\n" + json.dumps(_facts(product, business), ensure_ascii=False, indent=2)

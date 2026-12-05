@@ -10,7 +10,6 @@
 #   psycopg          talks to the database (Postgres, at Supabase). [binary] brings its own
 #                    copy of Postgres's client library; [pool] keeps connections open
 #   pillow           reads product photos, shrinks them and strips their hidden data
-#   anthropic        Anthropic's official library for calling Claude (AI listing copy)
 #   openai           OpenAI's official library: the campaign agent's chat model (any
 #                    OpenAI-compatible service, agent/llm.py)
 # Everything else is what those need. To upgrade, change the version, install into a fresh
@@ -24,7 +23,6 @@ email-validator==2.3.0
 python-dotenv==1.2.3
 psycopg[binary,pool]==3.3.6
 pillow==13.0.0
-anthropic==2.3.0
 openai==3.62.2
 
 annotated-doc==0.0.5

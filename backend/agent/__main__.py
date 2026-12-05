@@ -8,8 +8,8 @@
 
     .venv/Scripts/python -m agent try agent/examples/serum.json [--ai] [--photo photo.jpg]
         A whole listing request: every piece, its top 5 and its final prompt. Without --ai the
-        scenes are written by the rules (free); with --ai Claude writes them (needs
-        ANTHROPIC_API_KEY in backend/.env, and costs a few cents per piece).
+        scenes are written by the rules; with --ai the chat model writes them (AGENT_LLM_* in
+        backend/.env: free on Gemini's free tier).
 
 (Mac: .venv/bin/python.) Nothing here makes a picture or a video.
 """

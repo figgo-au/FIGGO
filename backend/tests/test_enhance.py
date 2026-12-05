@@ -1,5 +1,5 @@
 """AI listing copy (FIGG-11, scenarios 2 to 5): enhance.py and its endpoints, against a
-FAKE Claude (enhance._send). The real Claude is not called by these tests. The product,
+FAKE the AI (enhance._send). The real the AI is not called by these tests. The product,
 business, photos and storage are faked too.
 """
 
@@ -7,10 +7,7 @@ from __future__ import annotations
 
 import io
 import json
-from types import SimpleNamespace
 
-import anthropic
-import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -22,6 +19,8 @@ import enhance
 import photos
 import products
 import storage
+import text_ai
+from fake_text_ai import FakeModel, connection_error, server_error
 
 WREN = "8c1d6f3e-1a2b-4c3d-9e8f-000000000001"
 OTHER = "5e2a9b7c-1a2b-4c3d-9e8f-000000000002"
@@ -45,31 +44,6 @@ ENHANCE = f"/api/products/{PRODUCT_ID}/enhance"
 LISTING = f"/api/products/{PRODUCT_ID}/listing"
 
 
-class FakeClaude:
-    """Stands in for Claude. Records every request; answers from `answers` in turn (a dict
-    becomes the JSON text answer, an Exception is raised). `stop_reason` can be changed."""
-
-    def __init__(self):
-        self.requests: list[dict] = []
-        self.answers: list = [GOOD]
-        self.stop_reason = "end_turn"
-
-    def __call__(self, **request):
-        self.requests.append(request)
-        answer = self.answers[min(len(self.requests), len(self.answers)) - 1]
-        if isinstance(answer, Exception):
-            raise answer
-        return SimpleNamespace(stop_reason=self.stop_reason, stop_details=None, content=[
-            SimpleNamespace(type="thinking", thinking=""),       # Opus 5.5 thinks; it's ignored
-            SimpleNamespace(type="text", text=json.dumps(answer))])
-
-    def text_sent(self, n: int = 0) -> str:
-        return "\n".join(b["text"] for b in self.requests[n]["messages"][0]["content"] if b["type"] == "text")
-
-    def images_sent(self, n: int = 0) -> list[dict]:
-        return [b for b in self.requests[n]["messages"][0]["content"] if b["type"] == "image"]
-
-
 def jpeg(size=(1600, 1200)) -> bytes:
     out = io.BytesIO()
     Image.new("RGB", size, (120, 72, 40)).save(out, "JPEG")
@@ -77,9 +51,9 @@ def jpeg(size=(1600, 1200)) -> bytes:
 
 
 @pytest.fixture
-def claude(monkeypatch) -> FakeClaude:
-    fake = FakeClaude()
-    monkeypatch.setattr(enhance, "_send", fake)
+def ai(monkeypatch) -> FakeModel:
+    fake = FakeModel(GOOD)
+    monkeypatch.setattr(text_ai, "_send", fake)
     return fake
 
 
@@ -122,7 +96,7 @@ def client(world, as_business) -> TestClient:
 
 # --- Scenario 2: AI enhancement ---------------------------------------------------------------
 
-def test_a_draft_comes_back_and_nothing_is_saved_yet(client, claude, world):
+def test_a_draft_comes_back_and_nothing_is_saved_yet(client, ai, world):
     r = client.post(ENHANCE, json={})
     assert r.status_code == 200
     assert r.json() == {"enough": True, "missing": [], "draft": {
@@ -130,37 +104,37 @@ def test_a_draft_comes_back_and_nothing_is_saved_yet(client, claude, world):
     assert world["saved"] == []
 
 
-def test_what_is_asked_of_claude(client, claude):
+def test_what_is_asked_of_ai(client, ai):
     client.post(ENHANCE, json={})
-    request = claude.requests[0]
-    assert request["model"] == "claude-opus-5-5"
-    assert request["output_config"]["effort"] == "medium"
-    assert request["output_config"]["format"] == {"type": "json_schema", "schema": enhance.SCHEMA}
-    assert request["fallbacks"] == "default" and request["betas"] == ["server-side-fallback-2026-07-01"]
-    assert "thinking" not in request                     # Opus 5.5 thinks by itself; never disabled
-    assert "Australian Consumer Law" in request["system"] and "only from them" in request["system"]
-    sent = claude.text_sent()
+    request = ai.requests[0]
+    assert request["model"] == config.AGENT_LLM_MODEL            # the agent's chat model
+    assert request["response_format"] == {"type": "json_schema", "json_schema": {
+        "name": "listing", "schema": enhance.SCHEMA, "strict": True}}
+    assert "Australian Consumer Law" in ai.system() and "only from them" in ai.system()
+    sent = ai.text_sent()
     assert "House Blend Coffee" in sent and "Bean There Café" in sent and "100% Arabica beans" in sent
 
 
-def test_the_price_is_never_given_to_the_ai(client, claude):
+def test_the_price_is_never_given_to_the_ai(client, ai):
     # It is shown exactly as the owner typed it, beside the listing; the AI has no reason to touch it.
     client.post(ENHANCE, json={})
-    assert "$18" not in claude.text_sent()
+    assert "$18" not in ai.text_sent()
 
 
-def test_the_products_photos_are_sent_small(client, claude, world, monkeypatch):
+def test_the_products_photos_are_sent_small(client, ai, world, monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "test-service-key")
     world["photos"] = [jpeg(), jpeg(), jpeg(), jpeg()]
     client.post(ENHANCE, json={})
-    images = claude.images_sent()
+    images = ai.images_sent()
     assert len(images) == enhance.MAX_PHOTOS_SENT
     import base64
-    sent = Image.open(io.BytesIO(base64.b64decode(images[0]["source"]["data"])))
-    assert max(sent.size) <= enhance.PHOTO_SIDE and images[0]["source"]["media_type"] == "image/jpeg"
+    uri = images[0]["image_url"]["url"]
+    assert uri.startswith("data:image/jpeg;base64,")
+    sent = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
+    assert max(sent.size) <= enhance.PHOTO_SIDE
 
 
-def test_a_storage_problem_never_blocks_a_listing(client, claude, world, monkeypatch):
+def test_a_storage_problem_never_blocks_a_listing(client, ai, world, monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_SERVICE_ROLE_KEY", "test-service-key")
     world["photos"] = [jpeg()]
 
@@ -168,36 +142,36 @@ def test_a_storage_problem_never_blocks_a_listing(client, claude, world, monkeyp
         raise storage.StorageError(500, "down")
     monkeypatch.setattr(storage, "download", broken)
     assert client.post(ENHANCE, json={}).status_code == 200
-    assert claude.images_sent() == []
+    assert ai.images_sent() == []
 
 
 # --- Scenario 3: accuracy -----------------------------------------------------------------------
 
-def test_a_draft_with_an_invented_number_is_retried_with_the_problem_named(client, claude):
-    claude.answers = [{**GOOD, "description": "Now just $15 a bag."}, GOOD]
+def test_a_draft_with_an_invented_number_is_retried_with_the_problem_named(client, ai):
+    ai.answers = [{**GOOD, "description": "Now just $15 a bag."}, GOOD]
     r = client.post(ENHANCE, json={})
     assert r.status_code == 200 and r.json()["draft"]["description"] == GOOD["description"]
-    assert len(claude.requests) == 2
-    assert "15" in claude.text_sent(1) and "leaving those out" in claude.text_sent(1)
+    assert len(ai.requests) == 2
+    assert "15" in ai.text_sent(1) and "leaving those out" in ai.text_sent(1)
 
 
-def test_a_banned_claim_is_retried_too(client, claude):
-    claude.answers = [{**GOOD, "tagline": "The best in Australia"}, GOOD]
+def test_a_banned_claim_is_retried_too(client, ai):
+    ai.answers = [{**GOOD, "tagline": "The best in Australia"}, GOOD]
     assert client.post(ENHANCE, json={}).json()["draft"]["tagline"] == GOOD["tagline"]
 
 
-def test_two_bad_drafts_are_never_shown(client, claude):
-    claude.answers = [{**GOOD, "highlights": ["Guaranteed fresh"]}]
+def test_two_bad_drafts_are_never_shown(client, ai):
+    ai.answers = [{**GOOD, "highlights": ["Guaranteed fresh"]}]
     r = client.post(ENHANCE, json={})
     assert r.status_code == 422
     assert r.json()["detail"] == app_module.ENHANCE_FAILED["unsafe"][1]
     assert "Guaranteed" not in r.text                     # the bad draft never reaches the owner
 
 
-def test_numbers_the_owner_gave_are_allowed(client, claude):
-    claude.answers = [{**GOOD, "description": "Made from 100% Arabica beans, from $18."}]
+def test_numbers_the_owner_gave_are_allowed(client, ai):
+    ai.answers = [{**GOOD, "description": "Made from 100% Arabica beans, from $18."}]
     assert client.post(ENHANCE, json={}).status_code == 200
-    assert len(claude.requests) == 1
+    assert len(ai.requests) == 1
 
 
 # --- Scenario 4: not enough information ---------------------------------------------------------
@@ -207,71 +181,70 @@ THIN = {**GOOD, "enough_information": False, "missing": [
     {"field": "target_audience", "question": "Who is it for?"}]}
 
 
-def test_when_details_are_missing_the_owner_is_told_what_and_gets_no_draft(client, claude):
+def test_when_details_are_missing_the_owner_is_told_what_and_gets_no_draft(client, ai):
     r = client.post(ENHANCE, json={})
     assert r.status_code == 200
-    claude.answers = [THIN]
+    ai.answers = [THIN]
     r = client.post(ENHANCE, json={})
     assert r.json() == {"enough": False, "missing": THIN["missing"], "draft": None}
 
 
-def test_write_it_anyway_gives_a_draft_from_what_there_is(client, claude):
-    claude.answers = [THIN]
+def test_write_it_anyway_gives_a_draft_from_what_there_is(client, ai):
+    ai.answers = [THIN]
     r = client.post(ENHANCE, json={"go_ahead": True})
     assert r.json()["draft"]["tagline"] == GOOD["tagline"]
     assert r.json()["missing"] == THIN["missing"]
-    assert enhance.GO_AHEAD in claude.text_sent()
+    assert enhance.GO_AHEAD in ai.text_sent()
 
 
-def test_only_known_fields_and_at_most_four_missing_items(client, claude):
-    claude.answers = [{**THIN, "missing": [{"field": "price", "question": "How much?"}]
+def test_only_known_fields_and_at_most_four_missing_items(client, ai):
+    ai.answers = [{**THIN, "missing": [{"field": "price", "question": "How much?"}]
                        + [{"field": "features", "question": f"Q{n}?"} for n in range(6)]}]
     missing = client.post(ENHANCE, json={}).json()["missing"]
     assert len(missing) == enhance.MAX_MISSING and all(m["field"] == "features" for m in missing)
 
 
-# --- When Claude says no, or isn't there ----------------------------------------------------------
+# --- When the AI says no, or isn't there ----------------------------------------------------------
 
-def test_a_refusal_says_the_ai_declined(client, claude):
-    claude.stop_reason = "refusal"
+def test_a_refusal_says_the_ai_declined(client, ai):
+    ai.refusal = "I can't help with that."
     r = client.post(ENHANCE, json={})
     assert r.status_code == 422 and "declined" in r.json()["detail"]
 
 
 @pytest.mark.parametrize("failure", [
-    anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com")),
-    anthropic.InternalServerError("overloaded", body=None, response=httpx2.Response(
-        529, request=httpx2.Request("POST", "https://api.anthropic.com"))),
+    connection_error(),
+    server_error(503),
 ])
-def test_claude_unreachable_or_failing_says_try_again(client, claude, failure):
-    claude.answers = [failure]
+def test_ai_unreachable_or_failing_says_try_again(client, ai, failure):
+    ai.answers = [failure]
     r = client.post(ENHANCE, json={})
     assert r.status_code == 502 and "try again" in r.json()["detail"]
 
 
-def test_a_cut_off_answer_is_not_used(client, claude):
-    claude.stop_reason = "max_tokens"
+def test_a_cut_off_answer_is_not_used(client, ai):
+    ai.finish_reason = "length"
     assert client.post(ENHANCE, json={}).status_code == 502
 
 
-def test_without_an_api_key_claude_is_never_called(client, claude, monkeypatch):
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+def test_without_an_api_key_ai_is_never_called(client, ai, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_LLM_API_KEY", "")
     r = client.post(ENHANCE, json={})
-    assert r.status_code == 503 and claude.requests == []
+    assert r.status_code == 503 and ai.requests == []
 
 
 # --- Who may do this -----------------------------------------------------------------------------------
 
-def test_another_businesss_product_is_not_found_and_claude_is_not_called(client, claude, as_business):
+def test_another_businesss_product_is_not_found_and_ai_is_not_called(client, ai, as_business):
     as_business(OTHER)
     assert client.post(ENHANCE, json={}).status_code == 404
     assert client.put(LISTING, json={"tagline": "x", "description": "y", "highlights": []}).status_code == 404
-    assert claude.requests == []
+    assert ai.requests == []
 
 
-def test_nobody_logged_in_is_refused(world, claude):
+def test_nobody_logged_in_is_refused(world, ai):
     assert TestClient(app_module.app).post(ENHANCE, json={}).status_code == 401
-    assert claude.requests == []
+    assert ai.requests == []
 
 
 # --- Scenario 5: the owner edits and saves --------------------------------------------------------------

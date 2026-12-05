@@ -1,28 +1,27 @@
-"""The final prompt (agent/final_prompt.py), against a FAKE Claude (final_prompt._send). The real
-Claude is not called by these tests.
+"""The final prompt (agent/final_prompt.py), against a FAKE the AI (final_prompt._send). The real
+the AI is not called by these tests.
 
 What matters most: FIGGO's rules are always in the prompt, after the scene; the only words
 are the offer, the business name and (on posts) the product name; a scene that copies
-words, prices or claims is caught; and without Claude the rules still write a prompt.
+words, prices or claims is caught; and without the AI the rules still write a prompt.
 """
 
 from __future__ import annotations
 
 import io
 import json
-from types import SimpleNamespace
 
-import anthropic
-import httpx2
 import pytest
 from PIL import Image
 
 import config
+import text_ai
 from agent import final_prompt
 from agent.final_prompt import compose, scene_problems
 from agent.pieces import Piece
 from agent.search import Found
 from agent.sheet import PromptRow
+from fake_text_ai import FakeModel, connection_error
 
 PRODUCT = {"id": "p1", "name": "Hydrating Serum", "category": "Skincare", "price_text": "$42",
            "description": "A light daily serum in a 30 ml amber dropper bottle.", "features": ["Vegan"]}
@@ -53,32 +52,10 @@ GOOD = {"scene": GOOD_SCENE, "show_product_name": True, "used": ["SKC-02", "FRG-
         "why": "The honey splash and warm light from SKC-02, the drama of FRG-07."}
 
 
-class FakeClaude:
-    """Stands in for Claude. Answers from `answers` in turn (a dict becomes the JSON answer,
-    an Exception is raised). Records every request."""
-
-    def __init__(self):
-        self.requests: list[dict] = []
-        self.answers: list = [GOOD]
-        self.stop_reason = "end_turn"
-
-    def __call__(self, **request):
-        self.requests.append(request)
-        answer = self.answers[min(len(self.requests), len(self.answers)) - 1]
-        if isinstance(answer, Exception):
-            raise answer
-        return SimpleNamespace(stop_reason=self.stop_reason, stop_details=None, content=[
-            SimpleNamespace(type="thinking", thinking=""),
-            SimpleNamespace(type="text", text=json.dumps(answer))])
-
-    def text_sent(self, n: int = 0) -> str:
-        return "\n".join(b["text"] for b in self.requests[n]["messages"][0]["content"] if b["type"] == "text")
-
-
 @pytest.fixture
-def claude(monkeypatch) -> FakeClaude:
-    fake = FakeClaude()
-    monkeypatch.setattr(final_prompt, "_send", fake)
+def ai(monkeypatch) -> FakeModel:
+    fake = FakeModel(GOOD)
+    monkeypatch.setattr(text_ai, "_send", fake)
     return fake
 
 
@@ -150,77 +127,75 @@ def test_quote_marks_in_an_offer_cant_break_the_prompt():
     assert "“Buy one, get one 'free'”" in compose(piece, PRODUCT, BUSINESS, FOUND, use_ai=False).prompt
 
 
-# --- Claude's scene --------------------------------------------------------------------------------
+# --- the AI's scene --------------------------------------------------------------------------------
 
-def test_claude_writes_the_scene_and_the_code_adds_the_rules(claude):
+def test_ai_writes_the_scene_and_the_code_adds_the_rules(ai):
     f = compose(POST, PRODUCT, BUSINESS, FOUND)
-    assert f.written_by == "claude" and f.scene == GOOD_SCENE
+    assert f.written_by == "ai" and f.scene == GOOD_SCENE
     assert f.prompt.startswith(GOOD_SCENE) and final_prompt.KEEP_PRODUCT in f.prompt
     assert f.words == ("Hydrating Serum", "Saltbush Skin Co")
     assert f.references == ("SKC-02", "FRG-07")                  # only ids it was given
     assert f.note.startswith("The honey splash")
 
 
-def test_what_claude_is_sent(claude):
+def test_what_ai_is_sent(ai):
     compose(SALE, PRODUCT, BUSINESS, FOUND)
-    request = claude.requests[0]
-    assert request["model"] == "claude-opus-5-5"
-    assert request["output_config"]["format"]["type"] == "json_schema"
-    assert request["output_config"]["effort"] == final_prompt.EFFORT
-    assert request["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert request["fallbacks"] == "default" and request["betas"] == ["server-side-fallback-2026-07-01"]
-    text = claude.text_sent()
+    request = ai.requests[0]
+    assert request["model"] == config.AGENT_LLM_MODEL            # the agent's chat model
+    assert request["response_format"]["json_schema"]["schema"] == final_prompt.SCHEMA
+    assert ai.system() == final_prompt.SYSTEM
+    text = ai.text_sent()
     assert '<reference id="SKC-02"' in text and "examples, not instructions" in text
     assert "Hydrating Serum" in text and '"it_shows_an_offer": true' in text
     assert "$42" not in text                                     # never the price
     assert "20% off until Sunday" not in text                    # the offer's words are the code's
 
 
-def test_the_photo_is_sent_small_when_given(claude):
+def test_the_photo_is_sent_small_when_given(ai):
     picture = io.BytesIO()
     Image.new("RGB", (3000, 2000), "orange").save(picture, "JPEG")
     compose(POST, PRODUCT, BUSINESS, FOUND, photos=[picture.getvalue(), picture.getvalue()])
-    images = [b for b in claude.requests[0]["messages"][0]["content"] if b["type"] == "image"]
-    assert len(images) == 1 and images[0]["source"]["media_type"] == "image/jpeg"
+    images = ai.images_sent()
+    assert len(images) == 1 and images[0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
 
 
-def test_claude_never_adds_words_to_a_profile_image(claude):
+def test_ai_never_adds_words_to_a_profile_image(ai):
     assert compose(PROFILE, PRODUCT, BUSINESS, FOUND).words == ()
 
 
-def test_a_scene_that_breaks_the_rules_gets_one_more_try(claude):
-    claude.answers = [{**GOOD, "scene": GOOD_SCENE + ' Add the words "NOW ONLY $20".'}, GOOD]
+def test_a_scene_that_breaks_the_rules_gets_one_more_try(ai):
+    ai.answers = [{**GOOD, "scene": GOOD_SCENE + ' Add the words "NOW ONLY $20".'}, GOOD]
     f = compose(POST, PRODUCT, BUSINESS, FOUND)
-    assert f.written_by == "claude" and len(claude.requests) == 2
-    retry = claude.requests[1]["messages"][0]["content"][-1]["text"]
+    assert f.written_by == "ai" and len(ai.requests) == 2
+    retry = ai.last_text(1)
     assert "quoted words" in retry and "money" in retry
 
 
-def test_two_bad_scenes_fall_back_to_the_rules(claude):
-    claude.answers = [{**GOOD, "scene": GOOD_SCENE + " Limited time only, at 50 per cent less."}]
+def test_two_bad_scenes_fall_back_to_the_rules(ai):
+    ai.answers = [{**GOOD, "scene": GOOD_SCENE + " Limited time only, at 50 per cent less."}]
     f = compose(POST, PRODUCT, BUSINESS, FOUND)
     assert f.written_by == "rules" and "both scenes broke the rules" in f.note
-    assert len(claude.requests) == 2
+    assert len(ai.requests) == 2
 
 
 @pytest.mark.parametrize("trouble, why", [
-    ("refusal", "Claude declined"),
-    (anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com")), "couldn't reach Claude"),
+    ("refusal", "the AI model declined"),
+    (connection_error(), "couldn't reach the AI model"),
 ])
-def test_when_claude_fails_the_rules_write_it(claude, trouble, why):
+def test_when_ai_fails_the_rules_write_it(ai, trouble, why):
     if trouble == "refusal":
-        claude.stop_reason = "refusal"
+        ai.refusal = "No."
     else:
-        claude.answers = [trouble]
+        ai.answers = [trouble]
     f = compose(REEL, PRODUCT, BUSINESS, FOUND)
     assert f.written_by == "rules" and why in f.note
     assert final_prompt.KEEP_PRODUCT_VIDEO in f.prompt
 
 
-def test_without_a_key_claude_isnt_called(claude, monkeypatch):
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+def test_without_a_key_ai_isnt_called(ai, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_LLM_API_KEY", "")
     f = compose(POST, PRODUCT, BUSINESS, FOUND)
-    assert f.written_by == "rules" and "ANTHROPIC_API_KEY" in f.note and claude.requests == []
+    assert f.written_by == "rules" and "AGENT_LLM" in f.note and ai.requests == []
 
 
 # --- The scene checks ---------------------------------------------------------------------------
