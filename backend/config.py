@@ -33,10 +33,11 @@ SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 # --- The campaign agent's chat model (agent/llm.py) ---------------------------------------
-# Any service that speaks OpenAI's Chat Completions API. OpenAI is the target: leave the
-# address empty for OpenAI itself. Until then a free stand-in, e.g. Gemini:
+# Any service that speaks OpenAI's Chat Completions API. We use OpenAI (since 6 Dec 2026):
+# leave the address empty, the OpenAI key, AGENT_LLM_MODEL=gpt-5.4-mini. Gemini still works
+# as a free stand-in (its free tier may train on what's sent):
 #   AGENT_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-# Switching to OpenAI is these three settings, nothing else. The key is a SECRET. Unset
+# Switching is these three settings, nothing else. The key is a SECRET. Unset
 # key or model: the agent says it isn't set up.
 AGENT_LLM_BASE_URL = os.getenv("AGENT_LLM_BASE_URL", "").strip()
 AGENT_LLM_API_KEY = os.getenv("AGENT_LLM_API_KEY", "").strip()

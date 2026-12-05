@@ -1,6 +1,6 @@
 """AI enhancement of a product listing (FIGG-11, scenarios 2 to 5).
 
-The AI is the configured chat model (text_ai.py: Gemini's free tier now, OpenAI later). It
+The AI is the configured chat model (text_ai.py: OpenAI, gpt-5.4-mini, since 6 Dec 2026). It
 was Claude until 5 Dec 2026; there is no Anthropic key.
 
 What happens when the owner presses "Enhance with AI":

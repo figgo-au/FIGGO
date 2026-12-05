@@ -2,8 +2,8 @@
 
 The listing writer (enhance.py) and the agent's final prompts (agent/final_prompt.py) used
 Claude until 5 Dec 2026. There is no Anthropic key, so both now ask the same chat model as
-the agent: AGENT_LLM_BASE_URL / AGENT_LLM_API_KEY / AGENT_LLM_MODEL. That is Gemini's free
-tier for now and OpenAI later, a settings change only (docs/AGENT_BACKEND_PLAN.md, section 4).
+the agent: AGENT_LLM_BASE_URL / AGENT_LLM_API_KEY / AGENT_LLM_MODEL. That is OpenAI
+(gpt-5.4-mini) since 6 Dec 2026; before, Gemini's free tier. Switching is settings only.
 
 Content is a list of blocks in a neutral shape, turned into the OpenAI format here:
 
