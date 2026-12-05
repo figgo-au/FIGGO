@@ -15,13 +15,17 @@ How a post moves:
 
 from __future__ import annotations
 
+import io
 import logging
 import uuid
+
+from PIL import Image
 
 import db
 import photos
 import publishing
 import storage
+from agent import outputs as agent_outputs
 from publishing.dryrun import ID_PREFIX as PRACTICE_ID
 
 log = logging.getLogger(__name__)
@@ -194,25 +198,51 @@ def _shortened(text: str, limit: int) -> str:
     return head[:space].rstrip() if space > 0 else head
 
 
+def _as_jpeg(data: bytes) -> bytes:
+    """A made picture (PNG) as the JPEG every post picture is."""
+    with Image.open(io.BytesIO(data)) as picture:
+        out = io.BytesIO()
+        picture.convert("RGB").save(out, "JPEG", quality=92, optimize=True)
+    return out.getvalue()
+
+
+def _media_for(business_id: str, product_id: str, kind: str, media_id: str) -> tuple[str, str, str]:
+    """(where the chosen media is kept, "image" or "video", its id) for a product's own
+    photo, or a picture or reel made for it (agent/making.py). Raises NoSuchMedia."""
+    if kind == "photo":
+        photo = photos.get(business_id, product_id, media_id)
+        if photo is None:
+            raise NoSuchMedia
+        return photo["storage_path"], "image", photo["id"]
+    if kind == "generation":
+        made = agent_outputs.get(business_id, product_id, media_id)
+        if made is None or made["status"] != agent_outputs.DONE or not made["storage_path"]:
+            raise NoSuchMedia
+        return made["storage_path"], made["kind"], made["id"]
+    raise NoSuchMedia
+
+
 def make_draft(business_id: str, product: dict, media_kind: str, media_id: str) -> dict:
     """A new draft post for one of the business's products, captioned with its listing copy,
-    with its own copy of the chosen photo. Raises NoListingCopy, NoSuchMedia, or
-    storage.StorageError if the photo couldn't be copied (nothing is then kept)."""
+    with its own copy of the chosen media: one of its photos ("photo"), or a picture or reel
+    made for it ("generation"). Raises NoListingCopy, NoSuchMedia, or storage.StorageError
+    if the media couldn't be copied (nothing is then kept)."""
     caption = caption_from(product)
     if caption is None:
         raise NoListingCopy
-    if media_kind != "photo":                       # generated media arrives with M5
-        raise NoSuchMedia
-    photo = photos.get(business_id, product["id"], media_id)
-    if photo is None:
-        raise NoSuchMedia
+    source, media_type, source_id = _media_for(business_id, product["id"], media_kind, media_id)
     post_id = str(uuid.uuid4())
-    path = f"{business_id}/posts/{post_id}.jpg"
-    storage.upload(path, storage.download(photo["storage_path"]), "image/jpeg")
+    data = storage.download(source)
+    if media_type == "video":
+        path = f"{business_id}/posts/{post_id}.mp4"
+        storage.upload(path, data, "video/mp4")
+    else:
+        path = f"{business_id}/posts/{post_id}.jpg"
+        storage.upload(path, data if media_kind == "photo" else _as_jpeg(data), "image/jpeg")
     try:
         return create(business_id, post_id, {
-            "product_id": product["id"], "caption": caption, "media_type": "image",
-            "media_path": path, "source_kind": "photo", "source_id": photo["id"]})
+            "product_id": product["id"], "caption": caption, "media_type": media_type,
+            "media_path": path, "source_kind": media_kind, "source_id": source_id})
     except Exception:
         _forget_file(path)                          # no post, so no file either
         raise

@@ -105,7 +105,7 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
 
   const made = progress.request && (
     <div className="space-y-3">
-      <MadeFiles outputs={progress.outputs} />
+      <MadeFiles outputs={progress.outputs} productId={productId} />
       {progress.request.status === 'made' && progress.spent_usd > 0 && (
         <p className="text-sm text-muted-foreground">These cost {usd(progress.spent_usd)} to make.</p>
       )}

@@ -225,11 +225,73 @@ def test_another_business_s_product_is_not_found(client, table):
     assert table.posts == {}
 
 
-@pytest.mark.parametrize("body", [{}, {"media": {"kind": "generation", "id": PHOTO}},
+@pytest.mark.parametrize("body", [{}, {"media": {"kind": "upload", "id": PHOTO}},
                                   {"media": {"kind": "photo", "id": "not-a-uuid"}}, {"media": {"kind": "photo"}}])
 def test_a_bad_request_is_refused(client, table, body):
     assert client.post(f"/api/products/{PRODUCT}/posts", json=body).status_code == 422
     assert table.posts == {}
+
+
+# --- A picture or reel FIGGO made for the product (agent/making.py) ------------------------
+
+MADE_PICTURE = "77777777-0000-4000-8000-000000000001"
+MADE_REEL = "77777777-0000-4000-8000-000000000002"
+STILL_MAKING = "77777777-0000-4000-8000-000000000003"
+
+
+@pytest.fixture
+def made(monkeypatch, files):
+    """Two finished outputs of WREN's product (a PNG picture, a reel) and one still being made."""
+    import io
+    from PIL import Image
+    from agent import outputs as agent_outputs
+    png = io.BytesIO()
+    Image.new("RGBA", (64, 80), (10, 120, 90, 255)).save(png, "PNG")
+    rows = {
+        MADE_PICTURE: {"id": MADE_PICTURE, "kind": "image", "status": "done",
+                       "storage_path": f"{WREN}/{PRODUCT}/generated/{MADE_PICTURE}.png"},
+        MADE_REEL: {"id": MADE_REEL, "kind": "video", "status": "done",
+                    "storage_path": f"{WREN}/{PRODUCT}/generated/{MADE_REEL}.mp4"},
+        STILL_MAKING: {"id": STILL_MAKING, "kind": "image", "status": "working", "storage_path": None},
+    }
+    files.files[rows[MADE_PICTURE]["storage_path"]] = png.getvalue()
+    files.files[rows[MADE_REEL]["storage_path"]] = b"mp4-bytes"
+    monkeypatch.setattr(agent_outputs, "get", lambda b, p, i: rows.get(i) if (b, p) == (WREN, PRODUCT) else None)
+    monkeypatch.setattr(storage, "signed_url", lambda path, seconds=3600: f"https://signed.test/{path}")
+    return rows
+
+
+def make_from(client, output_id, product=PRODUCT):
+    return client.post(f"/api/products/{product}/posts", json={"media": {"kind": "generation", "id": output_id}})
+
+
+def test_a_made_picture_becomes_a_post_kept_as_a_jpeg(client, files, made):
+    r = make_from(client, MADE_PICTURE)
+    assert r.status_code == 201, r.text
+    post = r.json()
+    assert post["media"] == {"kind": "generation", "id": MADE_PICTURE, "type": "image",
+                             "url": f"/api/posts/{post['id']}/media"}
+    kept = files.files[f"{WREN}/posts/{post['id']}.jpg"]
+    assert kept[:3] == bytes([0xFF, 0xD8, 0xFF])               # a JPEG, not the PNG
+    assert post["caption"] == CAPTION
+
+
+def test_a_made_reel_becomes_a_video_post_shown_through_a_signed_link(client, files, made):
+    post = make_from(client, MADE_REEL).json()
+    assert post["media"]["type"] == "video"
+    path = f"{WREN}/posts/{post['id']}.mp4"
+    assert files.files[path] == b"mp4-bytes"
+    shown = client.get(f"/api/posts/{post['id']}/media", follow_redirects=False)
+    assert shown.status_code == 307 and shown.headers["location"] == f"https://signed.test/{path}"
+
+
+@pytest.mark.parametrize("output_id", [STILL_MAKING, str(uuid.uuid4())])
+def test_only_a_finished_output_of_this_product_can_be_posted(client, table, made, output_id):
+    assert make_from(client, output_id).status_code == 404 and table.posts == {}
+
+
+def test_another_products_output_is_not_found(client, table, made):
+    assert make_from(client, MADE_PICTURE, OTHER_PRODUCT).status_code == 404 and table.posts == {}
 
 
 def test_storage_down_says_try_again_and_keeps_nothing(client, table, files):

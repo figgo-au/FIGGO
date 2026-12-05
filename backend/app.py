@@ -868,7 +868,7 @@ def _posts_ready() -> None:
 
 
 class MediaIn(BaseModel):
-    kind: Literal["photo"]                 # a generated picture or clip arrives with M5
+    kind: Literal["photo", "generation"]   # a product photo, or a picture or reel made for it
     id: uuid.UUID
 
 
@@ -895,7 +895,7 @@ def _shown_post(business_id: str, post: dict) -> dict:
 @app.post("/api/products/{product_id}/posts", status_code=201)
 def make_post(product_id: uuid.UUID, body: PostIn, business_id: Business) -> dict:
     """A draft post for one of the business's products: its listing copy as the caption, and
-    its own copy of the chosen photo."""
+    its own copy of the chosen photo, or of a picture or reel made for it."""
     _posts_ready()
     product = products.get(business_id, str(product_id))
     if product is None:
@@ -906,10 +906,10 @@ def make_post(product_id: uuid.UUID, body: PostIn, business_id: Business) -> dic
         raise HTTPException(409, "Save this product's listing copy first: it becomes the post's "
                                  "caption.") from exc
     except posts.NoSuchMedia as exc:
-        raise HTTPException(404, "That photo doesn't exist, or isn't this product's.") from exc
+        raise HTTPException(404, "That picture doesn't exist, or isn't this product's.") from exc
     except storage.StorageError as exc:
-        log.error("copying a photo into a new post failed: %s", exc)
-        raise HTTPException(502, "We couldn't copy the photo just now. Please try again.") from exc
+        log.error("copying media into a new post failed: %s", exc)
+        raise HTTPException(502, "We couldn't copy the picture just now. Please try again.") from exc
     return posts.shown(post, [])
 
 
@@ -975,9 +975,18 @@ def publish_post(post_id: uuid.UUID, body: PublishIn, business_id: Business) -> 
 
 @app.get("/api/posts/{post_id}/media")
 def post_media(post_id: uuid.UUID, business_id: Business) -> Response:
-    """The post's picture, only for its own business."""
+    """The post's picture or video, only for its own business."""
     _posts_ready()
     post = _post_or_404(business_id, post_id)
+    if post["media_type"] == "video":
+        # Sent on to a short-lived signed link: a reel is bigger than a Vercel function may
+        # answer. Only after the business check above.
+        try:
+            link = storage.signed_url(post["media_path"], seconds=3600)
+        except storage.StorageError as exc:
+            log.error("signing a post's video failed: %s", exc)
+            raise HTTPException(502, "We couldn't load that video just now.") from exc
+        return RedirectResponse(link, status_code=307, headers={"Cache-Control": "private, max-age=600"})
     try:
         data = storage.download(post["media_path"])
     except storage.StorageError as exc:

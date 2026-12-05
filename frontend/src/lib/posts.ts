@@ -43,8 +43,11 @@ export const listPosts = (productId?: string, signal?: AbortSignal) =>
   api<{ posts: Post[] }>(productId ? `/api/posts?product_id=${productId}` : '/api/posts', { signal })
     .then(({ posts }) => posts)
 
-export const makePost = (productId: string, photoId: string) =>
-  api<Post>(`/api/products/${productId}/posts`, { method: 'POST', json: { media: { kind: 'photo', id: photoId } } })
+// What a post shows: one of the product's photos, or a picture or reel FIGGO made for it.
+export type PostMediaChoice = { kind: 'photo' | 'generation'; id: string }
+
+export const makePost = (productId: string, media: PostMediaChoice) =>
+  api<Post>(`/api/products/${productId}/posts`, { method: 'POST', json: { media } })
 
 export const saveCaption = (id: string, caption: string) =>
   api<Post>(`/api/posts/${id}`, { method: 'PATCH', json: { caption } })

@@ -1,48 +1,62 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Check, ImagePlus, LoaderCircle, Sparkles } from 'lucide-react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Check, Clapperboard, ImagePlus, LoaderCircle, Sparkles } from 'lucide-react'
 import { BackLink, Loading, Notice, PageHeader, Panel } from '@/components/app/page'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { api } from '@/lib/api'
-import { makePost } from '@/lib/posts'
+import { REEL_NAME } from '@/lib/listingChoices'
+import { getProgress, pieceName, type Output } from '@/lib/making'
+import { makePost, type PostMediaChoice } from '@/lib/posts'
 import { photoUrl, type Product } from '@/lib/products'
 
-// Make a post (/products/:id/posts/new): choose the picture; the product's saved listing
-// becomes the caption, which the owner can edit on the next screen. Nothing is published
-// from here: the post starts as a draft.
+// Make a post (/products/:id/posts/new): choose the picture or reel; the product's saved
+// listing becomes the caption, which the owner can edit on the next screen. Nothing is
+// published from here: the post starts as a draft.
 //
-// The agent (M5/M7): "Generate with AI" goes here, as a second way to choose the picture: a
-// generated picture or clip, chosen the same way, sent as {media: {kind: "generation", id}}.
-// Until then the only choice is one of the product's own photos.
+// The choices: the pictures and reel FIGGO made for the product (its "Pictures and reel"
+// panel), then the product's own photos. "Post it" under a made file opens this page with it
+// chosen (?made=<id>).
 
-type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; product: Product }
+type Load =
+  | { kind: 'loading' } | { kind: 'failed'; message: string }
+  | { kind: 'ready'; product: Product; made: Output[] }
 
 export function NewPostPage() {
   const { id = '' } = useParams()
   return <NewPost key={id} productId={id} />
 }
 
+const same = (a: PostMediaChoice | null, b: PostMediaChoice) => !!a && a.kind === b.kind && a.id === b.id
+
 function NewPost({ productId }: { productId: string }) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const legendId = useId()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
-  const [chosen, setChosen] = useState('')
+  const [chosen, setChosen] = useState<PostMediaChoice | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const preselect = params.get('made')
 
   useEffect(() => {
     const controller = new AbortController()
-    api<Product>(`/api/products/${productId}`, { signal: controller.signal })
-      .then(product => {
-        setLoad({ kind: 'ready', product })
-        if (product.photos?.length === 1) setChosen(product.photos[0].id)     // one photo: nothing to choose
+    Promise.all([
+      api<Product>(`/api/products/${productId}`, { signal: controller.signal }),
+      // The made files are a bonus: if they can't be read, the photos still can be posted.
+      getProgress(productId, controller.signal).then(p => p.outputs).catch(() => [] as Output[]),
+    ])
+      .then(([product, outputs]) => {
+        const made = outputs.filter(o => o.status === 'done' && o.url)
+        setLoad({ kind: 'ready', product, made })
+        if (preselect && made.some(o => o.id === preselect)) setChosen({ kind: 'generation', id: preselect })
+        else if (!made.length && product.photos?.length === 1) setChosen({ kind: 'photo', id: product.photos[0].id })
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setLoad({ kind: 'failed', message: err instanceof Error ? err.message : 'Something went wrong.' })
       })
     return () => controller.abort()
-  }, [productId])
+  }, [productId, preselect])
 
   const back = { to: `/products/${productId}`, label: load.kind === 'ready' ? load.product.name : 'Product' }
   if (load.kind === 'loading') return <Loading label="Loading the product…" />
@@ -58,11 +72,12 @@ function NewPost({ productId }: { productId: string }) {
   const p = load.product
   const photos = p.photos ?? []
   const hasListing = !!p.ai_enhanced_at
+  const hasMedia = photos.length > 0 || load.made.length > 0
   const toProduct = <Link to={back.to} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Open {p.name}</Link>
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!chosen) { setError('Choose a picture for the post.'); return }
+    if (!chosen) { setError('Choose a picture or reel for the post.'); return }
     setBusy(true)
     setError(null)
     try {
@@ -74,45 +89,70 @@ function NewPost({ productId }: { productId: string }) {
     }
   }
 
+  const option = (choice: PostMediaChoice, label: string, media: ReactNode) => (
+    <label key={`${choice.kind}-${choice.id}`}
+      className="relative block cursor-pointer overflow-hidden rounded-2xl border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+      <input type="radio" name="media" value={`${choice.kind}:${choice.id}`} checked={same(chosen, choice)}
+        onChange={() => { setChosen(choice); setError(null) }} className="sr-only" aria-label={label} />
+      {media}
+      {/* Not colour alone: the chosen one also gets a tick. */}
+      {same(chosen, choice) && (
+        <span aria-hidden="true" className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground shadow-soft">
+          <Check className="size-4" />
+        </span>
+      )}
+    </label>
+  )
+
   return (
     <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6" noValidate>
       <PageHeader back={back} eyebrow={p.name} title="Make a post"
-        description="Choose the picture. The caption starts from this product’s listing, and you can change it next. Nothing is posted until you approve it." />
+        description="Choose the picture or reel. The caption starts from this product’s listing, and you can change it next. Nothing is posted until you approve it." />
 
       {!hasListing && (
         <Notice tone="attention" icon={Sparkles} title="Save this product’s listing first" action={toProduct}>
           The listing becomes the post’s caption. On the product’s page, choose Enhance with AI or Write it myself, then save it.
         </Notice>
       )}
-      {hasListing && photos.length === 0 && (
+      {hasListing && !hasMedia && (
         <Notice tone="attention" icon={ImagePlus} title="Add a photo first" action={toProduct}>
           A post needs a picture. Add one or two photos on the product’s page.
         </Notice>
       )}
 
-      {hasListing && photos.length > 0 && (
+      {hasListing && hasMedia && (
         <>
-          <Panel title="Choose the picture" description="The post gets its own copy, so changing the product’s photos later won’t change it.">
-            <fieldset aria-labelledby={legendId} disabled={busy}>
-              <legend id={legendId} className="sr-only">Picture for the post</legend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {photos.map((photo, i) => (
-                  <label key={photo.id}
-                    className="relative block cursor-pointer overflow-hidden rounded-2xl border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
-                    <input type="radio" name="photo" value={photo.id} checked={chosen === photo.id}
-                      onChange={() => { setChosen(photo.id); setError(null) }} className="sr-only" />
-                    <img src={photoUrl(productId, photo.id)} alt={`Photo ${i + 1} of ${p.name}`} className="aspect-square w-full object-cover" />
-                    {/* Not colour alone: the chosen one also gets a tick. */}
-                    {chosen === photo.id && (
-                      <span aria-hidden="true" className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground shadow-soft">
-                        <Check className="size-4" />
-                      </span>
-                    )}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          </Panel>
+          <fieldset aria-labelledby={legendId} disabled={busy} className="space-y-6">
+            <legend id={legendId} className="sr-only">Picture or reel for the post</legend>
+            {load.made.length > 0 && (
+              <Panel title="Made by FIGGO" description="The pictures and reel made for this product.">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {load.made.map(o => {
+                    const name = pieceName(o.piece_id, REEL_NAME)
+                    return option({ kind: 'generation', id: o.id }, name, (
+                      <>
+                        {o.kind === 'video'
+                          ? <video src={o.url ?? undefined} muted playsInline preload="metadata" className="aspect-square w-full object-cover" />
+                          : <img src={o.url ?? undefined} alt="" className="aspect-square w-full object-cover" />}
+                        <span className="flex items-center gap-1.5 bg-card px-3 py-2 text-sm font-medium">
+                          {o.kind === 'video' && <Clapperboard className="size-4" aria-hidden="true" />}{name}
+                        </span>
+                      </>
+                    ))
+                  })}
+                </div>
+              </Panel>
+            )}
+            {photos.length > 0 && (
+              <Panel title={load.made.length ? 'Or one of your photos' : 'Choose the picture'}
+                description="The post gets its own copy, so changing the product’s photos later won’t change it.">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {photos.map((photo, i) => option({ kind: 'photo', id: photo.id }, `Photo ${i + 1} of ${p.name}`,
+                    <img src={photoUrl(productId, photo.id)} alt="" className="aspect-square w-full object-cover" />))}
+                </div>
+              </Panel>
+            )}
+          </fieldset>
 
           {error && <Notice>{error}</Notice>}
 
