@@ -273,6 +273,16 @@ def test_only_jpg_png_and_webp_are_taken(client, fake_storage, content_type):
     assert fake_storage.files == {}
 
 
+def test_an_avif_photo_saved_with_a_jpg_name_is_taken_and_kept_as_a_jpeg(client, fake_storage):
+    # Online shops serve AVIF; saved from a browser it often gets a .jpg name and type.
+    out = io.BytesIO()
+    Image.new("RGB", (400, 300), (30, 120, 80)).save(out, "AVIF")
+    r = upload(client, data=out.getvalue(), content_type="image/jpeg")
+    assert r.status_code == 201, r.text
+    [kept] = fake_storage.files.values()
+    assert Image.open(io.BytesIO(kept)).format == "JPEG"
+
+
 def test_a_file_that_isnt_a_photo_is_refused(client, fake_storage):
     r = upload(client, data=b"<html>not a photo</html>")
     assert r.status_code == 415 and r.json()["detail"] == photos.NOT_A_PHOTO

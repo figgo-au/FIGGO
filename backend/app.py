@@ -533,7 +533,7 @@ def edit_product(product_id: uuid.UUID, body: ProductIn, business_id: Business) 
 # --- Product photos (FIGG-11) -----------------------------------------------------------
 # The page sends the file itself as the request body, with its type (image/jpeg...).
 
-PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 PHOTOS_UNAVAILABLE = "Photos aren't set up on this server yet."
 PHOTO_STORE_FAILED = "We couldn't save that photo just now. Please try again in a minute."
 

@@ -146,7 +146,7 @@ export function availabilityLabel(value: Availability | null): string | null {
 
 export const MAX_PHOTOS = 5
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024
-export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif']
 
 // Why this file can't be added, or null if it can.
 export function photoProblem(file: { name: string; type: string; size: number }): string | null {

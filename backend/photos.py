@@ -29,7 +29,9 @@ MAX_PIXELS = 40_000_000
 MAX_SIDE = 2000
 MAX_PER_PRODUCT = 5
 # What Pillow calls the formats we take. MPO is the JPEG some phones save (an extra frame).
-FORMATS = {"JPEG", "MPO", "PNG", "WEBP"}
+# AVIF is what many online shops serve, often saved with a .jpg name. Every photo is stored
+# as a JPEG whatever it came as.
+FORMATS = {"JPEG", "MPO", "PNG", "WEBP", "AVIF"}
 
 # What the owner reads.
 TOO_BIG = "That photo is over 10 MB. Try a smaller one."
