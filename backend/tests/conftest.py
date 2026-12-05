@@ -9,7 +9,7 @@ test_signup.py, `supabase` in test_login.py, `table` in test_business.py,
 test_connections.py and test_products.py, `fake_zernio` in test_zernio.py and
 test_insights_*.py, `fake_storage` in test_photos.py, `claude` in test_enhance.py and
 test_agent_final_prompt.py, `openai_api` in test_agent_maker_openai.py, `runware_api` in
-test_agent_maker_runware.py).
+test_agent_maker_runware.py, `ScriptedModel` in tests/agent/agent_fakes.py).
 """
 
 from __future__ import annotations
@@ -24,9 +24,10 @@ import db
 import enhance
 import storage
 import zernio
-from insights import kept, zernio_analytics
 from agent import final_prompt as agent_final_prompt
+from agent import llm as agent_llm
 from agent import maker_openai, maker_runware
+from insights import kept, zernio_analytics
 
 
 @pytest.fixture(autouse=True)
@@ -123,3 +124,17 @@ def no_real_image_or_video_models(monkeypatch):
 
     monkeypatch.setattr(maker_openai, "_send", refuse)
     monkeypatch.setattr(maker_runware, "_send", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_chat_model(monkeypatch):
+    # The agent's chat model: test settings, and the network call refused. Agent tests
+    # script the model's answers instead (tests/agent/agent_fakes.py).
+    monkeypatch.setattr(config, "AGENT_LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "AGENT_LLM_API_KEY", "test-llm-key")
+    monkeypatch.setattr(config, "AGENT_LLM_MODEL", "test-model")
+
+    def refuse(request):
+        raise AssertionError("a test tried to call the real chat model")
+
+    monkeypatch.setattr(agent_llm, "_send", refuse)

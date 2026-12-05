@@ -1,0 +1,111 @@
+"""Fakes for the agent's tests: a scripted chat model and an in-memory sessions table.
+
+ScriptedModel replaces llm._send, the one network call, and answers with chunks shaped
+like OpenAI's stream, so every test also runs the real stream-reading code (llm.assemble).
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import uuid
+from datetime import datetime, timezone
+
+from agent import llm, sessions
+
+
+def say(text: str) -> dict:
+    """A scripted answer in words."""
+    return {"text": text}
+
+
+def use(*calls: tuple[str, dict | str], text: str = "") -> dict:
+    """A scripted answer that calls tools: use(("get_context", {})). Arguments may be a
+    dict or raw text (to send invalid JSON)."""
+    return {"text": text, "calls": list(calls)}
+
+
+class ScriptedModel:
+    """Answers each request with the next scripted answer, and keeps every request."""
+
+    def __init__(self, monkeypatch, *answers: dict, repeat_last: bool = False):
+        self.answers = list(answers)
+        self.repeat_last = repeat_last
+        self.requests: list[dict] = []
+        monkeypatch.setattr(llm, "_send", self._send)
+
+    def _send(self, request: dict):
+        self.requests.append(copy.deepcopy(request))
+        if not self.answers:
+            raise AssertionError("the model was asked more times than the script allows")
+        answer = self.answers[0] if (self.repeat_last and len(self.answers) == 1) \
+            else self.answers.pop(0)
+        return iter(self._chunks(answer))
+
+    @staticmethod
+    def _chunks(answer: dict) -> list[dict]:
+        chunks = []
+        text = answer.get("text", "")
+        for i in range(0, len(text), 7):                 # text in small pieces, as streamed
+            chunks.append({"choices": [{"delta": {"content": text[i:i + 7]}}]})
+        for n, (name, arguments) in enumerate(answer.get("calls", [])):
+            raw = arguments if isinstance(arguments, str) else json.dumps(arguments)
+            half = len(raw) // 2                          # arguments in two pieces, as OpenAI does
+            chunks.append({"choices": [{"delta": {"tool_calls": [
+                {"index": n, "id": f"call_{uuid.uuid4().hex[:6]}",
+                 "function": {"name": name, "arguments": raw[:half]}}]}}]})
+            chunks.append({"choices": [{"delta": {"tool_calls": [
+                {"index": n, "function": {"arguments": raw[half:]}}]}}]})
+        finish = "tool_calls" if answer.get("calls") else "stop"
+        chunks.append({"choices": [{"delta": {}, "finish_reason": finish}]})
+        chunks.append({"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 20}})
+        return chunks
+
+
+class SessionsTable:
+    """figgo.agent_sessions in memory, with the same rules as the SQL: every call names the
+    business, and one turn at a time."""
+
+    def __init__(self, monkeypatch):
+        self.rows: dict[str, dict] = {}
+        for name in ("create", "get", "list_for", "begin_turn", "end_turn"):
+            monkeypatch.setattr(sessions, name, getattr(self, name))
+
+    def _shown(self, row: dict) -> dict:
+        shown = copy.deepcopy(row)
+        shown.pop("business_id")
+        return shown
+
+    def create(self, business_id, product_id, user_id):
+        now = datetime.now(timezone.utc)
+        row = {"id": str(uuid.uuid4()), "business_id": business_id, "product_id": product_id,
+               "started_by": user_id, "messages": [], "usage": {}, "model": None,
+               "turn_started_at": None, "created_at": now, "updated_at": now}
+        self.rows[row["id"]] = row
+        return self._shown(row)
+
+    def _row(self, business_id, session_id):
+        row = self.rows.get(session_id)
+        return row if row and row["business_id"] == business_id else None
+
+    def get(self, business_id, session_id):
+        row = self._row(business_id, session_id)
+        return self._shown(row) if row else None
+
+    def list_for(self, business_id, product_id):
+        return [self._shown(r) for r in self.rows.values()
+                if r["business_id"] == business_id and r["product_id"] == product_id]
+
+    def begin_turn(self, business_id, session_id):
+        row = self._row(business_id, session_id)
+        if row is None or row["turn_started_at"] is not None:
+            return None
+        row["turn_started_at"] = datetime.now(timezone.utc)
+        return self._shown(row)
+
+    def end_turn(self, business_id, session_id, messages=None, usage=None, model=None):
+        row = self._row(business_id, session_id)
+        assert row is not None, "end_turn on a session this business doesn't have"
+        row["turn_started_at"] = None
+        if messages is not None:
+            row.update(messages=copy.deepcopy(messages), usage=usage or {}, model=model)
