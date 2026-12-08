@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { CalendarDays } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { formatDay } from '@/lib/insights'
 import { PERIOD_PICKER_ID, PRESETS, checkDates, type Choice, type Period } from '@/lib/period'
 import { cn } from '@/lib/utils'
@@ -38,10 +39,10 @@ export function PeriodPicker({ period, choice, onChoose, updating }:
   const edit = (field: 'from' | 'to', value: string) => draft && setDraft({ ...draft, [field]: value, error: null })
 
   return (
-    <section id={PERIOD_PICKER_ID} tabIndex={-1} aria-label="Reporting period" className="rounded-2xl focus:outline-none">
+    <section id={PERIOD_PICKER_ID} tabIndex={-1} aria-label="Reporting period" className="rounded-lg focus:outline-none">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div role="group" aria-label="Choose a reporting period"
-          className="grid w-full grid-cols-4 gap-1 rounded-2xl bg-muted p-1 sm:inline-grid sm:w-auto sm:rounded-full">
+          className="grid w-full grid-cols-4 gap-1 rounded-lg bg-muted p-1 sm:inline-grid sm:w-auto">
           {PRESETS.map(p => (
             <button key={p.name} type="button" aria-pressed={pressed === p.name}
               onClick={() => choosePreset({ kind: 'preset', name: p.name })} className={segment(pressed === p.name)}>
@@ -66,20 +67,14 @@ export function PeriodPicker({ period, choice, onChoose, updating }:
       {draft && (
         // noValidate: the browser's own date checks would show its own bubble instead of ours.
         <form id={formId} onSubmit={apply} noValidate
-          className="mt-4 flex max-w-2xl flex-wrap items-end gap-3 rounded-2xl border bg-card p-4 sm:p-5">
+          className="mt-4 flex max-w-2xl flex-wrap items-end gap-3 rounded-lg border bg-card p-4 sm:p-5">
           <DateField id={fromId} label="From" value={draft.from} period={period} invalid={!!draft.error}
             describedBy={draft.error ? errorId : undefined} onChange={value => edit('from', value)} />
           <DateField id={toId} label="To" value={draft.to} period={period} invalid={!!draft.error}
             describedBy={draft.error ? errorId : undefined} onChange={value => edit('to', value)} />
           <div className="flex gap-2">
-            <button type="submit"
-              className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              Apply
-            </button>
-            <button type="button" onClick={() => setDraft(null)}
-              className="rounded-full border px-5 py-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              Cancel
-            </button>
+            <Button type="submit">Apply</Button>
+            <Button type="button" variant="outline" onClick={() => setDraft(null)}>Cancel</Button>
           </div>
           {draft.error && <p id={errorId} role="alert" className="w-full text-sm font-medium text-destructive">{draft.error}</p>}
           <p className="w-full text-xs text-muted-foreground">
@@ -100,13 +95,13 @@ function DateField({ id, label, value, period, invalid, describedBy, onChange }:
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
       <input id={id} type="date" value={value} min={period.earliest} max={period.latest} aria-invalid={invalid}
         aria-describedby={describedBy} onChange={event => onChange(event.target.value)}
-        className="h-11 rounded-xl border bg-background px-3 text-[15px] aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+        className="h-9 rounded-md border border-input bg-card px-3 text-sm pointer-coarse:h-11 aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
     </div>
   )
 }
 
 const segment = (on: boolean) => cn(
-  'rounded-xl px-2 py-2 text-[13px] leading-tight font-medium transition-colors sm:rounded-full sm:px-4 sm:text-sm sm:whitespace-nowrap',
+  'min-h-8 rounded-md px-2 py-1.5 text-[13px] leading-tight font-medium transition-colors pointer-coarse:min-h-10 sm:px-3.5 sm:whitespace-nowrap',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-  on ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+  on ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
 )

@@ -55,6 +55,7 @@ All in `src/index.css`. Use the Tailwind name in the first column.
 | `leaf-soft` | `#e8f1ea` | background of a good-news pill, an icon tile, an info box, the menu's current page | |
 | `fig` / `fig-soft` | plum `#8a3b6a` / `#f4e8ee` | attention without alarm: "Coming soon", "Demo", "Out of stock", "Draft" | errors |
 | `destructive` / `error-soft` | red `#b42318` / `#fdecea` | something failed or must be fixed | anything that isn't a problem |
+| `chart-1` / `grid` | green `#3f8a5c` / `#eef0f1` (dark: `#5fa86d` / `#222426`) | the bars of a chart (one series per chart, so one colour); its grid lines | text; a second series (platforms are never added together: one chart each) |
 
 Contrast was checked for every text pair in both themes (4.5:1 is the minimum for text;
 numbers are in the comments in `index.css`). If you add a token, check its contrast and
@@ -133,6 +134,7 @@ Use these, in this order of preference. All paths are under `src/`.
 | `PasswordInput` | `components/PasswordInput.tsx` | Passwords, with show/hide. |
 | `Logo` | `components/brand/Logo.tsx` | The logo, from `config/brand.ts`. Never an `<img>` of the logo by hand. |
 | `AuthFrame` | `pages/auth/AuthFrame.tsx` | Account screens outside the app (sign up, log in, set up): form left, a white panel with example cards right. |
+| `ViewsChart`, `ViewToggle` | `components/insights/ViewsChart.tsx` | A bar chart of one series by day or week, with a tooltip (mouse and arrow keys) and a table view of the same numbers. Hand-drawn SVG: no chart library. |
 | `PublicPage` | `components/landing/PublicPage.tsx` | The website's pages (landing, Loss Calculator): the header, the footer, and scrolling to a `/#section` link. |
 
 Don't add a component library or a new styling approach; ask Kalam first.

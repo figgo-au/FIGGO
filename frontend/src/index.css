@@ -39,6 +39,8 @@
   --color-leaf-soft: var(--leaf-soft);
   --color-fig: var(--fig);
   --color-fig-soft: var(--fig-soft);
+  --color-chart-1: var(--chart-1);
+  --color-grid: var(--grid);
 
   /* Old names, kept only because screens built before 7 Nov use them: brand is primary,
      ok is leaf-ink. New code uses primary and leaf-ink; remove these once nothing does. */
@@ -100,6 +102,11 @@
   --leaf-soft: #e8f1ea;
   --fig: var(--figgo-fig);
   --fig-soft: #f4e8ee;
+
+  /* Charts: one series per chart (platforms are never added together), so one colour.
+     Checked 9 Dec with the dataviz validator: 4.2:1 on a white card. Grid lines recede. */
+  --chart-1: #3f8a5c;
+  --grid: #eef0f1;
 }
 
 /*
@@ -135,6 +142,10 @@
   --leaf-soft: #1d2a21;
   --fig: #e0a3c6;
   --fig-soft: #32232c;
+
+  /* Validated 9 Dec on the dark card (#18191b): lightness, chroma and contrast (6.1:1) pass. */
+  --chart-1: #5fa86d;
+  --grid: #222426;
 
   color-scheme: dark;
 }

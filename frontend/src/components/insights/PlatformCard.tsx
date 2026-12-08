@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Clock, Info, Sparkles, TriangleAlert } from 'lucide-react'
-import { StatTile } from '@/components/app/page'
 import { GroupSwitch } from '@/components/insights/GroupSwitch'
 import { LinkAccount } from '@/components/insights/InsightsFrame'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
@@ -10,7 +9,7 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import {
   PLATFORM_LABEL, accountHeading, accountRows, cardStatus, delayedNote, freshnessLine,
   groupLine, hasPosts, showsAccount, showsGroups, stageRows,
-  type GroupName, type PlatformCard as Card, type Row,
+  type GroupName, type PlatformCard as Card, type Stage,
 } from '@/lib/insights'
 import { whatsWorking } from '@/lib/highlights'
 import { withPeriod, type Period } from '@/lib/period'
@@ -31,91 +30,87 @@ export function PlatformCard({ card, period, search, onChoosePeriod }:
   const working = whatsWorking(card)
 
   return (
-    <section aria-labelledby={headingId}
-      className="flex flex-col rounded-3xl border bg-card p-5 shadow-soft sm:p-7">
-      <header className="flex items-start gap-3">
-        <PlatformIcon platform={card.platform} />
-        <div className="min-w-0">
-          <h2 id={headingId} className="font-display text-xl font-semibold leading-tight">{name}</h2>
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col rounded-lg border bg-card">
+      <header className="flex items-start gap-3 border-b px-4 py-3.5 sm:px-5">
+        <PlatformIcon platform={card.platform} className="size-8" />
+        <div className="min-w-0 flex-1">
+          <h2 id={headingId} className="text-[15px] leading-tight font-semibold">{name}</h2>
           {freshness && (
-            <p className={cn('mt-1 flex items-start gap-1.5 text-sm',
+            <p className={cn('mt-0.5 flex items-start gap-1.5 text-xs',
               card.stale_since ? 'text-fig' : 'text-muted-foreground')}>
               {card.stale_since
-                ? <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                : <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+                ? <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                : <Clock className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
               {freshness}
             </p>
           )}
         </div>
       </header>
 
-      {status && (
-        <div className="mt-6 rounded-2xl bg-muted px-4 py-3.5">
-          <p className="text-[15px] leading-relaxed">{status}</p>
-          {card.state === 'no_posts' && onChoosePeriod && <ChoosePeriod onClick={onChoosePeriod} />}
-          {card.state === 'not_connected' && <LinkAccount />}
-        </div>
-      )}
+      <div className="flex flex-1 flex-col gap-5 p-4 sm:p-5">
+        {status && (
+          <div className="rounded-md bg-muted px-4 py-3">
+            <p className="text-sm leading-relaxed">{status}</p>
+            {card.state === 'no_posts' && onChoosePeriod && <ChoosePeriod onClick={onChoosePeriod} />}
+            {card.state === 'not_connected' && <LinkAccount />}
+          </div>
+        )}
 
-      {showsGroups(card) && (
-        <div className="mt-6">
-          <GroupSwitch value={group} onChange={setGroup} label={`Which ${name} posts`} />
-          <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">{groupLine(card.groups[group])}</p>
-          {stages.map(stage => (
-            <div key={stage.key} className="mt-4">
-              <h3 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{stage.label}</h3>
-              <Tiles rows={stage.rows} />
-            </div>
-          ))}
-        </div>
-      )}
+        {showsGroups(card) && (
+          <div>
+            <GroupSwitch value={group} onChange={setGroup} label={`Which ${name} posts`} />
+            <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">{groupLine(card.groups[group])}</p>
+            <Stages stages={stages} />
+          </div>
+        )}
 
-      {showsAccount(card) && (
-        <div className="mt-6 rounded-2xl bg-fig-soft/45 p-4 sm:p-5">
-          <h3 className="text-xs font-semibold tracking-[0.14em] text-fig uppercase">{accountHeading(card.account, period)}</h3>
-          <dl className="mt-3 grid grid-cols-2 gap-x-8 gap-y-3">
-            {accountRows(card.platform, card.account).map(row => (
-              <div key={row.key}>
-                <dt className="text-sm text-muted-foreground">{row.label}</dt>
-                <dd className="font-display text-2xl font-semibold">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+        {showsAccount(card) && (
+          <div className="rounded-md bg-muted/70 p-4">
+            <h3 className="text-xs font-medium text-muted-foreground">{accountHeading(card.account, period)}</h3>
+            <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3">
+              {accountRows(card.platform, card.account).map(row => (
+                <div key={row.key}>
+                  <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                  <dd className="font-display text-lg font-semibold tabular-nums">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
 
-      {working.length > 0 && (
-        <div className="mt-6 rounded-2xl border border-leaf/40 bg-leaf-soft/50 p-4 sm:p-5">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-leaf-ink uppercase">
-            <Sparkles className="size-4" aria-hidden="true" />What's working
-          </h3>
-          <ul className="mt-3 space-y-2.5 text-[15px] leading-relaxed">
-            {working.map(line => (
-              <li key={line.key}>
-                {line.lead && <strong className="font-semibold">{line.lead} </strong>}{line.text}
-                {line.post && <PostPreview post={line.post} platform={card.platform} />}
+        {working.length > 0 && (
+          <div className="rounded-md border border-leaf/40 bg-leaf-soft/50 p-4">
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+              <Sparkles className="size-4 text-leaf-ink" aria-hidden="true" />What's working
+            </h3>
+            <ul className="mt-2 space-y-2.5 text-sm leading-relaxed">
+              {working.map(line => (
+                <li key={line.key}>
+                  {line.lead && <strong className="font-semibold">{line.lead} </strong>}{line.text}
+                  {line.post && <PostPreview post={line.post} platform={card.platform} />}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {notes.length > 0 && (
+          <ul className="space-y-1.5 text-sm text-muted-foreground">
+            {notes.map(note => (
+              <li key={note} className="flex items-start gap-1.5">
+                <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{note}
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        )}
 
-      {notes.length > 0 && (
-        <ul className="mt-5 space-y-1.5 text-sm text-muted-foreground">
-          {notes.map(note => (
-            <li key={note} className="flex items-start gap-1.5">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{note}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {hasPosts(card) && (
-        <Link to={withPeriod(`/insights/${card.platform}`, search)}
-          className={buttonVariants({ variant: 'outline', className: 'mt-6 self-start' })}>
-          See {name} posts <ArrowRight className="size-4" aria-hidden="true" />
-        </Link>
-      )}
+        {hasPosts(card) && (
+          <Link to={withPeriod(`/insights/${card.platform}`, search)}
+            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-auto self-start' })}>
+            See {name} posts <ArrowRight aria-hidden="true" />
+          </Link>
+        )}
+      </div>
     </section>
   )
 }
@@ -130,13 +125,26 @@ export function ChoosePeriod({ onClick }: { onClick: () => void }) {
   )
 }
 
-// Two numbers a row, three when the card has room (its own width, not the screen's).
-function Tiles({ rows }: { rows: Row[] }) {
+// Seen, Engaged, Interested side by side, each with its own numbers (Facebook's likes are
+// "Reactions"). Three across from 18rem of card (a phone has that); one column below it.
+function Stages({ stages }: { stages: Stage[] }) {
   return (
-    <div className="@container">
-      <dl className="mt-3 grid grid-cols-2 gap-3 @[26rem]:grid-cols-3">
-        {rows.map(row => <StatTile key={row.key} label={row.label} value={row.value} />)}
-      </dl>
+    <div className="@container mt-3">
+      <div className="grid gap-px overflow-hidden rounded-md border bg-border @[18rem]:grid-cols-3">
+        {stages.map(stage => (
+          <div key={stage.key} className="min-w-0 bg-card px-3 py-3 @[30rem]:px-4">
+            <h3 className="text-xs font-semibold text-foreground">{stage.label}</h3>
+            <dl className="mt-1.5 space-y-1.5">
+              {stage.rows.map(row => (
+                <div key={row.key}>
+                  <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                  <dd className="font-display text-xl font-semibold tracking-tight tabular-nums">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
