@@ -181,3 +181,9 @@ export function nothingShown(filter: PostFilter, query: string): string {
     case 'all': return 'No posts yet.'
   }
 }
+
+// The filter named in the Posts page's address (/posts?show=waiting), so Home can link
+// straight to what needs the owner. Anything else is All.
+export function filterFrom(value: string | null): PostFilter {
+  return POST_FILTERS.find(f => f.name === value)?.name ?? 'all'
+}

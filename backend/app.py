@@ -1133,6 +1133,7 @@ def _app_built() -> bool:
 @app.get("/login")
 @app.get("/setup")
 @app.get("/settings/connections")
+@app.get("/home")
 @app.get("/products")
 @app.get("/products/new")
 @app.get("/products/{product_id}")

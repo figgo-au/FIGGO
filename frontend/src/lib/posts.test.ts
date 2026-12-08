@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CAPTION_MAX, captionProblem, canEdit, canPublish, canRetry, filterCounts, inFilter, matchesSearch,
+  CAPTION_MAX, captionProblem, canEdit, canPublish, canRetry, filterCounts, filterFrom, inFilter, matchesSearch,
   nextStep, nothingShown, postStatus, publicationStatus, publishQuestion, retryPlatforms,
   type Post, type PostStatus, type Publication,
 } from './posts'
@@ -125,5 +125,15 @@ describe('nothingShown', () => {
     expect(nothingShown('all', ' scone ')).toBe('No posts match "scone".')
     expect(nothingShown('problems', '')).toMatch(/^No problems/)
     expect(nothingShown('waiting', '')).toMatch(/^Nothing needs you/)
+  })
+})
+
+describe('filterFrom', () => {
+  it('reads the filter from the address, anything else is All', () => {
+    expect(filterFrom('waiting')).toBe('waiting')
+    expect(filterFrom('problems')).toBe('problems')
+    expect(filterFrom(null)).toBe('all')
+    expect(filterFrom('constructor')).toBe('all')
+    expect(filterFrom('WAITING')).toBe('all')
   })
 })

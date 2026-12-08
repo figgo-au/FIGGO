@@ -116,6 +116,7 @@ Use these, in this order of preference. All paths are under `src/`.
 | Part | File | Use it for |
 |---|---|---|
 | `AppLayout` | `components/AppLayout.tsx` | The frame of every screen behind login: on phones and tablets a top bar and a bottom tab bar, on desktops a white sidebar (menu in groups, pictures left this month, theme, account); the account sheet; login check, business check, theme. A layout route in `App.tsx`: it stays on screen while the page inside it changes, and fetches the business once. Pages never render it themselves. |
+| `useLoad()` | `components/app/useLoad.ts` | Load one thing for a screen or a panel: loading, ready or failed, with retry. Give each panel its own, so one slow source never blanks the screen (Home does this). |
 | `useBusiness()` | `components/app/useBusiness.ts` | The logged-in person's business, in any page inside the frame. Never fetch `/api/business` in a page. |
 | `NAV`, `APP_HOME` | `config/nav.ts` | The menu, in groups (Content, Results, Settings). A new screen in the menu is one line here; it appears in the sidebar and the bottom tab bar (past 5 entries, the tab bar's last tab becomes "More"). |
 | `PageHeader` | `components/app/page.tsx` | The top of every screen: optional back link and eyebrow, title, one line of intro, the main action on the right. |

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AppLayout } from '@/components/AppLayout'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
+import { AppHomePage } from '@/pages/home/AppHomePage'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LossCalculatorPage } from '@/pages/landing/LossCalculatorPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
@@ -36,6 +37,7 @@ export default function App() {
         {/* The app, behind login: one frame that stays while the page inside it changes
             (DESIGN.md, "Adding a screen"). */}
         <Route element={<AppLayout />}>
+          <Route path="/home" element={<AppHomePage />} />
           <Route path="/listings" element={<ProductsPage />} />
           <Route path="/listings/new" element={<NewListingPage />} />
           <Route path="/listings/:id" element={<ProductPage />} />

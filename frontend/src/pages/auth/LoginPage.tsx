@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { brand } from '@/config/brand'
+import { APP_HOME } from '@/config/nav'
 import { ApiError, api } from '@/lib/api'
 import { myBusiness } from '@/lib/businessSetup'
 import { safeNext, validateLogin, type LoginField, type LoginValues } from '@/lib/loginForm'
@@ -54,7 +55,7 @@ export function LoginPage() {
         window.location.assign(next)
         return
       }
-      navigate(business === null ? '/setup' : '/listings', { replace: true })
+      navigate(business === null ? '/setup' : APP_HOME, { replace: true })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)

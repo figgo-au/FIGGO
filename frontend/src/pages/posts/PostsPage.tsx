@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Megaphone, Search, Tag } from 'lucide-react'
 import { EmptyState, Loading, Notice, PageHeader } from '@/components/app/page'
 import { PlatformIcon } from '@/components/insights/PlatformIcon'
@@ -10,7 +10,7 @@ import { Pill } from '@/components/ui/pill'
 import { api } from '@/lib/api'
 import { PLATFORM_NAME } from '@/lib/connections'
 import {
-  POST_FILTERS, filterCounts, inFilter, listPosts, matchesSearch, nextStep, nothingShown,
+  POST_FILTERS, filterCounts, filterFrom, inFilter, listPosts, matchesSearch, nextStep, nothingShown,
   postStatus, publicationStatus, shortDate, type Post, type PostFilter,
 } from '@/lib/posts'
 import type { Product } from '@/lib/products'
@@ -70,7 +70,11 @@ export function PostsPage() {
 }
 
 function PostList({ posts, names }: { posts: Post[]; names: Record<string, string> }) {
-  const [filter, setFilter] = useState<PostFilter>('all')
+  // The filter lives in the address (/posts?show=problems), so Home can link to it and Back
+  // returns to the same view.
+  const [params, setParams] = useSearchParams()
+  const filter = filterFrom(params.get('show'))
+  const setFilter = (f: PostFilter) => setParams(f === 'all' ? {} : { show: f }, { replace: true })
   const [query, setQuery] = useState('')
   const counts = filterCounts(posts)
   const shown = posts.filter(p => inFilter(p, filter) && matchesSearch(p, names[p.product_id], query))
