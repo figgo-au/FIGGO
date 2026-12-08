@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, LogOut, Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
@@ -7,29 +7,21 @@ import { brand } from '@/config/brand'
 import { APP_HOME } from '@/config/nav'
 import { NAV } from '@/content/landing'
 import { api } from '@/lib/api'
+import type { Me } from '@/lib/getStarted'
 
-// Who is logged in, from GET /api/auth/me (401 when nobody is). Logged in, the header offers
-// the way into the app instead of "Log in" and "Get started" (Kalam, 7 Nov).
-type Me = { email: string; name: string }
+// Logged out: "Log in" and "Create an account". Logged in: the way into the app instead
+// (Kalam, 7 Nov). Who is logged in comes from the landing page (lib/useMe.ts), which shares
+// the answer with its own "Get started" buttons.
 
 const solidPill = buttonVariants()
 const outlinePill = buttonVariants({ variant: 'outline' })
 
-export function LandingHeader() {
+export function LandingHeader({ me, onLoggedOut }: { me: Me | null | undefined; onLoggedOut: () => void }) {
   const [open, setOpen] = useState(false)
-  const [me, setMe] = useState<Me | null | undefined>(undefined)   // undefined: still asking
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Me>('/api/auth/me', { signal: controller.signal })
-      .then(setMe)
-      .catch(() => { if (!controller.signal.aborted) setMe(null) })
-    return () => controller.abort()
-  }, [])
 
   async function logOut() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
-    setMe(null)
+    onLoggedOut()
   }
 
   const account = me === undefined ? null : me ? (
@@ -43,8 +35,10 @@ export function LandingHeader() {
     </>
   ) : (
     <>
+      {/* Next to "Log in", the other way in (Kalam, 9 Dec 2026), as in the footer. Was
+          "Get started", which now goes to log-in too when nobody is logged in. */}
       <Link to="/login" className={outlinePill}>Log in</Link>
-      <Link to="/signup" className={solidPill}>Get started</Link>
+      <Link to="/signup" className={solidPill}>Create an account</Link>
     </>
   )
 

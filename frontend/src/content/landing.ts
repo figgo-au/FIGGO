@@ -1,3 +1,5 @@
+import { APP_HOME } from '@/config/nav'
+
 // Every word on the landing page, kept here so the wording can be reviewed and changed
 // (Kalam, then Sadaf, Rahman and Nikhil) without touching the layout (pages/landing/).
 // FIRST DRAFT, 4 Nov 2026: not yet agreed with anyone.
@@ -36,7 +38,8 @@ export const HERO = {
     // "will": every feature is still coming soon (FEATURES below). Change with them.
     'FIGGO will plan and write your social posts, keep every enquiry in one place, and ' +
     'answer your phone when you can\'t. You stay in charge: nothing goes out until you approve it.',
-  primary: { to: '/signup', label: 'Get started' },
+  // Where it goes depends on who is looking (lib/getStarted.ts).
+  primary: { label: 'Get started' },
   secondary: { href: '#how-it-works', label: 'See how it works' },
 }
 
@@ -160,8 +163,8 @@ export const FAQ: Question[] = [
 export const CLOSING = {
   title: 'Get your business figured out.',
   body: 'Create your account now and be among the first to use FIGGO.',
-  cta: { to: '/signup', label: 'Get started' },
+  cta: { label: 'Get started' },               // goes where HERO.primary does
 }
 
 // The pages a link on the landing page may lead to (landing.test.ts checks each link).
-export const KNOWN_PAGES = ['/signup', '/login']
+export const KNOWN_PAGES = ['/signup', '/login', APP_HOME]

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getStartedTo } from '@/lib/getStarted'
 import * as landing from './landing'
 import { BUSINESS_TYPES, CLOSING, DEMO, FAQ, FEATURES, HERO, KNOWN_PAGES, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
 
@@ -48,7 +49,11 @@ describe('the landing page copy', () => {
 
 describe('the landing page links', () => {
   it('lead only to pages that exist', () => {
-    for (const link of [HERO.primary, CLOSING.cta]) expect(KNOWN_PAGES).toContain(link.to)
+    // Get started (the hero and the closing panel): the app's home or the log-in form.
+    for (const me of [undefined, null, { email: 'sam@example.com', name: 'Sam' }]) {
+      expect(KNOWN_PAGES).toContain(getStartedTo(me))
+    }
+    expect(HERO.primary.label).toBe(CLOSING.cta.label)
   })
 
   it('jump only to sections the page has', () => {

@@ -10,6 +10,8 @@ import { Reveal } from '@/components/landing/Reveal'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Pill } from '@/components/ui/pill'
 import { brand } from '@/config/brand'
+import { getStartedTo } from '@/lib/getStarted'
+import { useMe } from '@/lib/useMe'
 import {
   BUSINESS_TYPES, CLOSING, FAQ, FEATURES, HERO, STATUS_LABEL, STEPS, TRUST, type FeatureStatus,
 } from '@/content/landing'
@@ -26,27 +28,31 @@ const TRUST_ICON = [BadgeCheck, ShieldCheck, Leaf]
 const YEAR = new Date().getFullYear()     // once, when the page loads, not on every render
 
 export function LandingPage() {
+  // Asked once, shared by the header and the hero's and closing panel's "Get started"
+  // (lib/getStarted.ts): logged in, they go into the app; not logged in, to the log-in form.
+  const [me, setMe] = useMe()
+  const getStarted = getStartedTo(me)
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <a href="#main" className="sr-only rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
         Skip to content
       </a>
-      <LandingHeader />
+      <LandingHeader me={me} onLoggedOut={() => setMe(null)} />
       <main id="main">
-        <Hero />
+        <Hero getStarted={getStarted} />
         <BusinessStrip />
         <HowItWorks />
         <Features />
         <Trust />
         <Questions />
-        <Closing />
+        <Closing getStarted={getStarted} />
       </main>
       <Footer />
     </div>
   )
 }
 
-function Hero() {
+function Hero({ getStarted }: { getStarted: string }) {
   const [first, middle, last] = HERO.title
   return (
     <section className="relative isolate overflow-hidden">
@@ -65,7 +71,7 @@ function Hero() {
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">{HERO.body}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link to={HERO.primary.to} className={buttonVariants({ size: 'lg', className: 'group' })}>
+            <Link to={getStarted} className={buttonVariants({ size: 'lg', className: 'group' })}>
               {HERO.primary.label}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
@@ -225,7 +231,7 @@ function Questions() {
   )
 }
 
-function Closing() {
+function Closing({ getStarted }: { getStarted: string }) {
   return (
     // In the same content column as every other section (max-w-6xl with px-6 inside it), so
     // the panel's edges line up with the logo, the headings and the footer.
@@ -236,7 +242,7 @@ function Closing() {
           <h2 id="closing-heading" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{CLOSING.title}</h2>
           <p className="mt-3 text-lg text-muted-foreground">{CLOSING.body}</p>
         </div>
-        <Link to={CLOSING.cta.to} className={buttonVariants({ size: 'lg', className: 'group h-13 px-7' })}>
+        <Link to={getStarted} className={buttonVariants({ size: 'lg', className: 'group h-13 px-7' })}>
           {CLOSING.cta.label}
           <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
@@ -262,7 +268,9 @@ function Footer() {
         </div>
         <nav aria-label="Footer" className="flex gap-6 text-sm font-medium text-muted-foreground">
           <Link to="/login" className="rounded-sm hover:text-foreground">Log in</Link>
-          <Link to="/signup" className="rounded-sm hover:text-foreground">Get started</Link>
+          {/* Next to "Log in", the other way in (Kalam, 9 Dec 2026): not "Get started", which
+              goes to log-in too when nobody is logged in. */}
+          <Link to="/signup" className="rounded-sm hover:text-foreground">Create an account</Link>
         </nav>
       </div>
       <p className="border-t border-border/60 py-5 text-center text-xs text-muted-foreground">© {YEAR} {brand.name}</p>
