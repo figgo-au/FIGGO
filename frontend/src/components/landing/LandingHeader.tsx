@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, LogOut, Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -13,11 +13,16 @@ import type { Me } from '@/lib/getStarted'
 // (Kalam, 7 Nov). Who is logged in comes from the landing page (lib/useMe.ts), which shares
 // the answer with its own "Get started" buttons.
 
-const solidPill = buttonVariants()
-const outlinePill = buttonVariants({ variant: 'outline' })
+// The "FIGGO Pro" corners of the public pages (Kalam, 9 Dec), not the app's pills.
+const solidPill = buttonVariants({ className: 'rounded-lg' })
+const outlinePill = buttonVariants({ variant: 'outline', className: 'rounded-lg' })
 
 export function LandingHeader({ me, onLoggedOut }: { me: Me | null | undefined; onLoggedOut: () => void }) {
   const [open, setOpen] = useState(false)
+  // The page you're on is marked in the menu (the Loss Calculator's); a link to a section of
+  // the landing page ("/#faq") never is, since all of them share the address "/".
+  const { pathname } = useLocation()
+  const current = (to: string) => (to === pathname ? 'page' as const : undefined)
 
   async function logOut() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
@@ -43,14 +48,17 @@ export function LandingHeader({ me, onLoggedOut }: { me: Me | null | undefined; 
   )
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b bg-card/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link to="/" aria-label={`${brand.name} home`} className="rounded-md">
           <Logo size="large" />
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
-          {NAV.map(item => <a key={item.href} href={item.href} className="rounded-sm hover:text-foreground">{item.label}</a>)}
+          {NAV.map(item => (
+            <Link key={item.to} to={item.to} aria-current={current(item.to)}
+              className="rounded-sm hover:text-foreground aria-[current=page]:text-foreground">{item.label}</Link>
+          ))}
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">{account}</div>
@@ -62,11 +70,11 @@ export function LandingHeader({ me, onLoggedOut }: { me: Me | null | undefined; 
         </button>
       </div>
 
-      <div id="landing-menu" hidden={!open} className="border-t border-border/60 px-4 pb-5 md:hidden">
+      <div id="landing-menu" hidden={!open} className="border-t px-4 pb-5 md:hidden">
         <nav aria-label="Main" className="flex flex-col py-2">
           {NAV.map(item => (
-            <a key={item.href} href={item.href} onClick={() => setOpen(false)}
-              className="rounded-md px-2 py-3 font-medium text-foreground hover:bg-muted">{item.label}</a>
+            <Link key={item.to} to={item.to} onClick={() => setOpen(false)} aria-current={current(item.to)}
+              className="rounded-md px-2 py-3 font-medium text-foreground hover:bg-muted">{item.label}</Link>
           ))}
         </nav>
         <div className="flex flex-wrap items-center gap-3">{account}</div>

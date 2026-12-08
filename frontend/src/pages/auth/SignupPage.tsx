@@ -145,7 +145,7 @@ function CheckEmail({ result, email, onStartOver }:
   if (!result.confirm_email) {
     return (
       <AuthFrame title="Your account is ready" subtitle={result.message}>
-        <Link to="/login" className={buttonVariants({ size: 'lg', className: 'w-full' })}>Log in</Link>
+        <Link to="/login" className={buttonVariants({ size: 'lg', className: 'w-full rounded-lg' })}>Log in</Link>
       </AuthFrame>
     )
   }

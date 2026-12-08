@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
+import { LossCalculatorPage } from '@/pages/landing/LossCalculatorPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
 import { NewListingPage } from '@/pages/products/NewListingPage'
@@ -28,6 +29,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/loss-calculator" element={<LossCalculatorPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/setup" element={<SetupPage />} />

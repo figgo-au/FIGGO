@@ -107,6 +107,13 @@ def test_an_unknown_listings_page_is_a_404(client, built):
     assert client.get("/listings/abc/nope").status_code == 404
 
 
+# The Loss Calculator has its own public page (9 Dec 2026), opened straight from a link.
+def test_the_loss_calculator_page_is_served(client, built):
+    r = client.get("/loss-calculator")
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
 def test_an_unknown_page_is_a_404(client, built):
     assert client.get("/no-such-page").status_code == 404
 

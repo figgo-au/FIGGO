@@ -123,6 +123,30 @@
   color-scheme: dark;
 }
 
+/*
+  "FIGGO Pro" (Kalam, 9 Dec 2026: direction D of the design lab, a mix of A and B): Sadaf's
+  deep green, leaf and fig on crisp cool greys instead of cream, with tighter corners. For
+  now only the public pages wear it (the landing page puts .theme-pro on its outermost
+  element), so the app behind log-in keeps the theme above until it is rebuilt in this look;
+  then these values move to :root and this block goes. Light only, like every page outside
+  the app. Contrast, checked 9 Dec (4.5:1 is the minimum for text), on the page colour: text
+  16.5:1, muted text 5.7:1, green 9.1:1, leaf-ink 5.5:1, fig 6.7:1; white on green 9.8:1;
+  fig on fig-soft 6.0:1, leaf-ink on leaf-soft 5.2:1, muted text on muted 5.5:1.
+*/
+.theme-pro {
+  --background: #f6f7f8;
+  --foreground: #111a17;
+  --card: #ffffff;
+  --secondary: #f0f2f3;
+  --muted: #f0f2f3;
+  --muted-foreground: #5a6461;
+  --border: #e3e6e8;
+  --input: #d2d7da;
+  --leaf-soft: #e8f1ea;
+  --fig-soft: #f4e8ee;
+  --error-soft: #fdecea;
+}
+
 /* Soft glows drift slowly behind the hero and the green panels. */
 @keyframes drift {
   0%, 100% { transform: translate(0, 0) scale(1) }

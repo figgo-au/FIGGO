@@ -36,8 +36,8 @@ export function HeroPreview() {
         </div>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Fresh sourdough, out of the oven this morning. Come by before it's gone.</p>
         <div className="mt-3 flex gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"><Check className="size-3.5" /> Approve</span>
-          <span className="rounded-full border px-3 py-1 text-xs font-medium">Edit</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"><Check className="size-3.5" /> Approve</span>
+          <span className="rounded-md border px-3 py-1 text-xs font-medium">Edit</span>
         </div>
       </Card>
 
@@ -55,7 +55,7 @@ export function HeroPreview() {
 
 function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={`rounded-2xl border bg-card/95 p-4 shadow-lift backdrop-blur ${className ?? ''}`}>
+    <div className={`rounded-lg border bg-card/95 p-4 shadow-lift backdrop-blur ${className ?? ''}`}>
       {children}
     </div>
   )

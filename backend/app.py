@@ -1127,6 +1127,8 @@ def _app_built() -> bool:
 # Pages are listed rather than caught by a catch-all route, so a mistyped /api address is
 # still a 404 and not a web page. Each page the front end gains is added here.
 @app.get("/")
+# The Loss Calculator, public, on the website beside the landing page (9 Dec 2026).
+@app.get("/loss-calculator")
 @app.get("/signup")
 @app.get("/login")
 @app.get("/setup")
