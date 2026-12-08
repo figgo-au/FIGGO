@@ -11,7 +11,7 @@ describe('making progress', () => {
   })
 
   it('says what it is doing', () => {
-    expect(stepWords('video', 0)).toBe('Studying your product photos')
+    expect(stepWords('video', 0)).toBe('Studying your photos')
     expect(stepWords('video', 95)).toBe('Almost there')
     expect(stepWords('image', 50)).toBe('Getting the light right')
   })

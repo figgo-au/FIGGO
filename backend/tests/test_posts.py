@@ -209,7 +209,7 @@ def test_the_post_keeps_its_own_copy_of_the_photo(client, files, table):
 def test_without_listing_copy_there_is_no_caption_to_start_from(client, table, files):
     table.products[(WREN, PRODUCT)]["ai_enhanced_at"] = None
     r = make(client)
-    assert r.status_code == 409 and "listing copy" in r.json()["detail"]
+    assert r.status_code == 409 and "write-up" in r.json()["detail"]
     assert table.posts == {} and not any("/posts/" in p for p in files.files)
 
 

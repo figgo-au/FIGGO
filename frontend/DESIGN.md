@@ -112,7 +112,7 @@ Use these, in this order of preference. All paths are under `src/`.
 | `useBusiness()` | `components/app/useBusiness.ts` | The logged-in person's business, in any page inside the frame. Never fetch `/api/business` in a page. |
 | `NAV`, `APP_HOME` | `config/nav.ts` | The menu. A new screen in the menu is one line here; it appears in the sidebar and the bottom tab bar (past 5 entries, the tab bar's last tab becomes "More"). |
 | `PageHeader` | `components/app/page.tsx` | The top of every screen: optional back link and eyebrow, title, one line of intro, the main action on the right. |
-| `BackLink` | same | "← Products" above a detail or form screen (PageHeader's `back` uses it). |
+| `BackLink` | same | "← Listings" above a detail or form screen (PageHeader's `back` uses it). |
 | `Panel` | same | A white card section with an optional title, description and actions. Most of a screen is Panels. |
 | `IconTile` | same | The rounded icon square (leaf, or fig for attention). |
 | `EmptyState` | same | Nothing here yet: icon, title, one sentence, the one action that fills it. |
@@ -185,8 +185,8 @@ one or two words `text-leaf-ink` and `text-fig`, like the landing page's headlin
 
 | State | Show | Words |
 |---|---|---|
-| Loading | `Loading` with a label; placeholder cards if cards are coming | "Loading your products…": say what. Nothing else on the screen moves. |
-| Empty | `EmptyState` | Title "No products yet"; one sentence on what adding one does; the action. Never a blank screen. |
+| Loading | `Loading` with a label; placeholder cards if cards are coming | "Loading your listings…": say what. Nothing else on the screen moves. |
+| Empty | `EmptyState` | Title "No listings yet"; one sentence on what adding one does; the action. Never a blank screen. |
 | Failed to load | `Notice` with `onRetry` | The server's message if it has one; otherwise "Couldn't reach FIGGO. Check your internet connection and try again." |
 | An action failed | `Notice` next to the action | What failed and what to do. Keep what they typed. |
 | Working | the button's own label ("Saving…"), disabled | |
@@ -200,8 +200,12 @@ says exactly what will happen.
 ## 8. Words
 
 - **FIGGO** in capitals, always. Say "businesses in Australia", never "small businesses".
+- **Listing**, never "product", for what a business sells (a product or a service; Kalam,
+  8 Dec 2026). Its AI-written tagline, description and highlights are its **write-up**.
+  Only the screens changed: the code, the API (`/api/products`) and the `products` table
+  keep "product", and the pages moved to `/listings` (old `/products` links redirect).
 - Plain, warm, short. Write to the owner as "you". Australian spelling (colour, organise).
-- Buttons say what happens, in sentence case: "Add product", "Save changes", "Link
+- Buttons say what happens, in sentence case: "Add listing", "Save changes", "Link
   Instagram". Not "Submit" or "OK".
 - **No invented figures**: no price, percentage, count or result the business didn't give
   or the platform didn't report. Unknown is "—", never 0. Prices are shown exactly as the

@@ -15,20 +15,20 @@ import {
 } from '@/lib/listingChoices'
 import { photoUrl, type Product } from '@/lib/products'
 
-// Add product, in four steps (Nikhil, 2 Dec 2026):
-//   1. Product: name, category, price, photos, an optional description.
+// Add listing, in four steps (Nikhil, 2 Dec 2026):
+//   1. Basics: name, category, price, photos, an optional description.
 //   2. Pictures: the profile image, Instagram, Facebook; templates, a note, logo and name.
 //   3. Reel: make one or not; a style, a note, logo and name.
 //   4. Check: everything in words; save the choices.
-// /products/new is step 1 of a new product. Once it's saved, the steps continue at
-// /products/:id/create?step=..., which is also how a saved product gets (new) pictures and
+// /listings/new is step 1 of a new listing. Once it's saved, the steps continue at
+// /listings/:id/create?step=..., which is also how a saved product gets (new) pictures and
 // a reel. The step is in the address, so the phone's back button moves between steps, and
 // the choices are kept in the tab (lib/listingChoices.ts, "draft") until they are saved.
 
 const HEADINGS: Record<StepId, { title: string; description: string }> = {
-  basics: { title: 'Add a product', description: 'Start with the basics. Next, you’ll choose the pictures and a reel.' },
+  basics: { title: 'Add a listing', description: 'Start with the basics. Next, you’ll choose the pictures and a reel.' },
   pictures: { title: 'Pictures', description: 'Choose where you’ll use them. Pick a template for each, or let FIGGO choose.' },
-  reel: { title: REEL_NAME, description: 'A short video of your product, for Reels.' },
+  reel: { title: REEL_NAME, description: 'A short video of what you sell, for Reels.' },
   review: { title: 'Check your choices', description: 'Here’s everything you chose. Change anything before you save.' },
 }
 
@@ -82,9 +82,9 @@ function ListingWizard({ business, productId }: { business: Business; productId?
     stepper.current?.focus({ preventScroll: true })
   }, [step])
 
-  const back = productId ? { to: `/products/${productId}`, label: 'Back to the product' } : { to: '/products', label: 'Products' }
+  const back = productId ? { to: `/listings/${productId}`, label: 'Back to the listing' } : { to: '/listings', label: 'Listings' }
 
-  if (load.kind === 'loading') return <div className="mx-auto max-w-3xl"><Loading label="Loading the product…" /></div>
+  if (load.kind === 'loading') return <div className="mx-auto max-w-3xl"><Loading label="Loading the listing…" /></div>
   if (load.kind === 'failed') {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
@@ -108,7 +108,7 @@ function ListingWizard({ business, productId }: { business: Business; productId?
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader back={back} eyebrow={`Step ${at + 1} of ${STEPS.length}`}
-        title={step === 'basics' && product ? 'Your product' : HEADINGS[step].title}
+        title={step === 'basics' && product ? 'Your listing' : HEADINGS[step].title}
         description={HEADINGS[step].description} />
       <Stepper ref={stepper} current={step} canGo={!!product} onGo={go} />
 
@@ -119,9 +119,9 @@ function ListingWizard({ business, productId }: { business: Business; productId?
               setLoad({ kind: 'ready', product: saved, choices })
               go('pictures')
             } else {
-              // Continue at the product's own address; replace, so "back" never returns to
-              // an empty Add product form that would add it twice.
-              navigate(`/products/${saved.id}/create?step=pictures`, { replace: true, state: { product: saved } })
+              // Continue at the listing's own address; replace, so "back" never returns to
+              // an empty Add listing form that would add it twice.
+              navigate(`/listings/${saved.id}/create?step=pictures`, { replace: true, state: { product: saved } })
             }
           }} />
       )}
@@ -135,7 +135,7 @@ function ListingWizard({ business, productId }: { business: Business; productId?
         <ReviewStep product={product} choices={choices} onGo={go} onBack={goBack}
           onSaved={() => {
             clearDraft(product.id)
-            navigate(`/products/${product.id}`)
+            navigate(`/listings/${product.id}`)
           }} />
       )}
     </div>

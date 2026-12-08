@@ -16,8 +16,9 @@ history; it comes back into `main` piece by piece, one reviewed pull request at 
 Today the app has a home page (which checks that the server is up), sign-up, log in and
 out, business set-up (after the first login, name the business and say what kind it is:
 `/setup`), a Connections page for linking the business's Instagram
-(`/settings/connections`), and the Products tab (`/products`): add a product with photos,
-and let the AI write its listing, which the owner reviews and saves. Accounts are held by
+(`/settings/connections`), and the Listings tab (`/listings`, called Products until 8 Dec
+2026): add a listing with photos,
+and let the AI write its write-up, which the owner reviews and saves. Accounts are held by
 [Supabase](https://supabase.com/): we never store passwords. Features
 are added through pull requests, each tied to a Jira ticket.
 

@@ -9,8 +9,8 @@ export function percentDone(elapsed: number, expected: number): number {
   return Math.min(95, Math.round(85 + 10 * (1 - Math.exp(-(elapsed - expected) / expected))))
 }
 
-const PICTURE_STEPS = ['Studying your product photo', 'Setting the scene', 'Getting the light right', 'Adding the finishing touches', 'Almost there']
-const REEL_STEPS = ['Studying your product photos', 'Planning the camera move', 'Rendering the frames', 'Smoothing the motion', 'Adding the sound', 'Almost there']
+const PICTURE_STEPS = ['Studying your photo', 'Setting the scene', 'Getting the light right', 'Adding the finishing touches', 'Almost there']
+const REEL_STEPS = ['Studying your photos', 'Planning the camera move', 'Rendering the frames', 'Smoothing the motion', 'Adding the sound', 'Almost there']
 
 // What it's doing, in words, by how far along it is.
 export function stepWords(kind: 'image' | 'video', percent: number): string {

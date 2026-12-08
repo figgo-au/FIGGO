@@ -42,7 +42,7 @@ POST_STYLES = {
     "hero_poster": "Hero poster: the product big and bold, with its name",
     "sale_post": "Sale post: the owner's offer, front and centre (needs a real offer)",
     "lifestyle": "Lifestyle: in a scene that suits it",
-    "product_info": "Product info: the product with a few key points",
+    "product_info": "Key points: the product with a few key points",
     "new_arrival": "New arrival: tells people it has just arrived",
 }
 REEL_STYLES = {

@@ -12,10 +12,11 @@ import {
 } from '@/lib/listing'
 import type { Product } from '@/lib/products'
 
-// The product's listing copy (FIGG-11, scenarios 2 to 5). "Enhance with AI" gets a draft
-// written from the owner's own details and photos; if details are missing, the owner is
-// asked for them first (or can write it anyway). The draft is only ever saved after the
-// owner has reviewed it, and they can edit every word.
+// The listing's write-up (FIGG-11, scenarios 2 to 5; called its "listing" until 8 Dec 2026,
+// and still `listing` / ai_* in the code and API). "Enhance with AI" gets a draft written
+// from the owner's own details and photos; if details are missing, the owner is asked for
+// them first (or can write it anyway). The draft is only ever saved after the owner has
+// reviewed it, and they can edit every word.
 
 type Mode =
   | { kind: 'view' }
@@ -54,21 +55,21 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
       onSaved(await api<Product>(`/api/products/${product.id}/listing`, { method: 'PUT', json: listingPayload(draft) }))
       setMode({ kind: 'view' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The listing couldn’t be saved.')
+      setError(err instanceof Error ? err.message : 'The write-up couldn’t be saved.')
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Panel id="listing" title="Listing">
+    <Panel id="write-up" title="Write-up">
       <div className="space-y-4">
       {error && <Notice>{error}</Notice>}
 
       {mode.kind === 'view' && !saved && (
         <>
           <p className="text-sm text-muted-foreground">
-            Let the AI write a polished listing from your details and photos. It only uses what
+            Let the AI write a polished write-up from your details and photos. It only uses what
             you’ve told us, and you check it before anything is saved.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -87,7 +88,7 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
           <div className="flex flex-wrap gap-2">
             <Button variant="outline"
               onClick={() => setMode({ kind: 'editing', draft: saved, missing: [], fromAi: false })}>
-              Edit listing
+              Edit write-up
             </Button>
             <Button variant="outline" onClick={() => void write(false)}>
               <Sparkles aria-hidden />Write it again with AI
@@ -99,13 +100,13 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
       {mode.kind === 'writing' && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
-          Writing your listing. This can take up to a minute.
+          Writing it now. This can take up to a minute.
         </p>
       )}
 
       {mode.kind === 'missing' && (
         <div className="space-y-3">
-          <p className="text-sm">To write a good listing, a few more details would help:</p>
+          <p className="text-sm">To write a good write-up, a few more details would help:</p>
           <ul className="space-y-2">
             {mode.missing.map((m, i) => (
               <li key={i} className="rounded-2xl bg-muted px-4 py-2.5 text-sm">
@@ -115,7 +116,7 @@ export function ProductListing({ product, onSaved }: { product: Product; onSaved
           </ul>
           <p className="text-sm text-muted-foreground">Everything you’ve entered is kept.</p>
           <div className="flex flex-wrap gap-2">
-            <Link to={`/products/${product.id}/edit`} className={buttonVariants()}>
+            <Link to={`/listings/${product.id}/edit`} className={buttonVariants()}>
               Add these details
             </Link>
             <Button variant="outline" onClick={() => void write(true)}>Write it anyway</Button>
@@ -161,7 +162,7 @@ function ListingEditor({ initial, missing, fromAi, saving, onSave, onCancel }: {
     <div className="space-y-4">
       {fromAi && (
         <Notice tone="attention" icon={Sparkles}>
-          Check it before saving: the AI only used what you told us, but you know your product best.
+          Check it before saving: the AI only used what you told us, but you know your business best.
           Change anything you like.
         </Notice>
       )}
@@ -202,7 +203,7 @@ function ListingEditor({ initial, missing, fromAi, saving, onSave, onCancel }: {
       <div className="flex flex-wrap gap-2">
         <Button disabled={saving || !(draft.tagline.trim() || draft.description.trim())}
           onClick={() => onSave(draft)}>
-          {saving ? 'Saving…' : 'Save listing'}
+          {saving ? 'Saving…' : 'Save write-up'}
         </Button>
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>

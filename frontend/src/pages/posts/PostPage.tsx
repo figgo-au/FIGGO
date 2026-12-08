@@ -92,8 +92,8 @@ function PostView({ id }: { id: string }) {
           <span className="flex flex-wrap items-center gap-2">
             <Pill tone={status.tone}>{status.label}</Pill>
             <span className="text-sm">Made {shortDate(post.created_at)}</span>
-            <Link to={`/products/${post.product_id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-              Open the product
+            <Link to={`/listings/${post.product_id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              Open the listing
             </Link>
           </span>
         } />

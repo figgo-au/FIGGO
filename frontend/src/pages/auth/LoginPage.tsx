@@ -54,7 +54,7 @@ export function LoginPage() {
         window.location.assign(next)
         return
       }
-      navigate(business === null ? '/setup' : '/products', { replace: true })
+      navigate(business === null ? '/setup' : '/listings', { replace: true })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)

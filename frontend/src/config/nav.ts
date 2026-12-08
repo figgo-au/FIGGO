@@ -1,4 +1,4 @@
-import { ChartColumn, Link2, Megaphone, Package, type LucideIcon } from 'lucide-react'
+import { ChartColumn, Link2, Megaphone, Tag, type LucideIcon } from 'lucide-react'
 
 // The app's menu (the desktop sidebar, and the bottom tab bar on phones and tablets, which
 // shows the entries without their groups). A new screen that belongs in the menu
@@ -14,7 +14,7 @@ export type NavGroup = { title?: string; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
   { items: [
-    { to: '/products', label: 'Products', icon: Package },
+    { to: '/listings', label: 'Listings', icon: Tag },
     { to: '/posts', label: 'Posts', icon: Megaphone },
     { to: '/insights', label: 'Insights', icon: ChartColumn },
   ] },
@@ -24,7 +24,7 @@ export const NAV: NavGroup[] = [
 ]
 
 // Where logging in lands, and the landing page's way back into the app.
-export const APP_HOME = '/products'
+export const APP_HOME = '/listings'
 
 // The logo inside the app goes to the landing page (Kalam, 28 Nov), like the logo on every
 // other page. Logged in, the landing page's header offers the way back into the app.

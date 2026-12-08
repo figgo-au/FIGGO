@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ImageOff, Package, Plus } from 'lucide-react'
+import { ImageOff, Plus, Tag } from 'lucide-react'
 import { EmptyState, Loading, Notice, PageHeader } from '@/components/app/page'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Pill } from '@/components/ui/pill'
@@ -8,7 +8,8 @@ import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
 import { AVAILABILITY_TONE, availabilityLabel, type Product } from '@/lib/products'
 
-// The Products tab (FIGG-11): the business's catalogue, newest first.
+// The Listings tab (FIGG-11; called Products until 8 Dec 2026): what the business sells,
+// products or services, newest first.
 
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; products: Product[] }
 
@@ -30,24 +31,24 @@ function ProductList() {
   }, [])
 
   const addButton = (
-    <Link to="/products/new" className={buttonVariants()}>
-      <Plus aria-hidden="true" />Add product
+    <Link to="/listings/new" className={buttonVariants()}>
+      <Plus aria-hidden="true" />Add listing
     </Link>
   )
   const hasProducts = load.kind === 'ready' && load.products.length > 0
 
   return (
     <>
-      <PageHeader title="Products"
-        description={`What you sell. ${brand.name} writes each one's listing from the details you give it.`}
+      <PageHeader title="Listings"
+        description={`What you sell, products or services. ${brand.name} writes each one's write-up from the details you give it.`}
         actions={hasProducts && addButton} />
 
-      {load.kind === 'loading' && <Loading label="Loading your products…" cards={3} />}
+      {load.kind === 'loading' && <Loading label="Loading your listings…" cards={3} />}
       {load.kind === 'failed' && <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>}
 
       {load.kind === 'ready' && load.products.length === 0 && (
-        <EmptyState icon={Package} title="No products yet" action={addButton}>
-          Add what you sell. {brand.name} can then polish the listing and post it for you.
+        <EmptyState icon={Tag} title="No listings yet" action={addButton}>
+          Add what you sell. {brand.name} can then polish the write-up and post it for you.
         </EmptyState>
       )}
 
@@ -64,7 +65,7 @@ function ProductCard({ product }: { product: Product }) {
   const photo = product.photos?.[0]
   const availability = availabilityLabel(product.availability)
   return (
-    <Link to={`/products/${product.id}`}
+    <Link to={`/listings/${product.id}`}
       className="group flex h-full items-center gap-4 overflow-hidden rounded-3xl border bg-card p-3 shadow-soft transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block sm:p-0 sm:hover:-translate-y-1">
       {/* Phones: a small square photo beside the words. Wider: the photo across the top. */}
       {/* The whole photo, centred, whatever its shape: a soft blurred copy fills the space

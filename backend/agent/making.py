@@ -107,12 +107,12 @@ def _ready_to_make(business: dict, product_id: str) -> tuple[dict, list[str]]:
     business_id = business["id"]
     product = products.get(business_id, product_id)
     if product is None:
-        raise MakingError("nothing_waiting", "There's nothing waiting to be made for this product.")
+        raise MakingError("nothing_waiting", "There's nothing waiting to be made for this listing.")
     if not storage.is_configured():
         raise MakingError("not_configured", "File storage isn't set up on this server yet.")
     paths = photos.paths_for(business_id, product_id)
     if not paths:
-        raise MakingError("no_photo", "Add a photo of the product first: everything is made from it.")
+        raise MakingError("no_photo", "Add a photo of it first: everything is made from it.")
     try:
         makers.get_makers()
     except makers.MakerUnavailable as exc:
@@ -126,7 +126,7 @@ def _checked(business: dict, product_id: str) -> tuple[dict, dict, list[str]]:
     product, paths = _ready_to_make(business, product_id)
     request = _waiting(business["id"], product_id)
     if request is None:
-        raise MakingError("nothing_waiting", "There's nothing waiting to be made for this product.")
+        raise MakingError("nothing_waiting", "There's nothing waiting to be made for this listing.")
     return request, product, paths
 
 

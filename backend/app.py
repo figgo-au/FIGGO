@@ -493,7 +493,7 @@ class ProductIn(BaseModel):
         return [f for f in value if f.value]
 
 
-NO_SUCH_PRODUCT = "That product doesn't exist, or isn't yours."
+NO_SUCH_PRODUCT = "That listing doesn't exist, or isn't yours."
 
 
 def _with_photos(business_id: str, items: list[dict]) -> list[dict]:
@@ -538,7 +538,7 @@ def delete_product(product_id: uuid.UUID, business_id: Business) -> dict:
     if paths is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     if paths == products.BUSY:
-        raise HTTPException(409, "Something is being made or posted for this product right now. "
+        raise HTTPException(409, "Something is being made or posted for this listing right now. "
                                  "Try again when it's finished.")
     if storage.is_configured():
         for path in paths:
@@ -648,10 +648,10 @@ def remove_photo(product_id: uuid.UUID, photo_id: uuid.UUID, business_id: Busine
 ENHANCE_FAILED = {
     "not_configured": (503, "AI enhancement isn't set up on this server yet."),
     "unavailable": (502, "The AI couldn't write this just now. Please try again in a minute."),
-    "declined": (422, "The AI declined to write this listing. Try rewording the details, "
-                      "or write the listing yourself."),
+    "declined": (422, "The AI declined to write this. Try rewording the details, "
+                      "or write it yourself."),
     "unsafe": (422, "The AI kept adding things you didn't tell us, so we didn't show its "
-                    "draft. Add more details and try again, or write the listing yourself."),
+                    "draft. Add more details and try again, or write it yourself."),
 }
 
 
@@ -738,7 +738,7 @@ def cancel_listing_request(product_id: uuid.UUID, business_id: Business) -> dict
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
     if not listing_requests.discard_waiting(business_id, str(product_id)):
-        raise HTTPException(404, "There's no plan waiting for this product.")
+        raise HTTPException(404, "There's no plan waiting for this listing.")
     return {"ok": True}
 
 
@@ -967,10 +967,10 @@ def make_post(product_id: uuid.UUID, body: PostIn, business_id: Business) -> dic
     try:
         post = posts.make_draft(business_id, product, body.media.kind, str(body.media.id))
     except posts.NoListingCopy as exc:
-        raise HTTPException(409, "Save this product's listing copy first: it becomes the post's "
+        raise HTTPException(409, "Save this listing's write-up first: it becomes the post's "
                                  "caption.") from exc
     except posts.NoSuchMedia as exc:
-        raise HTTPException(404, "That picture doesn't exist, or isn't this product's.") from exc
+        raise HTTPException(404, "That picture doesn't exist, or isn't this listing's.") from exc
     except storage.StorageError as exc:
         log.error("copying media into a new post failed: %s", exc)
         raise HTTPException(502, "We couldn't copy the picture just now. Please try again.") from exc
@@ -1004,7 +1004,7 @@ def edit_post(post_id: uuid.UUID, body: CaptionIn, business_id: Business) -> dic
     if post is None:
         _post_or_404(business_id, post_id)
         raise HTTPException(409, "This post is approved, so its caption can't change. Make a new "
-                                 "post from the product to change it.")
+                                 "post from the listing to change it.")
     return _shown_post(business_id, post)
 
 
@@ -1137,6 +1137,14 @@ def _app_built() -> bool:
 @app.get("/products/{product_id}/edit")
 @app.get("/products/{product_id}/create")
 @app.get("/products/{product_id}/posts/new")
+# "Products" are "Listings" on screen from 8 Dec 2026. The /products pages above stay, so
+# old links still open the app, which then moves them to /listings.
+@app.get("/listings")
+@app.get("/listings/new")
+@app.get("/listings/{product_id}")
+@app.get("/listings/{product_id}/edit")
+@app.get("/listings/{product_id}/create")
+@app.get("/listings/{product_id}/posts/new")
 @app.get("/posts")
 @app.get("/posts/{post_id}")
 @app.get("/insights")

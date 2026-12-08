@@ -13,7 +13,7 @@ import { Pill } from '@/components/ui/pill'
 import { api } from '@/lib/api'
 import { AVAILABILITY_TONE, availabilityLabel, type Product } from '@/lib/products'
 
-// One product (/products/:id): everything the owner entered, and what to do next with it.
+// One listing (/listings/:id): everything the owner entered, and what to do next with it.
 
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; product: Product }
 
@@ -39,11 +39,11 @@ function ProductDetails({ id }: { id: string }) {
     return () => controller.abort()
   }, [id])
 
-  if (load.kind === 'loading') return <Loading label="Loading the product…" />
+  if (load.kind === 'loading') return <Loading label="Loading the listing…" />
   if (load.kind === 'failed') {
     return (
       <div className="space-y-5">
-        <BackLink to="/products">Products</BackLink>
+        <BackLink to="/listings">Listings</BackLink>
         <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>
       </div>
     )
@@ -53,7 +53,7 @@ function ProductDetails({ id }: { id: string }) {
   const availability = availabilityLabel(p.availability)
   return (
     <article className="mx-auto max-w-3xl">
-      <PageHeader back={{ to: '/products', label: 'Products' }} eyebrow={p.category} title={p.name}
+      <PageHeader back={{ to: '/listings', label: 'Listings' }} eyebrow={p.category} title={p.name}
         description={(p.price_text || availability) && (
           <span className="flex flex-wrap items-center gap-2">
             {p.price_text && <span className="font-medium text-foreground">{p.price_text}</span>}
@@ -61,7 +61,7 @@ function ProductDetails({ id }: { id: string }) {
           </span>
         )}
         actions={
-          <Link to={`/products/${p.id}/edit`} className={buttonVariants({ variant: 'outline' })}>
+          <Link to={`/listings/${p.id}/edit`} className={buttonVariants({ variant: 'outline' })}>
             <Pencil aria-hidden="true" />Edit
           </Link>
         } />

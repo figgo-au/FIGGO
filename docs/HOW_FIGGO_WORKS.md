@@ -70,7 +70,7 @@ On a product's page:
 1. **Plan with FIGGO (the chat).** You say what you want ("Christmas on Instagram"). The
    assistant reads the product (`get_context`), asks a question or two, then saves a plan
    (`save_request`). A card in the chat shows exactly what it saved. It **can't** make,
-   approve or post anything. You can also skip the chat and choose with the **Add product**
+   approve or post anything. You can also skip the chat and choose with the **Add listing**
    steps: both save the same plan.
 2. **Write the prompts (free).** In **Pictures and reel**, FIGGO writes the prompt for each
    picture and the reel. It searches our prompt library for the closest examples, then the

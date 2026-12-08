@@ -49,7 +49,7 @@ function Account() {
         {business === null && <> · <Link to="/setup" className="font-medium text-brand underline-offset-4 hover:underline">Set up your business</Link></>}
       </p>
       <div className="flex gap-2">
-        {business && <Link to="/products" className={buttonVariants({ className: 'h-9 px-3' })}>Open {brand.name}</Link>}
+        {business && <Link to="/listings" className={buttonVariants({ className: 'h-9 px-3' })}>Open {brand.name}</Link>}
         <button type="button" onClick={() => void logOut()}
           className={buttonVariants({ variant: 'outline', className: 'h-9 px-3' })}>
           Log out

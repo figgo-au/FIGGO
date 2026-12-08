@@ -28,7 +28,7 @@ export function SetupPage() {
   useEffect(() => {
     const controller = new AbortController()
     myBusiness(controller.signal)
-      .then(business => { if (business) navigate('/products', { replace: true }) })
+      .then(business => { if (business) navigate('/listings', { replace: true }) })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 401) navigate('/login', { replace: true })
       })
@@ -48,9 +48,9 @@ export function SetupPage() {
     setBusy(true)
     try {
       await api('/api/business', { method: 'POST', json: { name: values.name.trim(), category: values.category } })
-      navigate('/products', { replace: true })
+      navigate('/listings', { replace: true })
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) return navigate('/products', { replace: true })
+      if (err instanceof ApiError && err.status === 409) return navigate('/listings', { replace: true })
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)
     } finally {

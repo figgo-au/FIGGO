@@ -43,20 +43,20 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
   return (
     <>
     <form onSubmit={submit} noValidate className="space-y-6">
-      <Panel title={`Make a ${REEL_NAME.toLowerCase()}?`} description="A short video of your product, with sound, for Reels on Instagram and Facebook.">
+      <Panel title={`Make a ${REEL_NAME.toLowerCase()}?`} description="A short video of what you sell, with sound, for Reels on Instagram and Facebook.">
         <ul className="grid gap-3 sm:grid-cols-2">
           <li>
             <OptionCard type="radio" name="reel" checked={reel.on} onChange={() => setReel({ on: true })}>
               <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-leaf-soft text-leaf-ink"><Clapperboard className="size-5" /></span>
               <span className="mt-3 pr-6 font-display font-semibold">Yes, make a reel</span>
-              <span className="mt-1 text-sm text-muted-foreground">Made from your photo, so it shows your real product.</span>
+              <span className="mt-1 text-sm text-muted-foreground">Made from your photo, so it shows the real thing.</span>
             </OptionCard>
           </li>
           <li>
             <OptionCard type="radio" name="reel" checked={!reel.on} onChange={() => setReel({ on: false })}>
               <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-muted text-muted-foreground"><Ban className="size-5" /></span>
               <span className="mt-3 pr-6 font-display font-semibold">No reel this time</span>
-              <span className="mt-1 text-sm text-muted-foreground">You can make one later from the product’s page.</span>
+              <span className="mt-1 text-sm text-muted-foreground">You can make one later from the listing’s page.</span>
             </OptionCard>
           </li>
         </ul>
@@ -75,7 +75,7 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
                   <span className="grid aspect-[9/16] w-full place-items-center rounded-xl bg-leaf-soft text-leaf-ink">
                     <Sparkles aria-hidden="true" className="size-8" />
                   </span>
-                  <CardWords name="Let FIGGO choose" blurb="The movement that suits your product best." chosen={reel.template === null} />
+                  <CardWords name="Let FIGGO choose" blurb="The movement that suits it best." chosen={reel.template === null} />
                 </button>
               </li>
               {REEL_TEMPLATES.map(t => (
@@ -89,7 +89,7 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
           <Panel title="Anything else? (optional)">
             <div className="space-y-5">
               <FormField id="note-reel" label="Anything you’d like in the reel?" error={shown('note_reel')}
-                hint="A mood, a setting, how it should feel. FIGGO always shows your product as it really is.">
+                hint="A mood, a setting, how it should feel. FIGGO always shows what you sell as it really is.">
                 <textarea id="note-reel" value={reel.note} onChange={e => setReel({ note: e.target.value })}
                   placeholder="For example: calm and slow, ending on the label." className={cn(textareaClass, 'min-h-20')}
                   aria-invalid={!!shown('note_reel')} aria-describedby={describedBy('note-reel', shown('note_reel'), 'hint')} />

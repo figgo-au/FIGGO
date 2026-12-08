@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
 
-// The end of a product's page: delete it, after saying plainly what goes with it.
+// The end of a listing's page: delete it, after saying plainly what goes with it.
 //   DELETE /api/products/{id}    refused (409) while something is being made or posted
 
 export function DeleteProduct({ productId, name }: { productId: string; name: string }) {
@@ -19,20 +19,20 @@ export function DeleteProduct({ productId, name }: { productId: string; name: st
     setBusy(true)
     setError(null)
     api(`/api/products/${productId}`, { method: 'DELETE' })
-      .then(() => navigate('/products', { replace: true }))
+      .then(() => navigate('/listings', { replace: true }))
       .catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : 'That product couldn’t be deleted.')
+        setError(e instanceof Error ? e.message : 'That listing couldn’t be deleted.')
         setBusy(false)
       })
   }
 
   return (
-    <Panel title="Delete this product" id="delete">
+    <Panel title="Delete this listing" id="delete">
       {!asking ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">Remove {name} and everything made for it from {brand.name}.</p>
           <Button type="button" variant="destructive" onClick={() => setAsking(true)}>
-            <Trash2 aria-hidden="true" />Delete product
+            <Trash2 aria-hidden="true" />Delete listing
           </Button>
         </div>
       ) : (

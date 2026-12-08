@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Megaphone, Package } from 'lucide-react'
+import { Megaphone, Tag } from 'lucide-react'
 import { EmptyState, Loading, Notice, PageHeader } from '@/components/app/page'
 import { PostRow } from '@/components/posts/PostRow'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -34,20 +34,20 @@ export function PostsPage() {
   }, [])
 
   const toProducts = (
-    <Link to="/products" className={buttonVariants()}><Package aria-hidden="true" />Choose a product</Link>
+    <Link to="/listings" className={buttonVariants()}><Tag aria-hidden="true" />Choose a listing</Link>
   )
 
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Posts"
-        description="Posts made from your products. Nothing goes out until you approve it and choose where." />
+        description="Posts made from your listings. Nothing goes out until you approve it and choose where." />
 
       {load.kind === 'loading' && <Loading label="Loading your posts…" />}
       {load.kind === 'failed' && <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>}
 
       {load.kind === 'ready' && load.posts.length === 0 && (
         <EmptyState icon={Megaphone} title="No posts yet" action={toProducts}>
-          Open a product and choose Make a post. Its listing becomes the caption, and you pick the picture.
+          Open a listing and choose Make a post. Its write-up becomes the caption, and you pick the picture.
         </EmptyState>
       )}
 

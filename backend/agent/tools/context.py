@@ -63,5 +63,5 @@ GET_CONTEXT = Tool(
         "owner says they changed the product."),
     parameters=NO_INPUT,
     run=get_context,
-    status="Reading your product…",
+    status="Reading your listing…",
 )

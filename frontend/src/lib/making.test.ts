@@ -15,10 +15,10 @@ const credits = (pictures: number, seconds: number): Credits => ({
 
 describe('making', () => {
   it('names each piece in words', () => {
-    expect(pieceName('profile', 'Product reel')).toBe('Profile image')
-    expect(pieceName('instagram-2', 'Product reel')).toBe('Instagram picture 2')
-    expect(pieceName('facebook-1', 'Product reel')).toBe('Facebook picture 1')
-    expect(pieceName('reel', 'Product reel')).toBe('Product reel')
+    expect(pieceName('profile', 'Reel')).toBe('Profile image')
+    expect(pieceName('instagram-2', 'Reel')).toBe('Instagram picture 2')
+    expect(pieceName('facebook-1', 'Reel')).toBe('Facebook picture 1')
+    expect(pieceName('reel', 'Reel')).toBe('Reel')
   })
 
   it('has a tile shape for every shape the tools make', () => {

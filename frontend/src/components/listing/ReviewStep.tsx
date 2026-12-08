@@ -49,7 +49,7 @@ export function ReviewStep({ product, choices, onGo, onSaved, onBack }: {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
-      <Panel title="Your product" actions={change('basics', 'the product’s details')}>
+      <Panel title="Your listing" actions={change('basics', 'the listing’s details')}>
         <div className="flex items-center gap-4">
           {cover && <img src={photoUrl(product.id, cover.id)} alt="" className="size-20 shrink-0 rounded-2xl border object-cover" />}
           <div className="min-w-0">
@@ -76,7 +76,7 @@ export function ReviewStep({ product, choices, onGo, onSaved, onBack }: {
       {!MAKING_IS_ON && (
         <Notice tone="attention" icon={Clock} title="Making them is coming next">
           {brand.name} can’t make the pictures and reels yet. Save your choices now and they’re kept with the
-          product, ready for when it can: you won’t need to choose again.
+          listing, ready for when it can: you won’t need to choose again.
         </Notice>
       )}
 
@@ -99,7 +99,7 @@ export function ReviewStep({ product, choices, onGo, onSaved, onBack }: {
 
       {MAKING_IS_ON && (
         <p className="text-sm text-muted-foreground">
-          Next, on your product’s page, you’ll read the prompt for each one and choose which to make.
+          Next, on your listing’s page, you’ll read the prompt for each one and choose which to make.
           Making all of them uses {creditWords(creditsFor(choices))} from your monthly credits.
         </p>
       )}

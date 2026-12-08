@@ -89,6 +89,24 @@ def test_an_unknown_insights_page_is_a_404(client, built):
     assert client.get("/insights/tiktok").status_code == 404
 
 
+# "Products" became "Listings" on screen (8 Dec 2026). The new addresses open the app, and
+# so do the old ones, so links saved before then still work (the app moves them along).
+@pytest.mark.parametrize("path", [
+    "/listings", "/listings/new", "/listings/abc", "/listings/abc/edit", "/listings/abc/create",
+    "/listings/abc/posts/new",
+    "/products", "/products/new", "/products/abc", "/products/abc/edit", "/products/abc/create",
+    "/products/abc/posts/new",
+])
+def test_the_listings_pages_are_served_at_the_new_and_old_addresses(client, built, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
+def test_an_unknown_listings_page_is_a_404(client, built):
+    assert client.get("/listings/abc/nope").status_code == 404
+
+
 def test_an_unknown_page_is_a_404(client, built):
     assert client.get("/no-such-page").status_code == 404
 
