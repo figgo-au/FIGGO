@@ -6,10 +6,9 @@ import { brand } from '@/config/brand'
 import { NAV } from '@/content/landing'
 import type { Me } from '@/lib/getStarted'
 
-// The frame of the public website's pages (the landing page, the Loss Calculator): the
-// "FIGGO Pro" colours (.theme-pro in index.css), a skip link, the header, the page, and
-// the footer in columns, as on the old branch (v1/frontend/src/pages/marketing/
-// MarketingLayout.tsx). Who is logged in is asked by the page (lib/useMe.ts), which shares
+// The frame of the public website's pages (the landing page, the Loss Calculator): a skip
+// link, the header, the page, and the footer in columns, as on the old branch
+// (v1/frontend/src/pages/marketing/MarketingLayout.tsx). Who is logged in is asked by the page (lib/useMe.ts), which shares
 // the answer with its own "Get started" buttons.
 
 const YEAR = new Date().getFullYear()     // once, when the page loads, not on every render
@@ -18,7 +17,7 @@ export function PublicPage({ me, onLoggedOut, children }:
   { me: Me | null | undefined; onLoggedOut: () => void; children: ReactNode }) {
   useScrollToSection()
   return (
-    <div className="theme-pro min-h-dvh bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <a href="#main" className="sr-only rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
         Skip to content
       </a>

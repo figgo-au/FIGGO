@@ -45,7 +45,7 @@ export function LossCalculatorPage() {
               How it works
             </Link>
             <Link to={getStartedTo(me)}
-              className={buttonVariants({ size: 'lg', className: 'group rounded-lg bg-card text-primary hover:bg-card/90 focus-visible:outline-card' })}>
+              className={buttonVariants({ size: 'lg', className: 'group bg-card text-primary hover:bg-card/90 focus-visible:outline-card' })}>
               {CLOSING.cta.label}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>

@@ -22,8 +22,7 @@ const aud = (n: number | null) => (n == null ? '—' : n.toLocaleString('en-AU',
 const audExact = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD', minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })
 const hrs = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('en-AU')} h`)
 const figure = (n: number) => n.toLocaleString('en-AU', { maximumFractionDigits: 2 })
-// Buttons on the public pages have the "FIGGO Pro" corners, not the app's pills (index.css).
-const btn = (variant: 'outline' | 'ghost') => buttonVariants({ variant, size: 'sm', className: 'rounded-md' })
+const btn = (variant: 'outline' | 'ghost') => buttonVariants({ variant, size: 'sm' })
 
 export function LossCalculator() {
   const [f, setF] = useState<LossInputs>(EMPTY)
@@ -118,7 +117,7 @@ function Field({ id, label, hint, value, onChange, prefix, suffix }: {
       <div className="relative">
         {prefix && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">{prefix}</span>}
         <Input id={id} inputMode="decimal" autoComplete="off" value={value} onChange={e => onChange(e.target.value)}
-          aria-describedby={hint ? `${id}-hint` : undefined} className={cn('rounded-md', prefix && 'pl-7', suffix && 'pr-16')} />
+          aria-describedby={hint ? `${id}-hint` : undefined} className={cn(prefix && 'pl-7', suffix && 'pr-16')} />
         {suffix && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">{suffix}</span>}
       </div>
       {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}

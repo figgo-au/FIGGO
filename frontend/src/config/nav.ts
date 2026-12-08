@@ -5,17 +5,19 @@ import { ChartColumn, Link2, Megaphone, Tag, type LucideIcon } from 'lucide-reac
 // adds one line here and nothing else (DESIGN.md, "Adding a screen"). Only screens that
 // work are listed: no "coming soon" entries.
 //
-// Groups follow how an owner thinks about the week (the old branch's menu): the people
-// getting in touch, the marketing going out, how it's working, then settings. A group
-// with no title sits at the top.
+// Groups follow how an owner thinks about the week (the old branch's menu; the design lab's
+// FIGGO Pro menu, 9 Dec 2026): what they sell and post, how it's doing, then settings. A
+// group with no title sits at the top.
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type NavGroup = { title?: string; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
-  { items: [
+  { title: 'Content', items: [
     { to: '/listings', label: 'Listings', icon: Tag },
     { to: '/posts', label: 'Posts', icon: Megaphone },
+  ] },
+  { title: 'Results', items: [
     { to: '/insights', label: 'Insights', icon: ChartColumn },
   ] },
   { title: 'Settings', items: [

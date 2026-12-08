@@ -16,7 +16,7 @@ import {
 } from '@/content/landing'
 
 // The landing page at "/", in the "FIGGO Pro" look (Kalam, 9 Dec 2026: direction D of the
-// design lab; its colours are .theme-pro in index.css). The words are in content/landing.ts;
+// design lab; index.css). The words are in content/landing.ts;
 // this file only lays them out. The structure follows the old branch's landing page
 // (v1/frontend/src/pages/marketing/LandingPage.tsx): hero, who it's for, how it works as
 // alternating rows with a picture each, features, a panel pointing to the Loss Calculator
@@ -29,9 +29,8 @@ const FEATURE_ICON: Record<string, LucideIcon> = {
 const TRUST_ICON = [BadgeCheck, ShieldCheck, Check]
 const STEP_ART = [ProfileArt, DraftArt, ApproveArt]
 
-// Buttons on the public pages have the "FIGGO Pro" corners, not the app's pills.
 const button = (variant: 'default' | 'outline' = 'default') =>
-  buttonVariants({ variant, size: 'lg', className: 'group rounded-lg' })
+  buttonVariants({ variant, size: 'lg', className: 'group' })
 
 export function LandingPage() {
   // Asked once, shared by the header and the hero's and closing panel's "Get started"

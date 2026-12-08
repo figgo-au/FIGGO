@@ -9,10 +9,10 @@
   file. The rules for using them (which colour for what, and what each must never be used
   for) are in frontend/DESIGN.md.
 
-  The theme is Sadaf's FIGGO brand sheet (1 Nov 2026): deep green, leaf, fig, blush and
-  cream; Poppins for headings, Inter for everything else. It was on the landing and insights
-  pages only (.theme-figgo); from 7 Nov it is the whole app's (Kalam), and the old
-  "Royal & gold" palette is gone.
+  The theme is "FIGGO Pro" (Kalam, 9 Dec 2026: direction D of the design lab, a mix of its
+  A and B): Sadaf's brand sheet (1 Nov 2026) for the brand colours (deep green, leaf, fig)
+  and type (Poppins for page titles, Inter for everything else), on crisp cool greys instead
+  of cream, with tighter corners and flatter cards. It replaced the cream theme everywhere.
 */
 
 @theme inline {
@@ -47,104 +47,96 @@
   --color-ok: var(--leaf-ink);
 }
 
-/* Shadows tinted with the deep green, so cards sit on the cream instead of looking grey. */
+/*
+  Shadows: faint and neutral. Cards are set apart by their border; a shadow only lifts what
+  floats (a menu, a sheet, a picture standing in front of another).
+
+  Corners: FIGGO Pro's are tight (cards 8px, controls 6-8px). Tailwind's three largest
+  steps are tightened here too, so screens written for the rounder cream theme (rounded-2xl,
+  -3xl, -4xl) follow without each being edited; new code uses rounded-md (controls),
+  rounded-lg (cards) and rounded-xl (large panels) directly.
+*/
 @theme {
-  --shadow-soft: 0 1px 2px rgb(14 77 60 / 0.05), 0 12px 32px -18px rgb(14 77 60 / 0.25);
-  --shadow-lift: 0 1px 2px rgb(14 77 60 / 0.05), 0 18px 40px -18px rgb(14 77 60 / 0.35);
+  --shadow-soft: 0 1px 2px rgb(17 26 23 / 0.04);
+  --shadow-lift: 0 1px 2px rgb(17 26 23 / 0.05), 0 10px 28px -14px rgb(17 26 23 / 0.22);
+
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
+  --radius-4xl: 0.875rem;
 }
 
 /*
-  Contrast, checked 7 Nov (4.5:1 is the minimum for text): text 15:1, muted text 5.9:1 on
-  cream, leaf-ink 5.6:1, fig 6.8:1, white on green 9.8:1, white at 70% on green 5.7:1. Leaf
-  itself is 2.6:1 on cream and 3.6:1 on green: shapes and icons only, never text.
+  Contrast, checked 9 Dec (4.5:1 is the minimum for text), on the page colour: text 16.5:1,
+  muted text 5.7:1, green 9.1:1, leaf-ink 5.5:1, fig 6.7:1, red 6.1:1; white on green 9.8:1;
+  fig on fig-soft 6.0:1, leaf-ink on leaf-soft 5.2:1, red on error-soft 5.7:1, muted text on
+  muted 5.5:1. Leaf itself is for shapes and icons only, never text.
 */
 :root {
+  /* The brand's own colours, from Sadaf's sheet: for the few places that need the brand
+     colour in any theme (the demo video's captions, the business initial). */
   --figgo-green: #0e4d3c;
   --figgo-leaf: #78a77a;
   --figgo-fig: #8a3b6a;
   --figgo-blush: #e8d5db;
   --figgo-cream: #faf8f4;
 
-  --background: var(--figgo-cream);
-  --foreground: #12261f;
+  --background: #f6f7f8;
+  --foreground: #111a17;
   --card: #ffffff;
   --primary: var(--figgo-green);
   --primary-foreground: #ffffff;
-  --secondary: #f1eee7;
+  --secondary: #f0f2f3;
   --secondary-foreground: var(--foreground);
-  --muted: #f1eee7;
-  --muted-foreground: #56645d;
-  --border: #e7e2d8;
-  --input: #dcd6ca;
+  --muted: #f0f2f3;
+  --muted-foreground: #5a6461;
+  --border: #e3e6e8;
+  --input: #d2d7da;
   --ring: var(--figgo-green);
   --destructive: #b42318;
-  --error-soft: #fbe9e7;
+  --error-soft: #fdecea;
 
   --leaf: var(--figgo-leaf);
   --leaf-ink: #3f6e45;
-  --leaf-soft: #e6efe4;
+  --leaf-soft: #e8f1ea;
   --fig: var(--figgo-fig);
-  --fig-soft: var(--figgo-blush);
+  --fig-soft: #f4e8ee;
 }
 
 /*
-  The dark theme (Kalam, 7 Nov): charcoal, not green (Kalam: a green-tinted dark "doesn't
-  feel like a dark mode"). Neutral warm greys for the page, cards and lines; cream-white
-  text; green and fig only as accents, lightened so they stay readable; the main buttons
-  become light leaf with dark text. It applies where the "dark" class is on <html>: the app
-  behind login sets it from the person's choice (lib/theme.ts); the landing, sign-up and
-  log-in pages stay light. Contrast, checked 7 Nov: text 15.8:1, muted text 7.6:1,
-  leaf-ink 10.1:1, fig 9.1:1, button text 10.1:1 (all on the page colour).
+  The dark theme (Kalam, 7 Nov; FIGGO Pro's values 9 Dec): charcoal, not green (Kalam: a
+  green-tinted dark "doesn't feel like a dark mode"). Neutral greys for the page, cards and
+  lines; near-white text; green and fig only as accents, lightened so they stay readable;
+  the main buttons become light leaf with dark text. It applies where the "dark" class is
+  on <html>: the app behind login sets it from the person's choice (lib/theme.ts); the
+  landing, Loss Calculator, sign-up and log-in pages stay light. Contrast, checked 9 Dec, on
+  the page colour: text 15.9:1, muted text 7.6:1, leaf-ink 10.2:1, fig 9.1:1, red 8.8:1,
+  button text 10.2:1; muted text on muted 6.3:1.
 */
 @custom-variant dark (&:where(.dark, .dark *));
 
 .dark {
-  --background: #131313;
-  --foreground: #ededea;
-  --card: #1c1c1c;
+  --background: #111213;
+  --foreground: #ececea;
+  --card: #18191b;
   --primary: #9ccb9e;
-  --primary-foreground: #131313;
-  --secondary: #262626;
+  --primary-foreground: #111213;
+  --secondary: #222426;
   --secondary-foreground: var(--foreground);
-  --muted: #262626;
-  --muted-foreground: #a6a6a1;
-  --border: #2e2e2e;
-  --input: #3a3a3a;
+  --muted: #222426;
+  --muted-foreground: #a3a6a4;
+  --border: #27292b;
+  --input: #34373a;
   --ring: #9ccb9e;
   --destructive: #f59a8f;
   --error-soft: #3a1f1d;
 
   --leaf: #78a77a;
   --leaf-ink: #9ccb9e;
-  --leaf-soft: #1f2b21;
+  --leaf-soft: #1d2a21;
   --fig: #e0a3c6;
-  --fig-soft: #33232d;
+  --fig-soft: #32232c;
 
   color-scheme: dark;
-}
-
-/*
-  "FIGGO Pro" (Kalam, 9 Dec 2026: direction D of the design lab, a mix of A and B): Sadaf's
-  deep green, leaf and fig on crisp cool greys instead of cream, with tighter corners. For
-  now only the public pages wear it (the landing page puts .theme-pro on its outermost
-  element), so the app behind log-in keeps the theme above until it is rebuilt in this look;
-  then these values move to :root and this block goes. Light only, like every page outside
-  the app. Contrast, checked 9 Dec (4.5:1 is the minimum for text), on the page colour: text
-  16.5:1, muted text 5.7:1, green 9.1:1, leaf-ink 5.5:1, fig 6.7:1; white on green 9.8:1;
-  fig on fig-soft 6.0:1, leaf-ink on leaf-soft 5.2:1, muted text on muted 5.5:1.
-*/
-.theme-pro {
-  --background: #f6f7f8;
-  --foreground: #111a17;
-  --card: #ffffff;
-  --secondary: #f0f2f3;
-  --muted: #f0f2f3;
-  --muted-foreground: #5a6461;
-  --border: #e3e6e8;
-  --input: #d2d7da;
-  --leaf-soft: #e8f1ea;
-  --fig-soft: #f4e8ee;
-  --error-soft: #fdecea;
 }
 
 /* Soft glows drift slowly behind the hero and the green panels. */
@@ -273,9 +265,14 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* Headings are Poppins wherever they are, so no page has to remember to ask for it. */
-  h1, h2, h3 {
+  /* A page's title is Poppins wherever it is, so no page has to remember to ask for it.
+     Section and card headings are Inter, smaller and denser (FIGGO Pro); a heading that
+     should be Poppins (the landing page's) asks for font-display itself. */
+  h1 {
     @apply font-display tracking-tight;
+  }
+  h2, h3 {
+    @apply tracking-tight;
   }
   /* A hidden element stays hidden even when a rule sets its display (a lesson from the
      old branch, where a hidden screen showed through behind the sign-in box). */

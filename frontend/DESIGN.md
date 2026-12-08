@@ -8,14 +8,16 @@ quietly following either.
 Claude Code loads this through the `figgo-ui` skill (`.claude/skills/figgo-ui/SKILL.md`)
 whenever it is asked to build UI. People can read it the same way.
 
-**The look in one line:** the landing page's. Cream page, white cards with soft
-green-tinted shadows and big rounded corners, deep-green pill buttons, Poppins headings,
-Inter text, leaf and fig as accents. Calm, warm, plain-spoken.
+**The look in one line:** "FIGGO Pro" (Kalam, 9 Dec 2026; the design lab's direction D).
+Crisp cool-grey page, white cards set apart by a border, tight corners, deep-green
+buttons, Poppins page titles, Inter for everything else, leaf and fig as accents. Calm,
+precise, plain-spoken. It replaced the cream theme everywhere, the website included.
 
 **Phones first.** Most owners will use FIGGO on a phone (Kalam, 7 Nov). Design every
 screen at 360px wide first, then make it use the room on tablets and desktops.
 
-Owner: Kalam (UI and the whole front end). The theme is Sadaf's brand sheet (1 Nov 2026).
+Owner: Kalam (UI and the whole front end). The brand colours and fonts are Sadaf's brand
+sheet (1 Nov 2026).
 
 ---
 
@@ -42,17 +44,17 @@ All in `src/index.css`. Use the Tailwind name in the first column.
 
 | Token | Light | What it is for | Never for |
 |---|---|---|---|
-| `background` | cream `#faf8f4` | the page | cards |
-| `foreground` | `#12261f` | body text, headings | |
-| `card` | white | cards, panels, inputs | the page |
+| `background` | cool grey `#f6f7f8` | the page | cards |
+| `foreground` | `#111a17` | body text, headings | |
+| `card` | white | cards, panels, inputs, the sidebar | the page |
 | `primary` / `primary-foreground` | deep green `#0e4d3c` / white | the one main button on a screen, links, the selected option | large areas of text |
-| `muted` / `muted-foreground` | `#f1eee7` / `#56645d` | quiet backgrounds (tiles inside cards); secondary text, hints, labels | the main text of a screen |
-| `border` / `input` | `#e7e2d8` / `#dcd6ca` | card edges; field edges | |
-| `leaf-ink` | `#3f6e45` | good news in text: "In stock", "Linked", tick icons | |
-| `leaf` | `#78a77a` | shapes only: icons on green, glows, decoration | **text** (too light: 2.6:1) |
-| `leaf-soft` | `#e6efe4` | background of a good-news pill, an icon tile, an info box | |
-| `fig` / `fig-soft` | plum `#8a3b6a` / blush `#e8d5db` | attention without alarm: "Coming soon", "Demo", "Out of stock", eyebrows that need colour | errors |
-| `destructive` / `error-soft` | red `#b42318` / `#fbe9e7` | something failed or must be fixed | anything that isn't a problem |
+| `muted` / `muted-foreground` | `#f0f2f3` / `#5a6461` | quiet backgrounds (tiles inside cards); secondary text, hints, labels | the main text of a screen |
+| `border` / `input` | `#e3e6e8` / `#d2d7da` | card edges; field edges | |
+| `leaf-ink` | `#3f6e45` | good news in text: "In stock", "Linked", tick icons; the menu's current page | |
+| `leaf` | `#78a77a` | shapes only: icons on green, glows, decoration | **text** (too light) |
+| `leaf-soft` | `#e8f1ea` | background of a good-news pill, an icon tile, an info box, the menu's current page | |
+| `fig` / `fig-soft` | plum `#8a3b6a` / `#f4e8ee` | attention without alarm: "Coming soon", "Demo", "Out of stock", "Draft" | errors |
+| `destructive` / `error-soft` | red `#b42318` / `#fdecea` | something failed or must be fixed | anything that isn't a problem |
 
 Contrast was checked for every text pair in both themes (4.5:1 is the minimum for text;
 numbers are in the comments in `index.css`). If you add a token, check its contrast and
@@ -63,19 +65,23 @@ On a deep-green background, text is `primary-foreground` at 70% or more
 
 ## 3. Type, shape and space
 
-- **Fonts.** Headings (`h1`, `h2`, `h3`) are Poppins automatically. Everything else is
-  Inter. For a Poppins number or label that isn't a heading, use `font-display`.
-- **Sizes.** Screen title `text-3xl sm:text-4xl font-bold` (PageHeader does this). Panel
-  title `text-lg font-semibold`. Body `text-base` or `text-[17px]` for a screen's one-line
-  intro. Hints and secondary text `text-sm text-muted-foreground`. Eyebrow:
-  `text-xs font-semibold tracking-[0.2em] uppercase text-muted-foreground`.
-- **Corners.** Cards and panels `rounded-3xl`. Tiles and boxes inside a card `rounded-2xl`.
-  Fields `rounded-xl`. Buttons and pills `rounded-full`. Nothing square.
-- **Shadows.** `shadow-soft` on cards; `shadow-lift` for something floating (a preview card).
-  Inner tiles have no shadow.
+- **Fonts.** A page's title (`h1`) is Poppins automatically; section and card headings
+  (`h2`, `h3`) are Inter, smaller and denser. For a Poppins figure or a big website heading,
+  use `font-display` (the landing page's headings ask for it).
+- **Sizes.** Screen title `text-2xl sm:text-[28px] font-bold` (PageHeader does this). Panel
+  title `text-[15px] font-semibold`. Body `text-base`. Hints and secondary text
+  `text-sm text-muted-foreground`. Eyebrow: `text-sm font-medium text-muted-foreground`
+  (a quiet word saying where the screen sits). Menu group labels:
+  `text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground`.
+- **Corners.** Fields and small controls `rounded-md` (6px). Buttons, cards, panels and
+  tiles `rounded-lg` (8px). Large website panels `rounded-xl`. Pills `rounded-md`; avatars
+  and progress bars `rounded-full`. Tailwind's `rounded-2xl`/`-3xl`/`-4xl` are tightened in
+  `index.css` so older screens follow; don't use them in new code.
+- **Shadows.** Cards have a border and no shadow. `shadow-lift` only for something that
+  floats (a menu, a sheet, a picture in front of another); `shadow-soft` is a faint line.
 - **Space.** Screen content sits in the frame's `max-w-6xl` column. A form or detail screen
   narrows itself to `mx-auto max-w-3xl`. Panels are `space-y-6` apart; fields `space-y-5`.
-  Card padding `p-5 sm:p-7` (Panel does this).
+  Card padding `p-4 sm:p-5` (Panel does this).
 - **Icons.** `lucide-react`, `size-4` beside text, `size-5` in an IconTile. Decorative
   icons get `aria-hidden="true"`.
 
@@ -83,11 +89,11 @@ On a deep-green background, text is `primary-foreground` at 70% or more
 
 The app behind login has Light, Dark and Match device (`src/lib/theme.ts`; the switch is at
 the bottom of the sidebar on desktops, and in the account sheet on phones: tap the round
-initial at the top right). The landing, sign-up, log-in and set-up pages always stay light:
-they are the brand's first impression.
+initial at the top right). The landing, Loss Calculator, sign-up, log-in and set-up pages
+always stay light: they are the brand's first impression.
 
-Dark is **charcoal, not green**: neutral warm greys for the page (`#131313`), cards
-(`#1c1c1c`) and lines, cream-white text, and green and fig only as lightened accents. It
+Dark is **charcoal, not green**: neutral greys for the page (`#111213`), cards (`#18191b`)
+and lines, near-white text, and green and fig only as lightened accents. It
 works by redefining the same tokens under `.dark` in `index.css`, so a component that uses
 only tokens is already right in dark. The usual reasons something looks wrong in dark:
 
@@ -108,9 +114,9 @@ Use these, in this order of preference. All paths are under `src/`.
 
 | Part | File | Use it for |
 |---|---|---|
-| `AppLayout` | `components/AppLayout.tsx` | The frame of every screen behind login: on phones and tablets a top bar and a bottom tab bar, on desktops a light sidebar; the account sheet; login check, business check, theme. A layout route in `App.tsx`: it stays on screen while the page inside it changes, and fetches the business once. Pages never render it themselves. |
+| `AppLayout` | `components/AppLayout.tsx` | The frame of every screen behind login: on phones and tablets a top bar and a bottom tab bar, on desktops a white sidebar (menu in groups, pictures left this month, theme, account); the account sheet; login check, business check, theme. A layout route in `App.tsx`: it stays on screen while the page inside it changes, and fetches the business once. Pages never render it themselves. |
 | `useBusiness()` | `components/app/useBusiness.ts` | The logged-in person's business, in any page inside the frame. Never fetch `/api/business` in a page. |
-| `NAV`, `APP_HOME` | `config/nav.ts` | The menu. A new screen in the menu is one line here; it appears in the sidebar and the bottom tab bar (past 5 entries, the tab bar's last tab becomes "More"). |
+| `NAV`, `APP_HOME` | `config/nav.ts` | The menu, in groups (Content, Results, Settings). A new screen in the menu is one line here; it appears in the sidebar and the bottom tab bar (past 5 entries, the tab bar's last tab becomes "More"). |
 | `PageHeader` | `components/app/page.tsx` | The top of every screen: optional back link and eyebrow, title, one line of intro, the main action on the right. |
 | `BackLink` | same | "← Listings" above a detail or form screen (PageHeader's `back` uses it). |
 | `Panel` | same | A white card section with an optional title, description and actions. Most of a screen is Panels. |
@@ -126,7 +132,8 @@ Use these, in this order of preference. All paths are under `src/`.
 | `FormField`, `selectClass`, `textareaClass` | `components/FormField.tsx` | A labelled field with its hint or error; the matching look for `<select>` and `<textarea>`. |
 | `PasswordInput` | `components/PasswordInput.tsx` | Passwords, with show/hide. |
 | `Logo` | `components/brand/Logo.tsx` | The logo, from `config/brand.ts`. Never an `<img>` of the logo by hand. |
-| `AuthFrame` | `pages/auth/AuthFrame.tsx` | Account screens outside the app (sign up, log in, set up): form left, green panel right. |
+| `AuthFrame` | `pages/auth/AuthFrame.tsx` | Account screens outside the app (sign up, log in, set up): form left, a white panel with example cards right. |
+| `PublicPage` | `components/landing/PublicPage.tsx` | The website's pages (landing, Loss Calculator): the header, the footer, and scrolling to a `/#section` link. |
 
 Don't add a component library or a new styling approach; ask Kalam first.
 

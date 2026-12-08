@@ -13,9 +13,8 @@ import type { Me } from '@/lib/getStarted'
 // (Kalam, 7 Nov). Who is logged in comes from the landing page (lib/useMe.ts), which shares
 // the answer with its own "Get started" buttons.
 
-// The "FIGGO Pro" corners of the public pages (Kalam, 9 Dec), not the app's pills.
-const solidPill = buttonVariants({ className: 'rounded-lg' })
-const outlinePill = buttonVariants({ variant: 'outline', className: 'rounded-lg' })
+const solidPill = buttonVariants()
+const outlinePill = buttonVariants({ variant: 'outline' })
 
 export function LandingHeader({ me, onLoggedOut }: { me: Me | null | undefined; onLoggedOut: () => void }) {
   const [open, setOpen] = useState(false)

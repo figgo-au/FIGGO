@@ -11,17 +11,12 @@ import { brand } from '@/config/brand'
 // all on one column. No big green surface (Kalam, 7 Nov: the green panel, like the green
 // sidebar, was too heavy, and the fig floated aligned to nothing). Always light: these pages
 // are part of the brand's first impression (DESIGN.md, "Dark theme").
-//
-// In the "FIGGO Pro" look, like the landing page (Kalam, 9 Dec 2026): .theme-pro colours,
-// and D's corners on the form's boxes and buttons, set here so the forms don't each repeat
-// them. Until the app itself is rebuilt in this look, the shared parts keep the app's
-// rounder corners; once it is, these overrides go.
-const PRO_CORNERS = '[&_[data-slot=button]]:rounded-lg [&_[data-slot=input]]:rounded-md'
+
 
 export function AuthFrame({ title, subtitle, children, footer }:
   { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="theme-pro grid min-h-dvh bg-background text-foreground lg:grid-cols-2">
+    <div className="grid min-h-dvh bg-background text-foreground lg:grid-cols-2">
       <div className="relative isolate flex flex-col overflow-hidden px-4 py-6 sm:px-10">
         {/* The landing page's soft leaf glow, faint, so the form side isn't flat. */}
         <div aria-hidden="true" className="glow-blob pointer-events-none absolute -top-40 -left-48 -z-10 size-105 rounded-full bg-leaf-soft/70 blur-3xl" />
@@ -29,7 +24,7 @@ export function AuthFrame({ title, subtitle, children, footer }:
         <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
           <h1 className="text-3xl font-bold">{title}</h1>
           {subtitle && <p className="mt-2 text-muted-foreground">{subtitle}</p>}
-          <div className={`mt-8 ${PRO_CORNERS}`}>{children}</div>
+          <div className="mt-8">{children}</div>
           {footer && <p className="mt-6 text-center text-sm text-muted-foreground">{footer}</p>}
         </main>
       </div>
