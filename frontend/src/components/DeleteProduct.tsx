@@ -29,7 +29,7 @@ export function DeleteProduct({ productId, name }: { productId: string; name: st
   return (
     <Panel title="Delete this listing" id="delete">
       {!asking ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-start">
           <p className="text-sm text-muted-foreground">Remove {name} and everything made for it from {brand.name}.</p>
           <Button type="button" variant="destructive" onClick={() => setAsking(true)}>
             <Trash2 aria-hidden="true" />Delete listing

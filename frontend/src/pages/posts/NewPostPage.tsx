@@ -91,7 +91,7 @@ function NewPost({ productId }: { productId: string }) {
 
   const option = (choice: PostMediaChoice, label: string, media: ReactNode) => (
     <label key={`${choice.kind}-${choice.id}`}
-      className="relative block cursor-pointer overflow-hidden rounded-2xl border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+      className="relative block cursor-pointer overflow-hidden rounded-lg border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
       <input type="radio" name="media" value={`${choice.kind}:${choice.id}`} checked={same(chosen, choice)}
         onChange={() => { setChosen(choice); setError(null) }} className="sr-only" aria-label={label} />
       {media}

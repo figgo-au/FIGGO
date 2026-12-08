@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CAPTION_MAX, captionProblem, canEdit, canPublish, canRetry, postStatus, publicationStatus,
-  publishQuestion, retryPlatforms, type Post, type Publication,
+  CAPTION_MAX, captionProblem, canEdit, canPublish, canRetry, filterCounts, inFilter, matchesSearch,
+  nextStep, nothingShown, postStatus, publicationStatus, publishQuestion, retryPlatforms,
+  type Post, type PostStatus, type Publication,
 } from './posts'
 
 const pub = (over: Partial<Publication>): Publication =>
@@ -73,5 +74,56 @@ describe('publishQuestion', () => {
     expect(publishQuestion(['@wren.realty on Instagram'], true)).toMatch(/practice mode: nothing will really be posted/)
     expect(publishQuestion(['@wren.realty on Instagram', 'Wren Realty on Facebook'], false))
       .toBe('Publish this post now to @wren.realty on Instagram and Wren Realty on Facebook? It goes live straight away.')
+  })
+})
+
+describe('the Posts list filters', () => {
+  const every: PostStatus[] = ['draft', 'approved', 'publishing', 'published', 'partial', 'failed']
+  const all = every.map((status, i) => post({ id: `p${i}`, status }))
+
+  it('puts each status in All and exactly one other filter', () => {
+    for (const p of all) {
+      expect(inFilter(p, 'all')).toBe(true)
+      expect((['waiting', 'published', 'problems'] as const).filter(f => inFilter(p, f))).toHaveLength(1)
+    }
+  })
+  it('counts what needs the owner, what went out and what went wrong', () => {
+    expect(filterCounts(all)).toEqual({ all: 6, waiting: 2, published: 2, problems: 2 })
+    expect(filterCounts([])).toEqual({ all: 0, waiting: 0, published: 0, problems: 0 })
+    expect(inFilter(post({ status: 'draft' }), 'waiting')).toBe(true)
+    expect(inFilter(post({ status: 'approved' }), 'waiting')).toBe(true)
+    expect(inFilter(post({ status: 'partial' }), 'problems')).toBe(true)
+  })
+})
+
+describe('matchesSearch', () => {
+  const p = post({ caption: 'Fresh scones,\nstraight from the oven' })
+  it('finds the listing name or the caption, ignoring case and spacing', () => {
+    expect(matchesSearch(p, 'Morning Bakes', 'morning')).toBe(true)
+    expect(matchesSearch(p, 'Morning Bakes', 'SCONES')).toBe(true)
+    expect(matchesSearch(p, undefined, 'scones, straight')).toBe(true)
+    expect(matchesSearch(p, 'Morning Bakes', '  ')).toBe(true)
+  })
+  it('misses what is in neither', () => {
+    expect(matchesSearch(p, 'Morning Bakes', 'candle')).toBe(false)
+  })
+})
+
+describe('nextStep', () => {
+  it('says the next thing to do, with Publish as the main action', () => {
+    expect(nextStep(post({ status: 'draft' }))).toEqual({ label: 'Check it', main: false })
+    expect(nextStep(post({ status: 'approved' }))).toEqual({ label: 'Publish', main: true })
+    expect(nextStep(post({ status: 'failed' })).label).toBe('Try again')
+    expect(nextStep(post({ status: 'partial' })).label).toBe('Try again')
+    expect(nextStep(post({ status: 'published' })).label).toBe('Open')
+    expect(nextStep(post({ status: 'publishing' })).label).toBe('Open')
+  })
+})
+
+describe('nothingShown', () => {
+  it('says why the list is empty', () => {
+    expect(nothingShown('all', ' scone ')).toBe('No posts match "scone".')
+    expect(nothingShown('problems', '')).toMatch(/^No problems/)
+    expect(nothingShown('waiting', '')).toMatch(/^Nothing needs you/)
   })
 })

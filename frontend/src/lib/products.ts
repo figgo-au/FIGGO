@@ -163,3 +163,7 @@ export function uploadPhoto(productId: string, file: File): Promise<Photo> {
     method: 'POST', body: file, headers: { 'Content-Type': file.type },
   })
 }
+
+// Whether the listing has a saved write-up (the AI-drafted copy the owner reviewed). Shown on
+// its card, because a post's caption comes from it.
+export const hasWriteUp = (product: Pick<Product, 'ai_description'>) => !!product.ai_description?.trim()

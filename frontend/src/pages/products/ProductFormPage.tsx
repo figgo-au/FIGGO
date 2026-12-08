@@ -173,7 +173,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
 
       <Section title="Details" note="The usual details for your kind of business are listed; fill in the ones that apply. Empty ones aren’t saved.">
         {custom.map((field, i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-2xl border border-dashed p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] sm:border-0 sm:p-0">
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-lg border border-dashed p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] sm:border-0 sm:p-0">
             <Input aria-label={`Detail ${i + 1}: name`} placeholder="Name, like Size" value={field.label}
               onChange={e => setCustom(i, { label: e.target.value })} />
             <Input aria-label={`Detail ${i + 1}: ${field.label || 'value'}`} placeholder={field.label ? '' : 'Value, like 250 ml'} value={field.value}
@@ -192,7 +192,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
           {files.length > 0 && (
             <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {files.map((file, i) => (
-                <li key={previews[i]} className="relative overflow-hidden rounded-2xl border bg-muted">
+                <li key={previews[i]} className="relative overflow-hidden rounded-lg border bg-muted">
                   <img src={previews[i]} alt={file.name} className="aspect-square w-full object-cover" />
                   <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}
                     className="absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full bg-card/95 text-foreground shadow-sm hover:bg-card focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-10">

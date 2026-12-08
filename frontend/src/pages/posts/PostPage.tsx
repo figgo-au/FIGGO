@@ -7,6 +7,7 @@ import { PlatformIcon } from '@/components/insights/PlatformIcon'
 import { PostPicture } from '@/components/posts/PostRow'
 import { Button } from '@/components/ui/button'
 import { Pill } from '@/components/ui/pill'
+import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { PLATFORMS, PLATFORM_NAME, type Platform } from '@/lib/connections'
 import {
@@ -75,7 +76,7 @@ function PostView({ id }: { id: string }) {
   if (load.kind === 'loading') return <Loading label="Loading the post…" />
   if (load.kind === 'failed') {
     return (
-      <div className="mx-auto max-w-3xl space-y-5">
+      <div className="mx-auto max-w-5xl space-y-5">
         <BackLink to="/posts">Posts</BackLink>
         <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>
       </div>
@@ -85,7 +86,7 @@ function PostView({ id }: { id: string }) {
   const { post, productName, linked } = load
   const status = postStatus(post)
   return (
-    <article className="mx-auto max-w-3xl">
+    <article className="mx-auto max-w-5xl">
       <PageHeader back={{ to: '/posts', label: 'Posts' }} eyebrow="Post"
         title={productName ?? 'Post'}
         description={
@@ -98,18 +99,22 @@ function PostView({ id }: { id: string }) {
           </span>
         } />
 
-      <div className="space-y-6">
-        {post.practice && (
-          <Notice tone="attention" icon={FlaskConical} title="Practice mode">
-            This server doesn’t really post anything. You can try every step, and nothing reaches
-            Instagram or Facebook.
-          </Notice>
-        )}
-
+      {post.practice && (
+        <Notice tone="attention" icon={FlaskConical} title="Practice mode" className="mb-6">
+          This server doesn’t really post anything. You can try every step, and nothing reaches
+          Instagram or Facebook.
+        </Notice>
+      )}
+      <div className={cn('grid items-start gap-6', post.status !== 'draft' && 'lg:grid-cols-[minmax(0,1fr)_22rem]')}>
         {/* Once approved, what happens next (or what happened) comes first: on a phone the
-            post itself is a long scroll, and a failure's reason mustn't hide below it. */}
-        {post.status !== 'draft' && <PublishPanel post={post} linked={linked} onChange={setPost} />}
-        <PostPanel post={post} onChange={setPost} />
+            post itself is a long scroll, and a failure's reason mustn't hide below it. On wide
+            screens it sits beside the post instead, so both are in view. */}
+        {post.status !== 'draft' && (
+          <div className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+            <PublishPanel post={post} linked={linked} onChange={setPost} />
+          </div>
+        )}
+        <div className="lg:col-start-1 lg:row-start-1"><PostPanel post={post} onChange={setPost} /></div>
       </div>
     </article>
   )
@@ -156,7 +161,7 @@ function PostPanel({ post, onChange }: { post: Post; onChange: (post: Post) => v
         : post.approved_at ? `Approved ${shortDate(post.approved_at)}. The picture and caption are now fixed.` : undefined}>
       <div className="grid gap-5 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         {/* Capped on phones, so the caption is near the top; beside it from 640px. */}
-        <PostPicture post={post} alt="The post’s picture" className="aspect-4/5 w-full max-w-56 rounded-2xl sm:max-w-none" />
+        <PostPicture post={post} alt="The post’s picture" className="aspect-4/5 w-full max-w-56 rounded-lg sm:max-w-none" />
         <div className="min-w-0">
           {editing ? (
             <FormField id={fieldId} label="Caption" error={error ?? undefined}
@@ -166,7 +171,7 @@ function PostPanel({ post, onChange }: { post: Post; onChange: (post: Post) => v
                 onChange={e => { setCaption(e.target.value); setError(null) }} className={textareaClass} />
             </FormField>
           ) : (
-            <p className="rounded-2xl bg-background px-4 py-3.5 leading-relaxed wrap-break-word whitespace-pre-line">{post.caption}</p>
+            <p className="rounded-lg bg-background px-4 py-3.5 leading-relaxed wrap-break-word whitespace-pre-line">{post.caption}</p>
           )}
         </div>
       </div>
@@ -224,7 +229,7 @@ function PublishPanel({ post, linked, onChange }: { post: Post; linked: Linked |
         <fieldset aria-labelledby={legendId} disabled={busy} className="space-y-2">
           <legend id={legendId} className="sr-only">Where to publish</legend>
           {PLATFORMS.map(p => linked?.[p] ? (
-            <label key={p} className="flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 has-checked:border-primary has-checked:bg-leaf-soft">
+            <label key={p} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3.5 has-checked:border-primary has-checked:bg-leaf-soft">
               <input type="checkbox" checked={chosen.includes(p)} onChange={() => toggle(p)} className="size-4 accent-primary" />
               <PlatformIcon platform={p} className="size-8" />
               <span className="min-w-0">
@@ -233,7 +238,7 @@ function PublishPanel({ post, linked, onChange }: { post: Post; linked: Linked |
               </span>
             </label>
           ) : (
-            <div key={p} className="flex items-center gap-3 rounded-2xl border border-dashed p-3.5">
+            <div key={p} className="flex items-center gap-3 rounded-lg border border-dashed p-3.5">
               <PlatformIcon platform={p} className="size-8 opacity-60" />
               <p className="min-w-0 text-sm text-muted-foreground">
                 {PLATFORM_NAME[p]} isn’t linked.{' '}
@@ -265,7 +270,7 @@ function PublishPanel({ post, linked, onChange }: { post: Post; linked: Linked |
         {post.publications.map(p => {
           const s = publicationStatus(p)
           return (
-            <li key={p.platform} className="flex items-start gap-3 rounded-2xl bg-background p-3.5">
+            <li key={p.platform} className="flex items-start gap-3 rounded-lg bg-background p-3.5">
               <PlatformIcon platform={p.platform} className="size-8" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

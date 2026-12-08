@@ -129,3 +129,55 @@ export function shortDate(iso: string | null): string {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 }
+
+// --- The Posts list's filters and search (FIGGO Pro rebuild, 9 Dec 2026) ----------------
+
+// What the owner wants to see: everything, what's waiting on them (a draft to check, an
+// approved post to publish), what went out, or what didn't.
+export type PostFilter = 'all' | 'waiting' | 'published' | 'problems'
+export const POST_FILTERS: { name: PostFilter; label: string }[] = [
+  { name: 'all', label: 'All' },
+  { name: 'waiting', label: 'Needs you' },
+  { name: 'published', label: 'Published' },
+  { name: 'problems', label: 'Problems' },
+]
+const IN_FILTER: Record<PostFilter, PostStatus[]> = {
+  all: ['draft', 'approved', 'publishing', 'published', 'partial', 'failed'],
+  waiting: ['draft', 'approved'],
+  published: ['publishing', 'published'],
+  problems: ['partial', 'failed'],
+}
+
+export const inFilter = (post: Post, filter: PostFilter) => IN_FILTER[filter].includes(post.status)
+
+export function filterCounts(posts: Post[]): Record<PostFilter, number> {
+  const counts = { all: 0, waiting: 0, published: 0, problems: 0 }
+  for (const post of posts) for (const f of POST_FILTERS) if (inFilter(post, f.name)) counts[f.name] += 1
+  return counts
+}
+
+// Search by the listing's name or the caption, ignoring case and extra spaces.
+export function matchesSearch(post: Post, listingName: string | undefined, query: string): boolean {
+  const q = query.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!q) return true
+  return `${listingName ?? ''} ${post.caption}`.toLowerCase().replace(/\s+/g, ' ').includes(q)
+}
+
+// The words on the row's button: the next thing to do with the post. Every one opens the post.
+export function nextStep(post: Post): { label: string; main: boolean } {
+  if (canEdit(post)) return { label: 'Check it', main: false }
+  if (canPublish(post)) return { label: 'Publish', main: true }
+  if (canRetry(post)) return { label: 'Try again', main: false }
+  return { label: 'Open', main: false }
+}
+
+// What the list says when a filter or search leaves nothing.
+export function nothingShown(filter: PostFilter, query: string): string {
+  if (query.trim()) return `No posts match "${query.trim()}".`
+  switch (filter) {
+    case 'waiting': return 'Nothing needs you: every post is published or on its way.'
+    case 'published': return 'No posts published yet.'
+    case 'problems': return 'No problems: every post that was sent went out.'
+    case 'all': return 'No posts yet.'
+  }
+}
