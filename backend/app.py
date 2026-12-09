@@ -1134,6 +1134,8 @@ def _app_built() -> bool:
 @app.get("/setup")
 @app.get("/settings/connections")
 @app.get("/home")
+# Campaigns, a preview of the chat screen (9 Dec 2026).
+@app.get("/campaigns")
 @app.get("/products")
 @app.get("/products/new")
 @app.get("/products/{product_id}")

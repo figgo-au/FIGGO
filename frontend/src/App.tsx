@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SetupPage } from '@/pages/SetupPage'
 import { AppHomePage } from '@/pages/home/AppHomePage'
+import { CampaignsPage } from '@/pages/campaigns/CampaignsPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LossCalculatorPage } from '@/pages/landing/LossCalculatorPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
@@ -38,6 +39,7 @@ export default function App() {
             (DESIGN.md, "Adding a screen"). */}
         <Route element={<AppLayout />}>
           <Route path="/home" element={<AppHomePage />} />
+          <Route path="/campaigns" element={<CampaignsPage />} />
           <Route path="/listings" element={<ProductsPage />} />
           <Route path="/listings/new" element={<NewListingPage />} />
           <Route path="/listings/:id" element={<ProductPage />} />

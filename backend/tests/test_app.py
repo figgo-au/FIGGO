@@ -114,6 +114,13 @@ def test_the_home_screen_is_served(client, built):
     assert "<title>FIGGO</title>" in r.text
 
 
+# Campaigns (a preview, 9 Dec 2026) opens straight from a link too.
+def test_the_campaigns_screen_is_served(client, built):
+    r = client.get("/campaigns")
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
 # The Loss Calculator has its own public page (9 Dec 2026), opened straight from a link.
 def test_the_loss_calculator_page_is_served(client, built):
     r = client.get("/loss-calculator")
