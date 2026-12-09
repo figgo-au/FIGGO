@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { CircleCheck, Link2, LoaderCircle, Unlink } from 'lucide-react'
-import { Notice, PageHeader, Panel } from '@/components/app/page'
+import { Notice, PageHeader } from '@/components/app/page'
 import { FacebookMark, InstagramMark } from '@/components/landing/SocialMarks'
 import { Button } from '@/components/ui/button'
 import { Pill } from '@/components/ui/pill'
@@ -36,7 +36,8 @@ export function ConnectionsPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader eyebrow="Settings" title="Connections"
         description={`The accounts ${brand.name} posts to. You sign in on Instagram’s and Facebook’s own pages: we never see your password.`} />
-      <div className="space-y-5">
+      {/* One card, a row per platform (FIGGO Pro, 9 Dec 2026). */}
+      <div className="divide-y rounded-lg border bg-card">
         {PLATFORMS.map(platform => <PlatformCard key={platform} platform={platform} />)}
       </div>
     </div>
@@ -97,60 +98,50 @@ function PlatformCard({ platform }: { platform: Platform }) {
 
   const spinner = <LoaderCircle aria-hidden className="animate-spin" />
   const Mark = MARK[platform]
-  const linked = load.kind === 'ready' && load.connection.status === 'connected'
+  const c = load.kind === 'ready' ? load.connection : null
+  const linked = c?.status === 'connected'
+  const error = actionError ?? c?.error ?? null
+  // The row's button, on the right on wider screens. None while choosing a Page: the picker
+  // below has its own buttons.
+  const action = c && c.status !== 'choose_page' && (linked ? (
+    <Button variant="outline" disabled={busy} onClick={() => void disconnect(c.handle)}>
+      {busy ? spinner : <Unlink aria-hidden />}Disconnect
+    </Button>
+  ) : (
+    <Button disabled={busy} onClick={() => void link()}>
+      {busy ? spinner : <Link2 aria-hidden />}{linkButtonText(c.status, platform)}
+    </Button>
+  ))
   return (
-    <Panel>
-      {/* One group per platform, named after it, so a screen reader hears "Instagram" first. */}
-      <div role="group" aria-labelledby={headingId} className="flex items-start gap-4">
-        <Mark className="size-11 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id={headingId} className="text-lg font-semibold">{name}</h2>
-            {linked && <Pill tone="good"><CircleCheck aria-hidden="true" />Linked</Pill>}
+    // One group per platform, named after it, so a screen reader hears "Instagram" first.
+    <section role="group" aria-labelledby={headingId} className="flex items-start gap-4 p-4 sm:p-5">
+      <Mark className="size-10 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id={headingId} className="text-[15px] font-semibold">{name}</h2>
+              {linked && <Pill tone="good"><CircleCheck aria-hidden="true" />Linked</Pill>}
+            </div>
+            {load.kind === 'loading' && <p className="mt-1 text-sm text-muted-foreground">Checking…</p>}
+            {c && <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>}
+            {c && !linked && c.status !== 'choose_page' && <p className="mt-2 text-sm text-muted-foreground">{PLATFORM_HINT[platform]}</p>}
           </div>
-
-          {load.kind === 'loading' && <p className="mt-1 text-sm text-muted-foreground">Checking…</p>}
-          {load.kind === 'failed' && <Notice className="mt-3" onRetry={() => refresh()}>{load.message}</Notice>}
-
-          {load.kind === 'ready' && (() => {
-            const c = load.connection
-            const connected = c.status === 'connected'
-            const error = actionError ?? c.error
-            if (c.status === 'choose_page') {
-              return (
-                <>
-                  <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
-                  <PagePicker
-                    onResult={connection => setLoad({ kind: 'ready', connection })}
-                    onGone={refresh}
-                    onStartAgain={() => void link()}
-                    startingAgain={busy}
-                  />
-                </>
-              )
-            }
-            return (
-              <>
-                <p role="status" className="mt-1 text-sm text-muted-foreground">{statusText(c, platform)}</p>
-                {error && <Notice className="mt-4">{error}</Notice>}
-                <div className="mt-5">
-                  {connected ? (
-                    <Button variant="outline" disabled={busy} onClick={() => void disconnect(c.handle)}>
-                      {busy ? spinner : <Unlink aria-hidden />}Disconnect
-                    </Button>
-                  ) : (
-                    <Button disabled={busy} onClick={() => void link()}>
-                      {busy ? spinner : <Link2 aria-hidden />}{linkButtonText(c.status, platform)}
-                    </Button>
-                  )}
-                </div>
-                {!connected && <p className="mt-4 text-sm text-muted-foreground">{PLATFORM_HINT[platform]}</p>}
-              </>
-            )
-          })()}
+          {action && <div className="shrink-0">{action}</div>}
         </div>
+
+        {load.kind === 'failed' && <Notice className="mt-3" onRetry={() => refresh()}>{load.message}</Notice>}
+        {c && c.status !== 'choose_page' && error && <Notice className="mt-4">{error}</Notice>}
+        {c?.status === 'choose_page' && (
+          <PagePicker
+            onResult={connection => setLoad({ kind: 'ready', connection })}
+            onGone={refresh}
+            onStartAgain={() => void link()}
+            startingAgain={busy}
+          />
+        )}
       </div>
-    </Panel>
+    </section>
   )
 }
 
@@ -216,7 +207,7 @@ function PagePicker({ onResult, onGone, onStartAgain, startingAgain }: {
         <div className="mt-2 space-y-2">
           {pages.map(page => (
             <label key={page.id}
-              className="flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 has-checked:border-primary has-checked:bg-leaf-soft">
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 has-checked:border-primary has-checked:bg-leaf-soft">
               <input type="radio" name="facebook-page" value={page.id} checked={chosen === page.id}
                 onChange={() => setChosen(page.id)} className="mt-1 accent-primary" />
               <span className="min-w-0">

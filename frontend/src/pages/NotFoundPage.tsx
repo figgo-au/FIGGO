@@ -1,23 +1,27 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, House } from 'lucide-react'
+import { Logo } from '@/components/brand/Logo'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { brand } from '@/config/brand'
+import { APP_HOME } from '@/config/nav'
 
-// The FIGGO logo on top, like every other page, linking home. (The landing-page branch,
-// PR #10, has a fuller version of this page in its own theme; when both reach main, keep
-// that one.)
+// An address that isn't a page, in the FIGGO Pro look (9 Dec 2026). The logo on top links
+// to the website, like every other page; the two ways out are the website and the app
+// (which asks a logged-out visitor to log in first).
 export function NotFoundPage() {
   return (
-    <main className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background px-4 text-center text-foreground">
-      <div aria-hidden="true" className="glow-blob pointer-events-none absolute top-1/4 left-1/2 -z-10 size-105 -translate-x-1/2 rounded-full bg-fig-soft/60 blur-3xl" />
-      <img src={brand.logo.mark.src} width={brand.logo.mark.width} height={brand.logo.mark.height} alt=""
-        className="float-slow h-auto w-24" />
-      <p className="mt-8 text-xs font-semibold tracking-[0.2em] text-fig uppercase">Page not found</p>
-      <h1 className="mt-3 text-3xl font-bold sm:text-4xl">There's nothing at this address.</h1>
-      <p className="mt-3 max-w-md text-muted-foreground">The link may be old, or the address mistyped.</p>
-      <Link to="/" className={buttonVariants({ size: 'lg', className: 'mt-8' })}>
-        <ArrowLeft aria-hidden="true" />Go to the home page
+    <main className="flex min-h-svh flex-col items-center justify-center bg-background px-4 py-12 text-center text-foreground">
+      <Link to="/" className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <Logo className="h-9" />
       </Link>
+      <div className="mt-10 w-full max-w-md rounded-lg border bg-card px-6 py-10">
+        <p className="text-sm font-medium text-muted-foreground">Page not found</p>
+        <h1 className="mt-2 text-2xl leading-tight font-bold sm:text-[28px]">There's nothing at this address.</h1>
+        <p className="mt-3 text-muted-foreground">The link may be old, or the address mistyped.</p>
+        <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row">
+          <Link to="/" className={buttonVariants()}><ArrowLeft aria-hidden="true" />Go to the website</Link>
+          <Link to={APP_HOME} className={buttonVariants({ variant: 'outline' })}><House aria-hidden="true" />Open the app</Link>
+        </div>
+      </div>
     </main>
   )
 }

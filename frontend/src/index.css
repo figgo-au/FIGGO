@@ -41,12 +41,6 @@
   --color-fig-soft: var(--fig-soft);
   --color-chart-1: var(--chart-1);
   --color-grid: var(--grid);
-
-  /* Old names, kept only because screens built before 7 Nov use them: brand is primary,
-     ok is leaf-ink. New code uses primary and leaf-ink; remove these once nothing does. */
-  --color-brand: var(--primary);
-  --color-brand-foreground: var(--primary-foreground);
-  --color-ok: var(--leaf-ink);
 }
 
 /*
