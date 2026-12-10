@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { percentDone, stepWords } from './makingProgress'
+import { percentDone, runningLate, stepWords } from './makingProgress'
 
 describe('making progress', () => {
   it('climbs steadily to 85% by the usual time, then never past 95%', () => {
@@ -14,5 +14,13 @@ describe('making progress', () => {
     expect(stepWords('video', 0)).toBe('Studying your product photos')
     expect(stepWords('video', 95)).toBe('Almost there')
     expect(stepWords('image', 50)).toBe('Getting the light right')
+  })
+})
+
+describe('runningLate', () => {
+  it('says so only well past the usual time', () => {
+    expect(runningLate(70, 40)).toBe(false)
+    expect(runningLate(81, 40)).toBe(true)
+    expect(runningLate(10, 0)).toBe(false)
   })
 })

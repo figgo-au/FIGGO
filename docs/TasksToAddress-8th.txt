@@ -1,0 +1,34 @@
+Handler : Kalam
+
+- For a logged In user get started in landing page should redirect to home page instead of create account page. And for new user it should first redirect to log in form instead of create an account form -> Tier 3
+
+- Insights page needs to be properly tested by a good account to check if insights are actually worth it and what we can improve - Tier 1 - bottleneck Zernio Paid Account
+
+- See if more features need to be shown on insights page  - maybe user other tools - Tier 2
+
+- During Onboarding of new user, Take a form to know about the company, if it's service then we can display services, else we can display product - Tier 1
+
+- Try different UI based on old solution - Tier 2
+
+- Customized signup email instead of supabase confirmation email - Tier 3
+
+- Categories of the product should be changed, price can be default in aud - Tier 3
+
+- Add search feature in listings
+
+Handler: Sudhindra 
+
+- Resolve Loading the product that is already there, It takes too much time to load all of a sudden, and then we go back it loads quickly. - Tier 1
+
+- Investigate why a generated video in runware did not come in supabase. It got stuck at 95% something and never showed the video, plus the video does not appear in supabase - Tier 1
+
+- Keep timeout or failsafe in case video fails to generate due to any intermittent issue instead of keeping the user waiting on 95% - Tier 1
+
+- Current content and flashiness or worth of the images is terrible as compared to the ones we had tested through Leonardo-testing framework. This needs to be investigated and Identified. - Tier 1 - Branched Investigation maybe the prompt generated or our strictness may cause bad prompts and leading to bad images
+
+- Chatbot on talking about sale gave me a response with "Just a reminder, we need a real offer for sale posts to comply with Australian Consumer Law!" as well in brackets, this shouldn't be there, we dont want to show this to the user - Tier 3
+
+- Sometimes the listing involves stuff like "If you can share what the product is, who it is for, and any key details, I can turn it into a clear catalogue listing that will be more helpful to shoppers." Now a user who blindly goes on to post the image, he may miss this, and this will completely mess up the post. This should never happen - Tier 1 - Branched Investigation even if user gives less info, in the final listing such things can be really bad, either we put a message or pop up about insufficient content, or never put this and maybe use the reference image to describe the image. But this shall not be there 
+
+- Product Listing heavy refinement: Product listing editing or creating should give separate space to generate images, with vast access to templates (static 200 with prompts), as well as proper view of current generated images, viewing description and separate chat with figgo section. Current edit listing is very cluttered
+

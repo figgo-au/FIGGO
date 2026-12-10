@@ -838,11 +838,15 @@ def monthly_credits(business_id: Business) -> dict:
 
 
 @app.get("/api/products/{product_id}/outputs")
-def product_outputs(product_id: uuid.UUID, business_id: Business) -> dict:
+def product_outputs(product_id: uuid.UUID, business_id: Business, look: bool = False) -> dict:
     """The newest approved request's pictures and reel, moved along one step first (so
-    asking every few seconds is what makes them). Same shape as make."""
+    asking every few seconds is what makes them). Same shape as make. With ?look=true it
+    only reads: what the page asks when it opens, so it shows at once (moving along can
+    wait on the picture tool for half a minute); its asks every few seconds move it."""
     if products.get(business_id, str(product_id)) is None:
         raise HTTPException(404, NO_SUCH_PRODUCT)
+    if look:
+        return making.progress(business_id, str(product_id))
     return making.advance(business_id, str(product_id))
 
 

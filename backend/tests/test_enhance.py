@@ -26,7 +26,7 @@ WREN = "8c1d6f3e-1a2b-4c3d-9e8f-000000000001"
 OTHER = "5e2a9b7c-1a2b-4c3d-9e8f-000000000002"
 PRODUCT_ID = "3388d67b-c71b-43a2-ae63-9c35f1d7bfdb"
 PERSON = {"id": "11111111-1111-1111-1111-111111111111", "email": "priya@example.com", "name": "Priya"}
-BUSINESS = {"id": WREN, "name": "Bean There Café", "category": "cafes_restaurants"}
+BUSINESS = {"id": WREN, "name": "Bean There CafÃƒÂ©", "category": "cafes_restaurants"}
 PRODUCT = {
     "id": PRODUCT_ID, "name": "House Blend Coffee", "category": "Coffee beans",
     "description": "Our everyday blend, roasted in Marrickville each week.",
@@ -112,7 +112,7 @@ def test_what_is_asked_of_ai(client, ai):
         "name": "listing", "schema": enhance.SCHEMA, "strict": True}}
     assert "Australian Consumer Law" in ai.system() and "only from them" in ai.system()
     sent = ai.text_sent()
-    assert "House Blend Coffee" in sent and "Bean There Café" in sent and "100% Arabica beans" in sent
+    assert "House Blend Coffee" in sent and "Bean There CafÃƒÂ©" in sent and "100% Arabica beans" in sent
 
 
 def test_the_price_is_never_given_to_the_ai(client, ai):
@@ -263,3 +263,44 @@ def test_an_overlong_listing_is_refused(client, world, change):
     body = {"tagline": "t", "description": "d", "highlights": [], **change}
     assert client.put(LISTING, json=body).status_code == 422
     assert world["saved"] == []
+
+
+ASKS_THE_OWNER = {**GOOD, "description": "If you can share what the product is, who it is for, and any key "
+                  "details, I can turn it into a clear catalogue listing that will be more helpful to shoppers."}
+
+
+def test_a_draft_that_asks_the_owner_for_details_is_written_again(client, ai):
+    ai.answers = [ASKS_THE_OWNER, GOOD]
+    r = client.post(ENHANCE, json={"go_ahead": True})
+    assert r.status_code == 200 and r.json()["draft"]["description"] == GOOD["description"]
+    assert "words to the owner" in ai.text_sent(1)
+
+
+def test_a_draft_that_keeps_asking_is_never_shown_the_owner_is_asked_instead(client, ai):
+    ai.answers = [ASKS_THE_OWNER, ASKS_THE_OWNER]
+    r = client.post(ENHANCE, json={"go_ahead": True})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["draft"] is None and body["enough"] is False
+    assert body["missing"] and body["missing"][0]["field"] == "description"
+
+
+@pytest.mark.parametrize("copy", [
+    "Please share more details about the product.", "Let me know the size and I'll add it.",
+    "A lovely [colour] candle.", "I can write a better listing with more information.",
+    "The listing is based on the product name only, so the style is not specified here.",
+    "It can be presented in your catalogue as a versatile scarf.", "With only the product name to go on, it stays simple.",
+    "With no extra details provided, this scarf is presented as a classic accessory.",
+])
+def test_words_to_the_owner_are_found(copy):
+    import copy_rules
+    assert copy_rules.talks_to_the_owner(copy)
+
+
+@pytest.mark.parametrize("copy", [
+    GOOD["description"], "Looking for a gift? This hand-poured candle fills the room with sea salt.",
+    "Share it with friends over a long lunch.", "Based on the classic trench, cut in a lighter cotton.", "Includes all the details you love: brass buttons and a linen lining.",
+])
+def test_ordinary_shopper_copy_passes(copy):
+    import copy_rules
+    assert copy_rules.talks_to_the_owner(copy) == []

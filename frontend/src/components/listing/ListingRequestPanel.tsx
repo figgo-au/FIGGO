@@ -51,7 +51,7 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
     const controller = new AbortController()
     Promise.all([
       api<{ requests: ListingRequest[] }>(`/api/products/${productId}/listing-requests`, { signal: controller.signal }),
-      getProgress(productId, controller.signal),
+      getProgress(productId, controller.signal, true),
     ])
       .then(([{ requests }, progress]) => setLoad({ kind: 'ready', requests, progress }))
       .catch((error: unknown) => {

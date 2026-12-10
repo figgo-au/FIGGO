@@ -221,16 +221,68 @@ Every query names the business, as `products.py` and `posts.py` do.
 
 ## 9. Build order
 
-| Step | What | Done when |
+Status as of 9 Dec 2026. "Verified live" means tried for real with the real models and
+database, not only in tests.
+
+| Step | What | Done when | Built | Verified live |
+|---|---|---|---|---|
+| A1 | `llm.py` (OpenAI-compatible) + `loop.py` + `sessions.py`, migration, fake model | A scripted chat runs end to end in tests, saved per business | ✅ | ✅ chats on gpt-5.4-mini |
+| A2 | `get_context` (with the saved plan), `save_request`, `rules.py` (the owner's own figures, no unchecked claims) | The agent drafts and edits the listing request; invented offers are refused | ✅ | ✅ plans saved from chat |
+| A3 | Chat routes `/api/products/{id}/agent` (one answer per message, no streaming) and the chat panel | The UI can talk to it | ✅ | ✅ |
+| A4 | Prompt library P1 (loader, first templates, LOCKED check) | `find_prompts` returns tested templates | ⚠️ partly: loader, search and `check-sheet` built; the fixed rules are added by code after the scene (the LOCKED part) | ❌ the sheet is still 60 **demo** rows; the team's tested prompts aren't in it |
+| A5 | Approval ("Make them"), monthly credits (was a daily spend cap), `making.py` + `agent_outputs` | An approved item makes a real picture; unapproved ones can't | ✅ | ✅ pictures made; credits shown and used |
+| A6 | `check_output`, `set_text` | A changed product or a misspelt price fails | ❌ not started | — |
+| A7 | Reels (`maker_runware.py`), 5/6/8/10 s, 9:16 / 1:1 / 16:9 | An approved reel is made from the product photo | ✅ | ✅ 5 Dec; a reel over 10 MB failed on 7 Dec (fixed 9 Dec, see below) |
+| A8 | Keep, redo, "change it", to M6 posts | The full journey | ✅ "Make it again" with a change, "Post it" (every finished file is kept; no separate Keep step) | ✅ 3 generated posts published 5 Dec |
+
+### Tasks from 8 Dec (Sudhindra)
+
+| Task | Tier | State |
 |---|---|---|
-| A1 ✅ | `llm.py` (OpenAI-compatible) + `loop.py` + `sessions.py`, migration, fake model | A scripted chat runs end to end in tests, saved per business |
-| A2 ✅ | `get_context` (with the saved plan), `save_request`, `rules.py` (the owner's own figures, no unchecked claims) | The agent drafts and edits the listing request; invented offers are refused |
-| A3 ✅ | Chat routes `/api/products/{id}/agent` (one answer per message, no streaming) and the chat panel | The UI can talk to it |
-| A4 | Prompt library P1 (loader, first templates, LOCKED check) | `find_prompts` returns tested templates |
-| A5 ✅ | Approval ("Make them"), daily spend cap, `making.py` + `agent_outputs` (migration 012) | An approved item makes a real picture; unapproved ones can't |
-| A6 | `check_output`, `set_text` | A changed product or a misspelt price fails |
-| A7 | Reels in campaigns (video tool built: `maker_runware.py`) | An approved reel is made from the product photo |
-| A8 | Keep, redo, "change it", to M6 posts | The full journey |
+| Product page slow to open now and then | 1 | ✅ Fixed 9 Dec. Opening the page asked the server to move the making along, which could wait about 40 s on OpenAI's picture call. It now only reads (`GET /outputs?look=true`); the asks every few seconds move it. |
+| Reel stuck at 95%, not in storage | 1 | ✅ Cause found 9 Dec. Runware finished the reel ($0.76), but it was 10.6 MB and the `figgo-files` bucket limits files to 10 MB, so saving it was refused, and the code retried for ever. Now a refusal fails the piece (credits back). The bucket limit was raised to 50 MB on 9 Dec, and the stuck reel was saved. |
+| Timeout so nobody waits at 95% for ever | 1 | ✅ 9 Dec: pictures give up after 6 min, reels after 15 min (credits back). Past twice the usual time the page says it's taking longer than usual. |
+| A picture stuck at 95% in "starting" (found 9 Dec, while testing) | 1 | ✅ 9 Dec. The database's session pooler (port 5432) allows 15 clients in total, and they were all taken, so saving the started job failed. Now a piece still "starting" after 5 minutes fails (credits back) and no longer blocks the queue, and it is never started a second time (no double charge). Local `DATABASE_URL` moved to the transaction pooler (port 6543). **Vercel's `DATABASE_URL` should use 6543 too.** |
+| Pictures much less striking than in the Model Lab | 1 | ✅ 9 Dec. The cause was plain "clean, minimal" scenes, not the model, as the test showed. The scene writer now writes bold, specific scenes. See "Picture quality" below. |
+| Chat added "(… Australian Consumer Law!)" | 3 | ✅ 9 Dec: told to follow its rules without mentioning laws; checked live. |
+| Write-up asked shoppers "If you can share what the product is…" | 1 | ✅ 9 Dec: the write-up is checked in code for words to the owner (`copy_rules.talks_to_the_owner`). It gets one retry; then the owner is asked for details and no draft is shown. Checked live with a name-only product. |
+
+### Picture quality (9 Dec investigation)
+
+The Model Lab's liked pictures and FIGGO's differ in three ways:
+
+1. **The prompts.** The lab's are long and specific: a named place (a Paris balcony at
+   sunset, a Middle Eastern courtyard), named props, the light source, and the mood. FIGGO's
+   AI-written scenes come out as "clean studio, minimal props, plenty of negative space".
+   The references it learns from are the sheet's demo rows, many of them "clean, minimal,
+   white"; the team's tested prompts were never loaded.
+2. **The model and quality.** The lab used `gpt-image-2.6-flare` at Leonardo's default
+   quality. FIGGO uses `gpt-image-2.5-flare` at `medium`.
+3. **The fixed rules.** "Show all of it, never crop" and "no people, hands" keep the product
+   small and centred. The lab's prompts allowed hands and close crops.
+
+**Test, 9 Dec ($0.24, 6 pictures):** the perfume and the watch, each made 3 ways:
+- A: FIGGO's prompt as it was, on 2.5 at medium quality.
+- B: the same prompt on 2.6 at high quality.
+- C: a lab-style rich scene on 2.5 at medium quality.
+
+B looked almost the same as A at 2.5 times the price ($0.066 against $0.026). C was far
+more striking, with the product kept exact, label and dial included. **The scene was the
+cause, not the model.**
+
+**Done:** the scene writer (`final_prompt.SYSTEM`) now writes campaign scenes for Instagram,
+Facebook and the reel: a named place, a named surface, 3 to 5 props, a named light, the
+mood, and photographic terms. Profile pictures stay clean. The model stays 2.5 at medium.
+
+**10 Dec, through the real pipeline ($0.81: 2 pictures and a 5 s reel):** both pictures
+now look like the Model Lab's best: a moonlit glasshouse for the perfume, a twilight lounge
+for the watch, and the product and label exact. The reel has a steady push-in through mist
+and light shafts, with the bottle unchanged in every frame. Two more fixes to the scene writer:
+- The place now suits the product, not the business's premises. The test business is a café,
+  and it had put a watch beside an espresso cup.
+- A reel names one camera move and one slow-motion effect around the product.
+
+**Still to do:** load the team's tested prompt sheet in place of the demo rows (A4).
 
 ## 10. To confirm
 

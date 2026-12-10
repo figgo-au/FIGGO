@@ -56,8 +56,10 @@ export type Progress = {
 // a reel about a minute.
 export const ASK_EVERY_MS = 4000
 
-export const getProgress = (productId: string, signal?: AbortSignal) =>
-  api<Progress>(`/api/products/${productId}/outputs`, { signal })
+// Each ask moves the making along, which can wait on the picture tool for half a minute.
+// `look` only reads: what the page asks when it opens, so it shows at once.
+export const getProgress = (productId: string, signal?: AbortSignal, look = false) =>
+  api<Progress>(`/api/products/${productId}/outputs${look ? '?look=true' : ''}`, { signal })
 
 // Writes the prompts not written yet (or edited since); or just one piece's; or all again.
 export const writePrompts = (productId: string, which: { piece_id?: string; everything?: boolean } = {}) =>

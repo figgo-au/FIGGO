@@ -12,12 +12,12 @@ The conversation:
     tools/           what the agent can look up or do
     smoke.py         a live check of the configured chat model
 
-From a listing request to made files (plain code except one optional Claude call):
+From a listing request to made files (plain code except one optional text-AI call):
 
     listing request (what the owner chose; listing_requests.py)
       -> pieces.py        one piece per picture or reel to make
       -> search.py        the top 5 prompts from the team's prompt sheet for each piece
-      -> final_prompt.py  one final prompt per piece, written from those 5 (Claude, or plain
+      -> final_prompt.py  one final prompt per piece, written from those 5 (the text AI, or plain
                           rules without it), with FIGGO's rules added in code
       -> flow.py          a MakeJob per piece
       -> makers.py        the image and video tools take the job and make the file:

@@ -74,13 +74,13 @@ def get(business_id: str, product_id: str, output_id: str) -> dict | None:
 
 def claim(business_id: str, output_id: str) -> dict | None:
     """Mark a queued output as starting, so only one server hands it to the tool. None if
-    another got there first. One left 'starting' for 10 minutes (a server died mid-start) can
-    be claimed again."""
+    another got there first. One left 'starting' (a server died mid-start, or couldn't save
+    the job afterwards) is never started again, which could pay twice: making.advance fails
+    it after a while and gives its credits back."""
     with db.connection() as conn:
         return conn.execute(
             "UPDATE figgo.agent_outputs SET status = 'starting', started_at = now(), updated_at = now()"
-            " WHERE business_id = %s AND id = %s AND (status = 'queued'"
-            "   OR (status = 'starting' AND started_at < now() - interval '10 minutes'))"
+            " WHERE business_id = %s AND id = %s AND status = 'queued'"
             f" RETURNING {_COLUMNS}", (business_id, output_id)).fetchone()
 
 

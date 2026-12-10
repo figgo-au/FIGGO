@@ -134,8 +134,8 @@ def main(argv: list[str] | None = None) -> None:
 
     t = commands.add_parser("try", help="a whole listing request, from a JSON file")
     t.add_argument("request", help="e.g. agent/examples/serum.json")
-    t.add_argument("--ai", action="store_true", help="let Claude write the scenes (costs money)")
-    t.add_argument("--photo", help="the product's photo, so Claude can see it (with --ai)")
+    t.add_argument("--ai", action="store_true", help="let the text AI write the scenes (costs money)")
+    t.add_argument("--photo", help="the product's photo, so the text AI can see it (with --ai)")
     t.add_argument("--k", type=int, default=5)
     t.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     t.set_defaults(run=try_request)
