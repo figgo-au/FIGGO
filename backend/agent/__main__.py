@@ -12,7 +12,8 @@
         backend/.env: OpenAI, a fraction of a cent a run).
 
     .venv/Scripts/python -m agent template-examples [--all] [--only ID ...] [--pick N]
-        Finds each template's example photo or video on Pexels (PEXELS_API_KEY; free) and
+        Finds each template's example: a photo on Unsplash (UNSPLASH_ACCESS_KEY) or a video
+        on Pixabay (PIXABAY_API_KEY), both free, and
         writes it into agent/templates.json, to review before committing.
 
 (Mac: .venv/bin/python.) Nothing here makes a picture or a video.
@@ -144,7 +145,7 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     t.set_defaults(run=try_request)
 
-    e = commands.add_parser("template-examples", help="find the templates' example photos and videos on Pexels")
+    e = commands.add_parser("template-examples", help="find the templates' example photos (Unsplash) and videos (Pixabay)")
     e.add_argument("--all", action="store_true", help="every template, not only those without an example")
     e.add_argument("--only", nargs="+", metavar="ID", help="just these templates")
     e.add_argument("--pick", type=int, default=1, help="take the Nth result instead of the first")

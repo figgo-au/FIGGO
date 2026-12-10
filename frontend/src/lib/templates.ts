@@ -3,8 +3,8 @@ import { api } from '@/lib/api'
 
 // FIGGO's templates: the looks an owner browses (like a stock-photo site) and chooses for a
 // picture or a reel. They come from the server (GET /api/templates; the list is
-// backend/agent/templates.json), each with an example photo or video from Pexels and its
-// photographer's credit. The prompt writer follows the chosen one's look.
+// backend/agent/templates.json), each with an example photo (Unsplash) or video (Pixabay)
+// and its maker's credit. The prompt writer follows the chosen one's look.
 //
 // One catalogue for the whole page, kept here: it starts with the built-in templates (the
 // ids every saved plan uses), so everything works before the list arrives, and is replaced
@@ -14,15 +14,16 @@ export type Use = 'profile' | 'post' | 'reel'
 
 export type Example = {
   type: 'photo' | 'video'
+  site: 'Unsplash' | 'Pixabay'
   src: string                     // the photo, or the video (MP4)
   thumb?: string | null           // a smaller photo for the gallery
   poster?: string | null          // a video's still
   width?: number | null
   height?: number | null
   alt?: string | null
-  credit: string                  // the photographer
+  credit: string                  // who took it
   credit_url?: string | null
-  source_url: string              // its page on Pexels
+  source_url: string              // its page on Unsplash or Pixabay
 }
 
 export type Template = {

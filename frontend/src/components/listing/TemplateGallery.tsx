@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { TemplateSketch } from './TemplateSketch'
 
 // The templates as a gallery to browse, like a stock-photo site: search, a category, and a
-// card per look with its example (a Pexels photo or video, credited) and the places it can
+// card per look with its example (an Unsplash photo or a Pixabay video, credited) and the places it can
 // be used. Choosing one adds a picture (or the reel) in that look to the plan.
 
 export type Where = { id: string; label: string }
@@ -73,13 +73,20 @@ export function TemplateGallery({ use, where, inPlan, onUse, disabled }: {
       {shown.some(t => t.example) && (
         <p className="text-xs text-muted-foreground">
           Examples are free stock {use === 'reel' ? 'videos' : 'photos'} from{' '}
-          <a href="https://www.pexels.com" target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">Pexels</a>,
-          to show each look. FIGGO makes yours from your own photos.
+          <a href={SITES[use === 'reel' ? 'Pixabay' : 'Unsplash']} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
+            {use === 'reel' ? 'Pixabay' : 'Unsplash'}</a>, to show each look. FIGGO makes yours from your own photos.
         </p>
       )}
     </div>
   )
 }
+
+// Where the examples come from: Unsplash for photos (shown from Unsplash's own address, with
+// links back, as it asks), Pixabay for reel videos. See backend/agent/template_examples.py.
+const SITES = {
+  Unsplash: 'https://unsplash.com/?utm_source=figgo&utm_medium=referral',
+  Pixabay: 'https://pixabay.com',
+} as const
 
 function TemplateCard({ template: t, where, chosen, onUse, disabled }: {
   template: Template; where: Where[]; chosen: boolean; onUse: (id: string, where: string) => void; disabled: boolean
@@ -129,7 +136,7 @@ function TemplateCard({ template: t, where, chosen, onUse, disabled }: {
           <p className="text-[11px] leading-snug text-muted-foreground">
             {ex.type === 'video' ? 'Video' : 'Photo'} by{' '}
             <a href={ex.credit_url ?? ex.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{ex.credit}</a>
-            {' '}on <a href={ex.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Pexels</a>
+            {' '}on <a href={ex.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{ex.site}</a>
           </p>
         )}
       </div>

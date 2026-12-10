@@ -1,88 +1,120 @@
-"""Find each template's example on Pexels (free stock photos and videos), once, by hand:
+"""Find each template's example, once, by hand: a free stock photo from Unsplash (pictures)
+or a free stock video from Pixabay (reels).
 
     .venv/Scripts/python -m agent template-examples [--all] [--only ID ...] [--pick N]
 
-For every template without an example (--all: every template), it searches Pexels with the
-template's `search` words, in the shape the template is used at (portrait for posts and
-reels, square for the profile image), and writes the first result not already used by
-another template into templates.json: the picture (or the video and its still), its size,
-the photographer and the Pexels page. Then look at the gallery and fix any that don't show
-the look: change the template's `search` and run it again with --only ID (or --pick 2 for
-the second result).
+For every template without an example (--all: every template), it searches with the
+template's `search` words, in the shape the template is used at (square for the profile
+image, portrait for posts and reels), and writes the first result not already used by
+another template into templates.json: the photo (or the video and its still), its size, who
+made it and its page. Then look at the gallery and fix any that don't show the look: change
+the template's `search` and run it again with --only ID (or --pick 2 for the second result).
 
-It needs PEXELS_API_KEY in backend/.env (free: https://www.pexels.com/api/). Pexels' licence
-lets FIGGO show the photos and videos free; the gallery credits each photographer and links
-to Pexels, as Pexels asks.
+Keys (free; in backend/.env, never in the repo):
+- UNSPLASH_ACCESS_KEY, for photos: https://unsplash.com/developers ("Your apps", New
+  Application; the Access Key). Demo mode allows 50 searches an hour, enough for this.
+- PIXABAY_API_KEY, for reel videos: https://pixabay.com/api/docs/ (shown once signed in).
+
+The sites' rules, which the gallery follows:
+- Unsplash: show the photo from Unsplash's own address (as returned, `ixid` kept), and credit
+  the photographer and Unsplash with links back (with utm_source and utm_medium=referral).
+  The photos are examples to look at only: never sent to an image or AI model.
+- Pixabay: videos may be shown from Pixabay's address; say where they're from. (Pixabay's
+  photos can't be linked for good, which is why photos come from Unsplash.)
 """
 
 from __future__ import annotations
 
 import json
+from urllib.parse import urlencode
 
 import httpx
 
 import config
 from agent import templates
 
-PHOTOS = "https://api.pexels.com/v1/search"
-VIDEOS = "https://api.pexels.com/videos/search"
+UNSPLASH = "https://api.unsplash.com/search/photos"
+PIXABAY_VIDEOS = "https://pixabay.com/api/videos/"
 PER_PAGE = 15
+# Unsplash asks every link back to it to say which app sent the visitor.
+REFERRAL = urlencode({"utm_source": "figgo", "utm_medium": "referral"})
 
 
-def _get(url: str, params: dict) -> dict:
+def _get(url: str, params: dict, headers: dict | None = None) -> dict:
     """The only network call in this file. Tests replace it."""
-    response = httpx.get(url, params=params, headers={"Authorization": config.PEXELS_API_KEY}, timeout=30)
+    response = httpx.get(url, params=params, headers=headers or {}, timeout=30)
     response.raise_for_status()
     return response.json()
 
 
-def _orientation(template: dict) -> str:
-    return "square" if template["use"] == "profile" else "portrait"
+def _referred(url: str | None) -> str | None:
+    return f"{url}{'&' if '?' in url else '?'}{REFERRAL}" if url else None
 
 
 def _photo_example(photo: dict) -> dict:
-    src = photo["src"]
-    return {"type": "photo", "src": src.get("large") or src["original"], "thumb": src.get("medium"),
+    urls, user = photo["urls"], photo.get("user") or {}
+    return {"type": "photo", "site": "Unsplash", "src": urls["regular"], "thumb": urls.get("small"),
             "width": photo.get("width"), "height": photo.get("height"),
-            "alt": photo.get("alt") or "", "credit": photo["photographer"],
-            "credit_url": photo.get("photographer_url"), "source_url": photo["url"]}
+            "alt": photo.get("alt_description") or photo.get("description") or "",
+            "credit": user.get("name") or "Unsplash", "credit_url": _referred((user.get("links") or {}).get("html")),
+            "source_url": _referred(photo["links"]["html"])}
 
 
-def _video_example(video: dict) -> dict | None:
-    # The smallest MP4 at least 540 wide: enough for a gallery card, light to load.
-    files = sorted((f for f in video.get("video_files") or []
-                    if f.get("file_type") == "video/mp4" and (f.get("width") or 0) >= 540),
-                   key=lambda f: f.get("width") or 0)
+def _video_example(hit: dict) -> dict | None:
+    # The smallest rendition at least 540 wide: enough for a gallery card, light to load.
+    files = sorted((v for v in (hit.get("videos") or {}).values()
+                    if v.get("url") and (v.get("width") or 0) >= 540), key=lambda v: v["width"])
     if not files:
         return None
-    return {"type": "video", "src": files[0]["link"], "poster": video.get("image"),
-            "width": files[0].get("width"), "height": files[0].get("height"),
-            "alt": "", "credit": (video.get("user") or {}).get("name") or "Pexels",
-            "credit_url": (video.get("user") or {}).get("url"), "source_url": video["url"]}
+    chosen = files[0]
+    user = hit.get("user") or "Pixabay"
+    return {"type": "video", "site": "Pixabay", "src": chosen["url"], "poster": chosen.get("thumbnail"),
+            "width": chosen.get("width"), "height": chosen.get("height"), "alt": hit.get("tags") or "",
+            "credit": user, "credit_url": f"https://pixabay.com/users/{user}-{hit['user_id']}/" if hit.get("user_id") else None,
+            "source_url": hit["pageURL"]}
+
+
+def _upright(example: dict) -> bool:
+    return (example.get("height") or 0) > (example.get("width") or 0)
 
 
 def find(template: dict, used: set[str], pick: int = 1) -> dict | None:
     """The template's example: the `pick`th result not already used by another template."""
-    params = {"query": template["search"], "orientation": _orientation(template), "per_page": PER_PAGE}
     if template["use"] == "reel":
-        found = [_video_example(v) for v in _get(VIDEOS, {**params, "size": "medium"}).get("videos") or []]
+        hits = _get(PIXABAY_VIDEOS, {"key": config.PIXABAY_API_KEY, "q": template["search"][:100],
+                                     "per_page": PER_PAGE, "safesearch": "true"}).get("hits") or []
+        found = [e for e in map(_video_example, hits) if e]
+        # Pixabay can't search by shape: upright videos first, as reels are upright.
+        found.sort(key=lambda e: not _upright(e))
     else:
-        found = [_photo_example(p) for p in _get(PHOTOS, params).get("photos") or []]
-    fresh = [e for e in found if e and e["source_url"] not in used]
+        params = {"query": template["search"], "per_page": PER_PAGE, "content_filter": "high",
+                  "orientation": "squarish" if template["use"] == "profile" else "portrait"}
+        results = _get(UNSPLASH, params, {"Authorization": f"Client-ID {config.UNSPLASH_ACCESS_KEY}",
+                                          "Accept-Version": "v1"}).get("results") or []
+        found = [_photo_example(p) for p in results]
+    fresh = [e for e in found if e["source_url"] not in used]
     return fresh[pick - 1] if len(fresh) >= pick else None
+
+
+def _missing_keys(wanted: list[dict]) -> list[str]:
+    missing = []
+    if any(t["use"] != "reel" for t in wanted) and not config.UNSPLASH_ACCESS_KEY:
+        missing.append("UNSPLASH_ACCESS_KEY (free: https://unsplash.com/developers)")
+    if any(t["use"] == "reel" for t in wanted) and not config.PIXABAY_API_KEY:
+        missing.append("PIXABAY_API_KEY (free: https://pixabay.com/api/docs/)")
+    return missing
 
 
 def run(*, everything: bool = False, only: list[str] | None = None, pick: int = 1) -> list[str]:
     """Fill the examples in templates.json. Returns what happened, one line per template."""
-    if not config.PEXELS_API_KEY:
-        raise SystemExit("PEXELS_API_KEY isn't set in backend/.env (free: https://www.pexels.com/api/)")
     data = json.loads(templates.FILE.read_text(encoding="utf-8"))
+    wanted = [t for t in data["templates"]
+              if (t["id"] in only if only else (everything or t.get("example") is None))]
+    if missing := _missing_keys(wanted):
+        raise SystemExit("Set in backend/.env: " + "; ".join(missing))
     used = {t["example"]["source_url"] for t in data["templates"] if t.get("example")}
     report = []
-    for t in data["templates"]:
-        wanted = t["id"] in only if only else (everything or t.get("example") is None)
-        if not wanted:
-            continue
+    for t in wanted:
         if t.get("example"):
             used.discard(t["example"]["source_url"])
         example = find(t, used, pick)
@@ -91,7 +123,7 @@ def run(*, everything: bool = False, only: list[str] | None = None, pick: int = 
             continue
         t["example"] = example
         used.add(example["source_url"])
-        report.append(f"{t['id']}: {example['type']} by {example['credit']}, {example['source_url']}")
+        report.append(f"{t['id']}: {example['type']} by {example['credit']} on {example['site']}, {example['source_url']}")
     templates.check(data)
     templates.FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     templates.catalogue.cache_clear()

@@ -1,5 +1,5 @@
 {
-  "about": "FIGGO's templates: the looks an owner can browse and choose for a picture or a reel. Each one's `look` guides the prompt writer (agent/final_prompt.py); its `example` is a free stock photo or video (Pexels) showing the kind of result, filled by `python -m agent template-examples` and reviewed before committing. `use`: profile (the listing's main picture), post (Instagram and Facebook) or reel. `categories` empty: suits anything. Ids are kept for good: saved plans name them.",
+  "about": "FIGGO's templates: the looks an owner can browse and choose for a picture or a reel. Each one's `look` guides the prompt writer (agent/final_prompt.py); its `example` is a free stock photo (Unsplash) or video (Pixabay) showing the kind of result, only ever shown to the owner (never sent to a model), filled by `python -m agent template-examples` and reviewed before committing. `use`: profile (the listing's main picture), post (Instagram and Facebook) or reel. `categories` empty: suits anything. Ids are kept for good: saved plans name them.",
   "categories": {
     "beauty": "Beauty and fragrance",
     "fashion": "Fashion",

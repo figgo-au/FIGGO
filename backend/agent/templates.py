@@ -2,13 +2,15 @@
 (templates.json, next to this file).
 
 Each template has a `look` (what the prompt writer follows), the place it's for (`use`:
-profile, post or reel), the categories it suits, and an `example`: a free stock photo or
-video (Pexels) showing the kind of result, with its photographer's credit. The page shows
-them as a gallery (GET /api/templates); the agent offers them in `save_request`; the prompt
-writer turns the chosen one's look into the scene.
+profile, post or reel), the categories it suits, and an `example`: a free stock photo
+(Unsplash) or video (Pixabay) showing the kind of result, with its maker's credit. The page
+shows them as a gallery (GET /api/templates); the agent offers them in `save_request`; the
+prompt writer turns the chosen one's look into the scene. The examples are only shown to the
+owner: never sent to a model.
 
-The examples are found once, by `python -m agent template-examples` (it needs PEXELS_API_KEY),
-and reviewed before the file is committed: a person checks each one shows the look.
+The examples are found once, by `python -m agent template-examples` (it needs
+UNSPLASH_ACCESS_KEY and PIXABAY_API_KEY), and reviewed before the file is committed: a person
+checks each one shows the look.
 """
 
 from __future__ import annotations
@@ -82,5 +84,5 @@ def check(data: dict) -> None:
         if unknown:
             raise ValueError(f"templates.json: {t['id']} has unknown categories {sorted(unknown)}")
         example = t.get("example")
-        if example is not None and not all(example.get(k) for k in ("type", "src", "credit", "source_url")):
-            raise ValueError(f"templates.json: {t['id']}'s example needs type, src, credit and source_url")
+        if example is not None and not all(example.get(k) for k in ("type", "site", "src", "credit", "source_url")):
+            raise ValueError(f"templates.json: {t['id']}'s example needs type, site, src, credit and source_url")

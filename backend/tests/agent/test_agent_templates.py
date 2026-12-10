@@ -1,5 +1,5 @@
 """agent/templates.py (the catalogue the gallery, the agent and the prompt writer share) and
-agent/template_examples.py (finding each one's example on Pexels), with Pexels FAKED."""
+agent/template_examples.py (finding each one's example on Unsplash and Pixabay), with both FAKED."""
 
 from __future__ import annotations
 
@@ -53,34 +53,36 @@ def test_the_gallery_gets_no_prompt_text():
     ({"id": "x", "kind": "picture", "use": "reel", "name": "X", "blurb": "b", "look": "l", "search": "s"}, "wrong use"),
     ({"id": "x", "kind": "picture", "use": "post", "name": "X", "blurb": "b", "look": "", "search": "s"}, "no look"),
     ({"id": "x", "kind": "picture", "use": "post", "name": "X", "blurb": "b", "look": "l", "search": "s",
-      "example": {"type": "photo", "src": "https://x"}}, "needs type, src, credit"),
+      "example": {"type": "photo", "src": "https://x"}}, "needs type, site, src, credit"),
 ])
 def test_a_broken_catalogue_is_refused(broken, why):
     with pytest.raises(ValueError, match=why):
         templates.check({"categories": {"food": "Food"}, "templates": [broken]})
 
 
-# --- Finding the examples on Pexels -------------------------------------------------------
+# --- Finding the examples (Unsplash photos, Pixabay videos) -------------------------------
 
 def photo(n):
-    return {"id": n, "width": 3000, "height": 4000, "alt": f"photo {n}", "url": f"https://www.pexels.com/photo/{n}/",
-            "photographer": f"Person {n}", "photographer_url": f"https://www.pexels.com/@p{n}",
-            "src": {"original": f"https://images.pexels.com/{n}.jpeg", "large": f"https://images.pexels.com/{n}-large.jpeg",
-                    "medium": f"https://images.pexels.com/{n}-medium.jpeg"}}
+    return {"id": f"p{n}", "width": 3000, "height": 4000, "alt_description": f"photo {n}",
+            "urls": {"raw": f"https://images.unsplash.com/{n}?ixid=x", "regular": f"https://images.unsplash.com/{n}?ixid=x&w=1080",
+                     "small": f"https://images.unsplash.com/{n}?ixid=x&w=400"},
+            "links": {"html": f"https://unsplash.com/photos/p{n}", "download_location": f"https://api.unsplash.com/photos/p{n}/download"},
+            "user": {"name": f"Person {n}", "links": {"html": f"https://unsplash.com/@p{n}"}}}
 
 
-def video(n):
-    return {"id": n, "url": f"https://www.pexels.com/video/{n}/", "image": f"https://images.pexels.com/v{n}.jpg",
-            "user": {"name": f"Filmer {n}", "url": f"https://www.pexels.com/@f{n}"},
-            "video_files": [{"file_type": "video/mp4", "width": 360, "height": 640, "link": f"https://videos.pexels.com/{n}-360.mp4"},
-                            {"file_type": "video/mp4", "width": 1080, "height": 1920, "link": f"https://videos.pexels.com/{n}-1080.mp4"},
-                            {"file_type": "video/mp4", "width": 720, "height": 1280, "link": f"https://videos.pexels.com/{n}-720.mp4"}]}
+def video(n, width=1080, height=1920):
+    small = (width * 2 // 3, height * 2 // 3)
+    tiny = (width // 3, height // 3)
+    return {"id": n, "pageURL": f"https://pixabay.com/videos/v-{n}/", "tags": "flowers, slow", "user": f"filmer{n}", "user_id": 40 + n,
+            "videos": {"large": {"url": f"https://cdn.pixabay.com/{n}-large.mp4", "width": width, "height": height, "thumbnail": f"https://cdn.pixabay.com/{n}-l.jpg"},
+                       "small": {"url": f"https://cdn.pixabay.com/{n}-small.mp4", "width": small[0], "height": small[1], "thumbnail": f"https://cdn.pixabay.com/{n}-s.jpg"},
+                       "tiny": {"url": f"https://cdn.pixabay.com/{n}-tiny.mp4", "width": tiny[0], "height": tiny[1], "thumbnail": f"https://cdn.pixabay.com/{n}-t.jpg"}}}
 
 
 @pytest.fixture
-def pexels(monkeypatch, tmp_path):
-    """A copy of the catalogue to write to, and a fake Pexels that returns photos 1 to 4
-    (or videos) for every search."""
+def stock(monkeypatch, tmp_path):
+    """A copy of the catalogue to write to, a fake Unsplash that returns photos 1 to 4 for
+    every search, and a fake Pixabay that returns a wide video, then an upright one."""
     copy = tmp_path / "templates.json"
     data = json.loads(templates.FILE.read_text(encoding="utf-8"))
     data["templates"] = [t for t in data["templates"] if t["id"] in ("hero_poster", "lifestyle", "clean_studio", "orbit")]
@@ -91,14 +93,16 @@ def pexels(monkeypatch, tmp_path):
     templates.catalogue.cache_clear()
     asked = []
 
-    def fake_get(url, params):
-        asked.append((url, params))
-        if url == template_examples.VIDEOS:
-            return {"videos": [video(1), video(2)]}
-        return {"photos": [photo(1), photo(2), photo(3), photo(4)]}
+    def fake_get(url, params, headers=None):
+        asked.append((url, params, headers or {}))
+        if url == template_examples.PIXABAY_VIDEOS:
+            return {"hits": [video(1, 1920, 1080), video(2)]}
+        assert url == template_examples.UNSPLASH
+        return {"results": [photo(1), photo(2), photo(3), photo(4)]}
 
     monkeypatch.setattr(template_examples, "_get", fake_get)
-    monkeypatch.setattr(config, "PEXELS_API_KEY", "test-key")
+    monkeypatch.setattr(config, "UNSPLASH_ACCESS_KEY", "unsplash-key")
+    monkeypatch.setattr(config, "PIXABAY_API_KEY", "pixabay-key")
     yield {"file": copy, "asked": asked}
     templates.catalogue.cache_clear()
 
@@ -107,32 +111,52 @@ def examples(path):
     return {t["id"]: t["example"] for t in json.loads(path.read_text(encoding="utf-8"))["templates"]}
 
 
-def test_each_template_gets_its_own_example_in_its_shape(pexels):
+def test_each_picture_template_gets_its_own_unsplash_photo_in_its_shape(stock):
     report = template_examples.run()
-    found = examples(pexels["file"])
+    found = examples(stock["file"])
     photos_used = [found[i]["source_url"] for i in ("clean_studio", "hero_poster", "lifestyle")]
     assert len(set(photos_used)) == 3                      # never the same photo twice
-    assert found["hero_poster"]["credit"].startswith("Person") and found["hero_poster"]["type"] == "photo"
-    reel = found["orbit"]
-    assert reel["type"] == "video" and reel["src"].endswith("-720.mp4") and reel["poster"]   # the smallest >= 540 wide
-    shapes = {p["query"]: p["orientation"] for _, p in pexels["asked"]}
-    assert shapes[templates.get("clean_studio")["search"]] == "square"
-    assert shapes[templates.get("orbit")["search"]] == "portrait"
+    hero = found["hero_poster"]
+    assert hero["type"] == "photo" and hero["site"] == "Unsplash" and hero["credit"].startswith("Person")
+    assert "ixid=x" in hero["src"]                          # Unsplash's own address, as given
+    assert hero["source_url"].endswith("?utm_source=figgo&utm_medium=referral")
+    assert hero["credit_url"].endswith("?utm_source=figgo&utm_medium=referral")
+    photo_asks = [(p, h) for u, p, h in stock["asked"] if u == template_examples.UNSPLASH]
+    shapes = {p["query"]: p["orientation"] for p, _ in photo_asks}
+    assert shapes[templates.get("clean_studio")["search"]] == "squarish"
+    assert shapes[templates.get("hero_poster")["search"]] == "portrait"
+    assert all(h["Authorization"] == "Client-ID unsplash-key" for _, h in photo_asks)
     assert len(report) == 4
 
 
-def test_run_again_it_leaves_found_examples_alone_unless_asked(pexels):
+def test_a_reel_template_gets_an_upright_pixabay_video(stock):
+    template_examples.run(only=["orbit"])
+    reel = examples(stock["file"])["orbit"]
+    assert reel["type"] == "video" and reel["site"] == "Pixabay"
+    assert reel["src"] == "https://cdn.pixabay.com/2-small.mp4"   # the upright one, smallest >= 540 wide
+    assert reel["poster"] and reel["credit"] == "filmer2"
+    assert reel["credit_url"] == "https://pixabay.com/users/filmer2-42/"
+    (url, params, _), = stock["asked"]
+    assert url == template_examples.PIXABAY_VIDEOS and params["key"] == "pixabay-key"
+
+
+def test_run_again_it_leaves_found_examples_alone_unless_asked(stock):
     template_examples.run()
-    first = examples(pexels["file"])
-    pexels["asked"].clear()
+    first = examples(stock["file"])
+    stock["asked"].clear()
     template_examples.run()
-    assert pexels["asked"] == [] and examples(pexels["file"]) == first
+    assert stock["asked"] == [] and examples(stock["file"]) == first
     template_examples.run(only=["hero_poster"], pick=2)
-    after = examples(pexels["file"])
+    after = examples(stock["file"])
     assert after["hero_poster"] != first["hero_poster"] and after["lifestyle"] == first["lifestyle"]
 
 
-def test_without_a_key_it_says_where_to_get_one(pexels, monkeypatch):
-    monkeypatch.setattr(config, "PEXELS_API_KEY", "")
-    with pytest.raises(SystemExit, match="pexels.com/api"):
+def test_without_a_key_it_says_where_to_get_it(stock, monkeypatch):
+    monkeypatch.setattr(config, "UNSPLASH_ACCESS_KEY", "")
+    with pytest.raises(SystemExit, match="unsplash.com/developers"):
         template_examples.run()
+    template_examples.run(only=["orbit"])                    # a reel only needs Pixabay's
+    monkeypatch.setattr(config, "PIXABAY_API_KEY", "")
+    with pytest.raises(SystemExit, match="pixabay.com/api"):
+        template_examples.run(only=["orbit"])
+    assert all(url != template_examples.UNSPLASH for url, _, _ in stock["asked"])
