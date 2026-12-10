@@ -23,11 +23,20 @@ FILE = Path(__file__).with_name("templates.json")
 USES = ("profile", "post", "reel")
 
 
-@lru_cache(maxsize=1)
 def catalogue() -> dict:
-    data = json.loads(FILE.read_text(encoding="utf-8"))
+    # Read again whenever the file changes (say, `template-examples` just filled the
+    # examples), so a running server shows the new file without a restart.
+    return _read(FILE, FILE.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=1)
+def _read(path: Path, _changed: int) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
     check(data)
     return data
+
+
+catalogue.cache_clear = _read.cache_clear  # type: ignore[attr-defined]
 
 
 def all_templates() -> list[dict]:

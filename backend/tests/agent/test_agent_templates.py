@@ -4,6 +4,7 @@ agent/template_examples.py (finding each one's example on Unsplash and Pixabay),
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -160,3 +161,15 @@ def test_without_a_key_it_says_where_to_get_it(stock, monkeypatch):
     with pytest.raises(SystemExit, match="pixabay.com/api"):
         template_examples.run(only=["orbit"])
     assert all(url != template_examples.UNSPLASH for url, _, _ in stock["asked"])
+
+
+def test_a_running_server_sees_the_file_once_changed(stock):
+    # The server reads the catalogue when it starts; a later change to the file must show
+    # without a restart (no cache_clear here, as a running server wouldn't have one).
+    assert templates.get("hero_poster")["name"] == "Hero poster"
+    data = json.loads(stock["file"].read_text(encoding="utf-8"))
+    next(t for t in data["templates"] if t["id"] == "hero_poster")["name"] = "Hero poster, changed"
+    stock["file"].write_text(json.dumps(data), encoding="utf-8")
+    later = stock["file"].stat().st_mtime_ns + 1_000_000_000
+    os.utime(stock["file"], ns=(later, later))
+    assert templates.get("hero_poster")["name"] == "Hero poster, changed"
