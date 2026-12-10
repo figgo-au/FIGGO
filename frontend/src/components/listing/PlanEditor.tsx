@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Pill } from '@/components/ui/pill'
 import { fieldClass } from '@/components/ui/field-class'
 import {
-  LIMITS, REEL_SECONDS, REEL_SHAPES, REEL_TEMPLATES, needsOffer, place, reelShapeName, validateChoices,
+  LIMITS, REEL_SECONDS, REEL_SHAPES, reelTemplates, needsOffer, place, reelShapeName, validateChoices,
   type ListingChoices,
 } from '@/lib/listingChoices'
 import { SHAPE_WORDS, type Draft } from '@/lib/making'
@@ -33,24 +33,26 @@ export type PlanActions = {
   cancel: () => void                                  // the whole waiting plan
 }
 
-export function PlanEditor({ choices, drafts, ticked, busy, saving, actions }: {
+export function PlanEditor({ choices, drafts, ticked, busy, saving, actions, only }: {
   choices: ListingChoices
   drafts: Draft[]                   // the waiting request's prompts
   ticked: Set<string>
   busy: string | null               // a piece or draft id being written, or "all"
   saving: boolean
   actions: PlanActions
+  only?: 'picture' | 'reel'         // the Pictures or Reels view: just those
 }) {
   const [editing, setEditing] = useState<string | null>(null)
-  const pieces = piecesOf(choices)
-  const add = addables(choices)
+  const all = piecesOf(choices)
+  const pieces = all.filter(p => !only || p.kind === only)
+  const add = addables(choices).filter(a => !only || (a.what === 'reel') === (only === 'reel'))
   return (
     <div className="space-y-3">
       <ul className="space-y-3" aria-label="What will be made">
         {pieces.map(piece => (
           <li key={piece.id}>
             <PieceCard piece={piece} choices={choices} draft={drafts.find(d => d.piece_id === piece.id) ?? null}
-              ticked={ticked} busy={busy} saving={saving} onlyOne={pieces.length === 1}
+              ticked={ticked} busy={busy} saving={saving} onlyOne={all.length === 1}
               editing={editing === piece.id} onEdit={open => setEditing(open ? piece.id : null)} actions={actions} />
           </li>
         ))}
@@ -77,7 +79,7 @@ function PieceCard({ piece, choices, draft, ticked, busy, saving, onlyOne, editi
   const title = pieceTitle(piece, choices)
   const isReel = piece.kind === 'reel'
   const where = isReel ? choices.reel : choices.pictures[piece.place]
-  const templates = isReel ? REEL_TEMPLATES : place(piece.place).templates
+  const templates = isReel ? reelTemplates() : place(piece.place).templates
   const style = templates.find(t => t.id === piece.template)
   const shape = isReel ? `${choices.reel.seconds} seconds, ${reelShapeName(choices.reel.shape).toLowerCase()}` : SHAPE_WORDS[place(piece.place).ratio === 'square' ? '1:1' : '4:5']
   const fresh = draft && !draft.stale
@@ -185,7 +187,7 @@ function PieceEditor({ piece, choices, saving, onClose, save }: {
   const where = isReel ? c.reel : c.pictures[piece.place]
   const several = !isReel && piecesOf(c).filter(p => p.kind === 'picture' && p.place === piece.place).length > 1
   const placeName = isReel ? 'reel' : piece.place === 'profile' ? 'profile image' : `${place(piece.place).name} pictures`
-  const styles = current.kind === 'reel' ? REEL_TEMPLATES : stylesFor(current, c)
+  const styles = current.kind === 'reel' ? reelTemplates() : stylesFor(current, c)
   const setWhere = (change: { note?: string; logo?: boolean }) => setC(prev => {
     const next = structuredClone(prev)
     if (isReel) Object.assign(next.reel, change); else Object.assign(next.pictures[piece.place], change)

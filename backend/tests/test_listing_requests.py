@@ -152,6 +152,12 @@ def test_facebook_same_as_instagram_keeps_nothing_of_its_own(client):
                                                   "templates": [], "note": "", "logo": False}
 
 
+def test_a_look_from_the_gallery_can_be_chosen(client):
+    r = save(client, {"pictures": [{"platform": "instagram", "templates": ["golden_hour", "neon_night"]}],
+                      "reel": {"templates": ["sparkle_lights"]}})
+    assert r.status_code == 200, r.text
+
+
 # --- Refused ------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("choices", [
@@ -163,6 +169,10 @@ def test_facebook_same_as_instagram_keeps_nothing_of_its_own(client):
     {"pictures": [{"platform": "instagram", "templates": ["a", "b", "c", "d"]}]},
     {"pictures": [{"platform": "instagram", "templates": ["hero_poster", "hero_poster"]}]},
     {"pictures": [{"platform": "instagram", "templates": ["Hero Poster!"]}]},   # not an id
+    {"pictures": [{"platform": "instagram", "templates": ["no_such_look"]}]},   # not in the catalogue
+    {"pictures": [{"platform": "instagram", "templates": ["clean_studio"]}]},   # a profile look
+    {"pictures": [{"platform": "profile", "templates": ["hero_poster"]}]},      # a post look
+    {"reel": {"templates": ["golden_hour"]}},                                   # a picture look
     {"pictures": [{"platform": "facebook", "same_as_instagram": True}]},   # no Instagram
     {"pictures": [{"platform": "instagram", "same_as_instagram": True}]},
     {"pictures": [{"platform": "instagram", "note": "x" * 501}]},

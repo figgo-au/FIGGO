@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 import db
+from agent import templates
 
 WAITING = "waiting"          # saved, not started: the owner can still change it
 MAKING = "making"            # approved: its pictures and reel are being made (agent/making.py)
@@ -34,9 +35,8 @@ def _text(max_length: int, *, required: bool = False):
                                             max_length=max_length)]
 
 
-# A template's id, like "hero_poster". The templates themselves are listed in the front end
-# (lib/listingChoices.ts) and will change as the team decides them; the agent will check the ids
-# against its prompt library. Here only their shape is checked.
+# A template's id, like "hero_poster". The templates are listed in agent/templates.json (the
+# page reads them from /api/templates); each id is checked against it below, for its place.
 TemplateId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
 
 
@@ -86,7 +86,9 @@ class ListingRequestIn(BaseModel):
             raise ValueError("Choose at least one picture or a reel.")
         if len(set(places)) != len(places):
             raise ValueError("Each place can only be chosen once.")
+        _check_templates("reel", self.reel.templates if self.reel else [])
         for p in self.pictures:
+            _check_templates(p.platform, p.templates)
             if len(set(p.templates)) != len(p.templates):
                 raise ValueError("A template can only be chosen once.")
             if p.platform == "profile" and len(p.templates) > 1:
@@ -98,6 +100,14 @@ class ListingRequestIn(BaseModel):
                 # Nothing of its own is made, so nothing of its own is kept.
                 p.templates, p.note, p.logo = [], "", False
         return self
+
+
+def _check_templates(place: str, ids: list[str]) -> None:
+    use = templates.use_of(place)
+    for template_id in ids:
+        t = templates.get(template_id)
+        if t is None or t["use"] != use:
+            raise ValueError(f"There's no {use} template called {template_id!r}.")
 
 
 # What a request looks like to the rest of the app.

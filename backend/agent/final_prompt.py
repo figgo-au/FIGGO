@@ -33,7 +33,8 @@ import config
 import copy_rules
 import text_ai
 from agent.pieces import Piece, kind_label
-from agent.search import PRODUCT_SLOT_MIN, Found, template_words
+from agent import templates
+from agent.search import PRODUCT_SLOT_MIN, Found
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ def rules_scene(piece: Piece, business: dict, found: list[Found]) -> str:
     else:
         parts = [_JOBS[piece.place]]
         if piece.template:
-            parts.append(f"Style: {template_words(piece.template)}.")
+            parts.append(f"Style: {templates.words(piece.template)}.")
     if piece.offer:
         parts.append("It should feel like a sale, with clear space for the offer as the headline.")
     # The look of two references only, and first those that also fit the product: a row can
@@ -318,7 +319,7 @@ def _request(piece: Piece, product: dict, business: dict, found: list[Found], ph
                           "instagram": "an Instagram post", "facebook": "a Facebook post",
                           "reel": "a Reel for Instagram and Facebook"}[piece.place],
         "shape": piece.aspect_ratio,
-        "template": template_words(piece.template) if piece.template else "none: you choose the approach",
+        "template": templates.words(piece.template) if piece.template else "none: you choose the approach",
         "owners_note": piece.note or None,
         "it_shows_an_offer": piece.offer is not None,
     }

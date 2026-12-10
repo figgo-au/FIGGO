@@ -27,32 +27,20 @@ from pydantic import ValidationError
 
 import listing_requests
 import products
-from agent import credits, rules
+from agent import credits, rules, templates
 from agent.pieces import NEEDS_OFFER, Piece, pieces_from
 from agent.tools import Tool, ToolContext, ToolRefused
 
-# The styles, as the page names and describes them.
-PROFILE_STYLES = {
-    "clean_studio": "Clean studio: on a plain, bright background, like a shop photo",
-    "natural_setting": "In a setting: on a surface that suits it, in soft light",
-    "flat_lay": "Flat lay: seen from above, with a few simple props",
-    "close_up": "Close-up: the details and texture, up close",
-}
-POST_STYLES = {
-    "hero_poster": "Hero poster: the product big and bold, with its name",
-    "sale_post": "Sale post: the owner's offer, front and centre (needs a real offer)",
-    "lifestyle": "Lifestyle: in a scene that suits it",
-    "product_info": "Key points: the product with a few key points",
-    "new_arrival": "New arrival: tells people it has just arrived",
-}
-REEL_STYLES = {
-    "slow_push_in": "Slow push-in: the camera moves slowly closer to the product",
-    "gentle_turn": "Gentle turn: the product turns a little, as if on a display stand",
-    "light_sweep": "Light sweep: a soft band of light glides across it",
-    "soft_reveal": "Soft reveal: it comes into focus from a soft blur",
-    "float": "Float: it floats gently above a clean background",
-    "scene_pan": "Scene pan: the camera glides past it, in a setting that suits it",
-}
+# The styles (the templates the page shows, templates.json), as the page names them.
+def _styles(use: str) -> dict[str, str]:
+    return {t["id"]: f"{t['name']}: {t['blurb'].rstrip('.')}"
+                     + (" (needs a real offer)" if t.get("needs_offer") else "")
+            for t in templates.for_use(use)}
+
+
+PROFILE_STYLES = _styles("profile")
+POST_STYLES = _styles("post")
+REEL_STYLES = _styles("reel")
 STYLES_FOR = {"profile": PROFILE_STYLES, "instagram": POST_STYLES, "facebook": POST_STYLES}
 MAX_STYLES = {"profile": 1, "instagram": 3, "facebook": 3}
 

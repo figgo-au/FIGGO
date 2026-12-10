@@ -42,7 +42,7 @@ import security
 import storage
 import text_ai
 import zernio
-from agent import conversation, credits, making, sessions as agent_sessions
+from agent import conversation, credits, making, sessions as agent_sessions, templates
 from agent import outputs as agent_outputs
 from insights import kept, period, schema
 from insights.performance import PLATFORMS
@@ -830,6 +830,13 @@ def rewrite_prompt(product_id: uuid.UUID, output_id: uuid.UUID, body: RewriteIn,
         raise HTTPException(MAKING_FAILED[exc.kind], str(exc)) from exc
 
 
+@app.get("/api/templates")
+def template_gallery(business_id: Business) -> dict:
+    """The templates the owner can browse and choose for pictures and reels, with their
+    example photo or video and its credit (agent/templates.json)."""
+    return templates.shown()
+
+
 @app.get("/api/credits")
 def monthly_credits(business_id: Business) -> dict:
     """The business's credits this month: {month, resets_on, pictures: {used, limit, left},
@@ -1150,6 +1157,9 @@ def _app_built() -> bool:
 @app.get("/listings/new")
 @app.get("/listings/{product_id}")
 @app.get("/listings/{product_id}/edit")
+@app.get("/listings/{product_id}/pictures")
+@app.get("/listings/{product_id}/reels")
+@app.get("/listings/{product_id}/chat")
 @app.get("/listings/{product_id}/create")
 @app.get("/listings/{product_id}/posts/new")
 @app.get("/posts")

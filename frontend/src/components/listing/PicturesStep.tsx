@@ -173,7 +173,7 @@ function TemplatePicker({ place: p, chosen, onChange }: {
                 onChange={() => onChange(toggleTemplate(chosen, t.id, p.maxTemplates))}>
                 <span className={media}>
                   {t.example
-                    ? <img src={t.example} alt="" className="size-full object-cover" />
+                    ? <img src={t.example.thumb ?? t.example.src} alt="" loading="lazy" className="size-full object-cover" />
                     : <TemplateSketch sketch={t.sketch} />}
                 </span>
                 <span className="mt-2.5 pr-1 text-sm font-semibold">{t.name}</span>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { ArrowLeft, LoaderCircle, RefreshCw, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -136,5 +136,28 @@ export function StatTile({ label, value, className }: { label: string; value: st
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 font-display text-2xl font-semibold tracking-tight tabular-nums">{value}</dd>
     </div>
+  )
+}
+
+// A detail screen's sections, each its own address (a listing: Details, Pictures, Reels,
+// Chat). Under the PageHeader. On a small phone the row scrolls sideways inside itself.
+export function SectionTabs({ label, tabs }: {
+  label: string; tabs: { to: string; label: string; icon: LucideIcon; end?: boolean }[]
+}) {
+  return (
+    <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
+      <ul className="flex min-w-max gap-1">
+        {tabs.map(({ to, label: name, icon: Icon, end }) => (
+          <li key={to}>
+            <NavLink to={to} end={end}
+              className={({ isActive }) => cn(
+                'inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                isActive ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+              <Icon className="size-4" aria-hidden="true" />{name}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }

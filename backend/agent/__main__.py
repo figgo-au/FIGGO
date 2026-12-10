@@ -11,6 +11,10 @@
         scenes are written by the rules; with --ai the chat model writes them (AGENT_LLM_* in
         backend/.env: OpenAI, a fraction of a cent a run).
 
+    .venv/Scripts/python -m agent template-examples [--all] [--only ID ...] [--pick N]
+        Finds each template's example photo or video on Pexels (PEXELS_API_KEY; free) and
+        writes it into agent/templates.json, to review before committing.
+
 (Mac: .venv/bin/python.) Nothing here makes a picture or a video.
 """
 
@@ -140,8 +144,20 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     t.set_defaults(run=try_request)
 
+    e = commands.add_parser("template-examples", help="find the templates' example photos and videos on Pexels")
+    e.add_argument("--all", action="store_true", help="every template, not only those without an example")
+    e.add_argument("--only", nargs="+", metavar="ID", help="just these templates")
+    e.add_argument("--pick", type=int, default=1, help="take the Nth result instead of the first")
+    e.set_defaults(run=template_examples)
+
     args = parser.parse_args(argv)
     args.run(args)
+
+
+def template_examples(args) -> None:
+    from agent import template_examples as examples
+    for line in examples.run(everything=args.all, only=args.only, pick=args.pick):
+        print(line)
 
 
 if __name__ == "__main__":

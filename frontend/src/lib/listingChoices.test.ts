@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  PLACES, REEL_TEMPLATES, STEPS, choicesFromRequest, clearDraft, creditsFor, defaultChoices, loadDraft, makesWords,
+  PLACES, reelTemplates, STEPS, choicesFromRequest, clearDraft, creditsFor, defaultChoices, loadDraft, makesWords,
   needsOffer, pictureCount, requestPayload, saveDraft, stepFrom, templateWords, toggleTemplate,
   validateChoices, validatePictures, validateReel, type ListingChoices,
 } from './listingChoices'
@@ -180,10 +180,10 @@ describe('requestPayload and choicesFromRequest', () => {
 
 describe('the catalogue', () => {
   it('has unique template ids the server accepts', () => {
-    const ids = [...PLACES.flatMap(p => p.templates.map(t => t.id)), ...REEL_TEMPLATES.map(t => t.id)]
+    const ids = [...PLACES.flatMap(p => p.templates.map(t => t.id)), ...reelTemplates().map(t => t.id)]
     for (const id of ids) expect(id).toMatch(/^[a-z0-9_]{1,40}$/)
     for (const p of PLACES) expect(new Set(p.templates.map(t => t.id)).size).toBe(p.templates.length)
-    expect(new Set(REEL_TEMPLATES.map(t => t.id)).size).toBe(REEL_TEMPLATES.length)
+    expect(new Set(reelTemplates().map(t => t.id)).size).toBe(reelTemplates().length)
   })
 })
 
