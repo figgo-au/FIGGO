@@ -1,10 +1,11 @@
 import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Link2, MessageCircle } from 'lucide-react'
+import { Inbox, Link2 } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/app/page'
 import { Loading, Problem } from '@/components/insights/InsightsFrame'
 import { PeriodPicker } from '@/components/insights/PeriodPicker'
 import { PlatformCard } from '@/components/insights/PlatformCard'
+import { PostsOverview } from '@/components/insights/PostsOverview'
 import { useInsights } from '@/components/insights/useInsights'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { fetchDashboard, nothingLinked, periodLabel } from '@/lib/insights'
@@ -12,7 +13,9 @@ import { PERIOD_NOTE, choiceFrom, focusPeriodPicker, periodQuery, searchFor, typ
 
 // The insights dashboard (FIGG-25): one card per platform, and enquiries, for the period in
 // the address (FIGG-29: ?range=7d, or ?from=...&to=...; none is the last 30 days). The
-// business's own linked accounts only (M8); with none linked, it says how to link one.
+// business's own linked accounts only (M8); with none linked, it says how to link one. Under
+// the cards, one platform's posts over the period: a views chart and the top posts.
+// FIGGO Pro layout, 9 Dec 2026.
 export function InsightsPage() {
   const [params, setParams] = useSearchParams()
   const query = periodQuery(params)
@@ -22,15 +25,14 @@ export function InsightsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Insights"
-        title={<>Your posts, <span className="text-leaf-ink">figured</span> <span className="text-fig">out.</span></>}
+      <PageHeader eyebrow="Results" title="Insights"
         description={<>
           {state.kind === 'ready' && !nothingLinked(state.data) && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
           {PERIOD_NOTE} Each platform is counted on its own. A number the platform hasn't reported shows as —, never 0.
         </>} />
 
       {state.kind === 'ready' && !nothingLinked(state.data) && (
-        <div className="mb-8">
+        <div className="mb-6">
           <PeriodPicker period={state.data.period} choice={choiceFrom(params)} onChoose={choose} updating={updating} />
         </div>
       )}
@@ -47,22 +49,21 @@ export function InsightsPage() {
         )}
         {state.kind === 'ready' && !nothingLinked(state.data) && (
           <>
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid items-start gap-6 lg:grid-cols-2">
               {state.data.platforms.map(card => (
                 <PlatformCard key={card.platform} card={card} period={state.data.period} search={query}
                   onChoosePeriod={focusPeriodPicker} />
               ))}
             </div>
             <section aria-labelledby="enquiries-heading"
-              className="mt-6 flex items-start gap-4 rounded-3xl bg-leaf-soft p-5 sm:p-7">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-leaf-ink">
-                <MessageCircle className="size-5" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 id="enquiries-heading" className="font-display text-lg font-semibold">Enquiries</h2>
-                <p className="mt-1 text-muted-foreground">{state.data.enquiries.message}</p>
+              className="mt-6 flex items-start gap-3 rounded-lg border border-dashed border-input px-4 py-3 text-sm">
+              <Inbox className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="text-muted-foreground">
+                <h2 id="enquiries-heading" className="inline font-semibold text-foreground">Enquiries. </h2>
+                <span>{state.data.enquiries.message}</span>
               </div>
             </section>
+            <PostsOverview cards={state.data.platforms} query={query} />
           </>
         )}
       </div>

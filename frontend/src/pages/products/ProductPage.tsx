@@ -13,7 +13,7 @@ import { Pill } from '@/components/ui/pill'
 import { api } from '@/lib/api'
 import { AVAILABILITY_TONE, availabilityLabel, type Product } from '@/lib/products'
 
-// One product (/products/:id): everything the owner entered, and what to do next with it.
+// One listing (/listings/:id): everything the owner entered, and what to do next with it.
 
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; product: Product }
 
@@ -39,11 +39,11 @@ function ProductDetails({ id }: { id: string }) {
     return () => controller.abort()
   }, [id])
 
-  if (load.kind === 'loading') return <Loading label="Loading the product…" />
+  if (load.kind === 'loading') return <Loading label="Loading the listing…" />
   if (load.kind === 'failed') {
     return (
       <div className="space-y-5">
-        <BackLink to="/products">Products</BackLink>
+        <BackLink to="/listings">Listings</BackLink>
         <Notice onRetry={() => window.location.reload()}>{load.message}</Notice>
       </div>
     )
@@ -52,8 +52,8 @@ function ProductDetails({ id }: { id: string }) {
   const p = load.product
   const availability = availabilityLabel(p.availability)
   return (
-    <article className="mx-auto max-w-3xl">
-      <PageHeader back={{ to: '/products', label: 'Products' }} eyebrow={p.category} title={p.name}
+    <article className="mx-auto max-w-6xl">
+      <PageHeader back={{ to: '/listings', label: 'Listings' }} eyebrow={p.category} title={p.name}
         description={(p.price_text || availability) && (
           <span className="flex flex-wrap items-center gap-2">
             {p.price_text && <span className="font-medium text-foreground">{p.price_text}</span>}
@@ -61,22 +61,27 @@ function ProductDetails({ id }: { id: string }) {
           </span>
         )}
         actions={
-          <Link to={`/products/${p.id}/edit`} className={buttonVariants({ variant: 'outline' })}>
+          <Link to={`/listings/${p.id}/edit`} className={buttonVariants({ variant: 'outline' })}>
             <Pencil aria-hidden="true" />Edit
           </Link>
         } />
 
-      <div className="space-y-6">
-        <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
+      {/* Wide screens: the work on the listing on the left; what the owner entered about it,
+          and deleting it, on the right. Phones: one column, in that order. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          <ProductPhotos productId={p.id} photos={p.photos ?? []} problems={photoProblems} />
 
-        <ListingRequestPanel key={planVersion} productId={p.id} />
+          <ListingRequestPanel key={planVersion} productId={p.id} />
 
-        <AgentChatPanel productId={p.id} onPlanChanged={() => setPlanVersion(v => v + 1)} />
+          <AgentChatPanel productId={p.id} onPlanChanged={() => setPlanVersion(v => v + 1)} />
 
-        <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
+          <ProductListing product={p} onSaved={product => setLoad({ kind: 'ready', product })} />
 
-        <ProductPosts productId={p.id} />
+          <ProductPosts productId={p.id} />
+        </div>
 
+        <div className="min-w-0 space-y-6">
         <Panel title="About it" id="about">
           <dl className="space-y-5">
             <Detail label="Description">{p.description && <p className="whitespace-pre-line">{p.description}</p>}</Detail>
@@ -92,9 +97,9 @@ function ProductDetails({ id }: { id: string }) {
             </Detail>
           </dl>
           {p.custom_fields.length > 0 && (
-            <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
               {p.custom_fields.map((f, i) => (
-                <div key={i} className="rounded-2xl bg-background px-4 py-3">
+                <div key={i} className="rounded-md bg-background px-4 py-3">
                   <dt className="text-sm text-muted-foreground">{f.label}</dt>
                   <dd className="mt-0.5 font-medium">{f.value}</dd>
                 </div>
@@ -104,6 +109,7 @@ function ProductDetails({ id }: { id: string }) {
         </Panel>
 
         <DeleteProduct productId={p.id} name={p.name} />
+        </div>
       </div>
     </article>
   )

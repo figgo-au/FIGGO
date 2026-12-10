@@ -17,7 +17,7 @@ function Picture({ src, alt, mediaType, className }: { src: string | null; alt: 
   const [broken, setBroken] = useState(false)
   const video = mediaType === 'video' || mediaType === 'reel'
   return (
-    <div className={cn('relative shrink-0 overflow-hidden rounded-xl bg-muted', className)}>
+    <div className={cn('relative shrink-0 overflow-hidden rounded-md bg-muted', className)}>
       {src && !broken ? (
         <img src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={() => setBroken(true)} className="size-full object-cover" />
@@ -45,8 +45,8 @@ function Picture({ src, alt, mediaType, className }: { src: string | null; alt: 
 export function PostPreview({ post, platform }: { post: Post; platform: Platform }) {
   const view = postView(platform, post)
   return (
-    <div className="mt-2 flex items-start gap-3 rounded-xl bg-card p-2.5">
-      <PostPicture post={post} platform={platform} className="size-16" />
+    <div className="mt-2 flex items-start gap-3 rounded-md border bg-card p-2.5">
+      <PostPicture post={post} platform={platform} className="size-14" />
       <div className="min-w-0 text-sm">
         <p className="font-medium">{view.when} · {view.kind}</p>
         <p className={cn('mt-0.5 line-clamp-2 text-muted-foreground', !post.caption && 'italic')}>{view.caption}</p>

@@ -15,8 +15,8 @@ export function runningLate(elapsed: number, expected: number): boolean {
   return expected > 0 && elapsed > 2 * expected
 }
 
-const PICTURE_STEPS = ['Studying your product photo', 'Setting the scene', 'Getting the light right', 'Adding the finishing touches', 'Almost there']
-const REEL_STEPS = ['Studying your product photos', 'Planning the camera move', 'Rendering the frames', 'Smoothing the motion', 'Adding the sound', 'Almost there']
+const PICTURE_STEPS = ['Studying your photo', 'Setting the scene', 'Getting the light right', 'Adding the finishing touches', 'Almost there']
+const REEL_STEPS = ['Studying your photos', 'Planning the camera move', 'Rendering the frames', 'Smoothing the motion', 'Adding the sound', 'Almost there']
 
 // What it's doing, in words, by how far along it is.
 export function stepWords(kind: 'image' | 'video', percent: number): string {

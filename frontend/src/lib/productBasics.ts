@@ -36,14 +36,14 @@ export function validateBasics(v: BasicsValues, photoCount: number): BasicsError
   const name = v.name.trim()
   const category = v.category.trim()
   const price = v.price.trim()
-  if (!name) errors.name = 'Enter the product’s name.'
+  if (!name) errors.name = 'Enter a name.'
   else if (name.length > LIMITS.name) errors.name = `Use ${LIMITS.name} characters or fewer.`
   if (!category) errors.category = v.ownCategory ? 'Write the category, like “Gift hampers”.' : 'Choose a category, or “Something else”.'
   else if (category.length > LIMITS.category) errors.category = `Use ${LIMITS.category} characters or fewer.`
   if (!price) errors.price = 'Enter the price, exactly as you’d show it.'
   else if (price.length > LIMITS.price_text) errors.price = `Use ${LIMITS.price_text} characters or fewer.`
   if (v.description.trim().length > LIMITS.description) errors.description = `Use ${LIMITS.description} characters or fewer.`
-  if (photoCount < 1) errors.photos = 'Add at least one photo of the product.'
+  if (photoCount < 1) errors.photos = 'Add at least one photo of it.'
   return errors
 }
 

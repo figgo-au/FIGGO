@@ -35,7 +35,7 @@ FORMATS = {"JPEG", "MPO", "PNG", "WEBP", "AVIF"}
 
 # What the owner reads.
 TOO_BIG = "That photo is over 10 MB. Try a smaller one."
-TOO_MANY = f"A product can have up to {MAX_PER_PRODUCT} photos. Remove one to add another."
+TOO_MANY = f"A listing can have up to {MAX_PER_PRODUCT} photos. Remove one to add another."
 NOT_A_PHOTO = "We couldn't read that as a photo. Use a JPG, PNG or WebP."
 
 

@@ -122,7 +122,7 @@ function PlacePanel({ place: p, business, choices, onPicture, noteError }: {
             <TemplatePicker place={p} chosen={picture.templates} onChange={templates => onPicture({ templates })} />
 
             <FormField id={noteId} label="Anything you’d like in them? (optional)" error={noteError}
-              hint="Colours, a setting, a mood. FIGGO always shows your product as it really is.">
+              hint="Colours, a setting, a mood. FIGGO always shows what you sell as it really is.">
               <textarea id={noteId} value={picture.note} onChange={e => onPicture({ note: e.target.value })}
                 placeholder={p.notePlaceholder} className={cn(textareaClass, 'min-h-20')}
                 aria-invalid={!!noteError} aria-describedby={describedBy(noteId, noteError, 'hint')} />
@@ -162,7 +162,7 @@ function TemplatePicker({ place: p, chosen, onChange }: {
               <Sparkles aria-hidden="true" className="size-8" />
             </span>
             <span className="mt-2.5 pr-1 text-sm font-semibold">Let FIGGO choose</span>
-            <span className="mt-0.5 text-[13px] leading-snug text-muted-foreground">The style that suits your product best.</span>
+            <span className="mt-0.5 text-[13px] leading-snug text-muted-foreground">The style that suits it best.</span>
           </OptionCard>
         </li>
         {p.templates.map(t => {

@@ -83,7 +83,7 @@ export function ListingRequestPanel({ productId }: { productId: string }) {
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [making, productId])
 
-  const choose = `/products/${productId}/create`
+  const choose = `/listings/${productId}/create`
 
   if (load.kind === 'loading') return <Panel title={TITLE} id="pictures-and-reel"><Loading label="Loading your pictures and reel…" /></Panel>
   if (load.kind === 'failed') {

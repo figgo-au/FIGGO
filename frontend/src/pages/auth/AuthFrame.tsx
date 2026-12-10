@@ -12,6 +12,7 @@ import { brand } from '@/config/brand'
 // sidebar, was too heavy, and the fig floated aligned to nothing). Always light: these pages
 // are part of the brand's first impression (DESIGN.md, "Dark theme").
 
+
 export function AuthFrame({ title, subtitle, children, footer }:
   { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -29,7 +30,9 @@ export function AuthFrame({ title, subtitle, children, footer }:
       </div>
 
       <aside className="hidden p-3 lg:block">
-        <div className="flex h-full flex-col items-center justify-center rounded-4xl border bg-secondary/60 px-12 py-10">
+        <div className="relative isolate flex h-full flex-col items-center justify-center overflow-hidden rounded-xl border bg-card px-12 py-10">
+          {/* The landing page's faint grid, fading out from the top. */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] bg-size-[56px_56px] mask-[radial-gradient(ellipse_80%_60%_at_50%_0%,black,transparent)]" />
           <div className="w-full max-w-md">
             <HeroPreview />
             <p className="mt-10 font-display text-3xl leading-tight font-bold">{brand.tagline}</p>
@@ -42,6 +45,6 @@ export function AuthFrame({ title, subtitle, children, footer }:
 }
 
 export const FormError = ({ children }: { children: ReactNode }) =>
-  <p role="alert" className="rounded-xl bg-error-soft px-4 py-3 text-sm text-destructive">{children}</p>
+  <p role="alert" className="rounded-md bg-error-soft px-4 py-3 text-sm text-destructive">{children}</p>
 
 export const textLink = 'rounded-sm font-medium text-primary underline-offset-4 hover:underline'

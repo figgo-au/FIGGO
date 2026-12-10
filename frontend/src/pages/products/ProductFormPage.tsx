@@ -16,7 +16,7 @@ import {
   productValues, uploadPhoto, validateProduct, type CustomField, type Product, type ProductValues,
 } from '@/lib/products'
 
-// Add product (/products/new) and Edit product (/products/:id/edit): one form. Fixed fields
+// Add listing (/listings/new) and Edit listing (/listings/:id/edit): one form. Fixed fields
 // for every business, the usual details for this kind of business already listed (fill
 // them in or remove them), and the owner's own details.
 
@@ -52,7 +52,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
   }, [productId])
 
   if (loadError) return <Notice onRetry={() => window.location.reload()}>{loadError}</Notice>
-  if (!values) return <Loading label="Loading the product…" />
+  if (!values) return <Loading label="Loading the listing…" />
 
   const errors = validateProduct(values)
   const shown = (field: keyof typeof errors) => (submitted ? errors[field] : undefined)
@@ -85,7 +85,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
           photoProblems.push(`${file.name}: ${error instanceof Error ? error.message : 'it couldn’t be added.'}`)
         }
       }
-      navigate(`/products/${saved.id}`, { state: photoProblems.length ? { photoProblems } : undefined })
+      navigate(`/listings/${saved.id}`, { state: photoProblems.length ? { photoProblems } : undefined })
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message
         : `Couldn't reach ${brand.name}. Check your internet connection and try again.`)
@@ -113,18 +113,18 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-6">
-      <PageHeader back={productId ? { to: `/products/${productId}`, label: 'Back to the product' } : { to: '/products', label: 'Products' }}
-        title={productId ? 'Edit product' : 'Add a product'}
-        description={productId ? undefined : `Tell ${brand.name} about it in your own words. Only the name and the kind of product are needed.`} />
+      <PageHeader back={productId ? { to: `/listings/${productId}`, label: 'Back to the listing' } : { to: '/listings', label: 'Listings' }}
+        title={productId ? 'Edit listing' : 'Add a listing'}
+        description={productId ? undefined : `Tell ${brand.name} about it in your own words. Only the name and the category are needed.`} />
 
       {formError && <Notice>{formError}</Notice>}
 
       <Section title="The basics">
-        <FormField id="name" label="Product name" error={shown('name')}>
+        <FormField id="name" label="Name" error={shown('name')}>
           <Input id="name" value={values.name} onChange={text('name')} maxLength={LIMITS.name + 20}
             aria-invalid={!!shown('name')} aria-describedby={describedBy('name', shown('name'))} />
         </FormField>
-        <FormField id="category" label="Kind of product" error={shown('category')} hint="For example: Coffee beans, Candles, Facial serum, House.">
+        <FormField id="category" label="Category" error={shown('category')} hint="For example: Coffee beans, Candles, House, Plumbing, Haircut.">
           <Input id="category" value={values.category} onChange={text('category')} maxLength={LIMITS.category + 20}
             aria-invalid={!!shown('category')}
             aria-describedby={describedBy('category', shown('category'), 'hint')} />
@@ -173,7 +173,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
 
       <Section title="Details" note="The usual details for your kind of business are listed; fill in the ones that apply. Empty ones aren’t saved.">
         {custom.map((field, i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-2xl border border-dashed p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] sm:border-0 sm:p-0">
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-lg border border-dashed p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] sm:border-0 sm:p-0">
             <Input aria-label={`Detail ${i + 1}: name`} placeholder="Name, like Size" value={field.label}
               onChange={e => setCustom(i, { label: e.target.value })} />
             <Input aria-label={`Detail ${i + 1}: ${field.label || 'value'}`} placeholder={field.label ? '' : 'Value, like 250 ml'} value={field.value}
@@ -192,7 +192,7 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
           {files.length > 0 && (
             <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {files.map((file, i) => (
-                <li key={previews[i]} className="relative overflow-hidden rounded-2xl border bg-muted">
+                <li key={previews[i]} className="relative overflow-hidden rounded-lg border bg-muted">
                   <img src={previews[i]} alt={file.name} className="aspect-square w-full object-cover" />
                   <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}
                     className="absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full bg-card/95 text-foreground shadow-sm hover:bg-card focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-10">
@@ -217,9 +217,9 @@ function ProductForm({ business, productId }: { business: Business; productId?: 
 
       <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:gap-3">
         <Button type="submit" size="lg" disabled={!!busy} className="w-full sm:w-auto">
-          {busy === 'saving' ? 'Saving…' : busy === 'photos' ? 'Adding photos…' : productId ? 'Save changes' : 'Add product'}
+          {busy === 'saving' ? 'Saving…' : busy === 'photos' ? 'Adding photos…' : productId ? 'Save changes' : 'Add listing'}
         </Button>
-        <Link to={productId ? `/products/${productId}` : '/products'}
+        <Link to={productId ? `/listings/${productId}` : '/listings'}
           className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
           Cancel
         </Link>

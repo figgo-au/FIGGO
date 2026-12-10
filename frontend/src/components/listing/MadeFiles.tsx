@@ -67,7 +67,7 @@ function MadeFile({ output: o, productId, onRedo, busy, disabled }: {
       {o.change && <p className="text-xs break-words text-muted-foreground">Made again: “{o.change}”</p>}
       <div className="flex flex-col gap-1.5">
         {ready && (
-          <Link to={`/products/${productId}/posts/new?made=${o.id}`} aria-label={`Post ${name}`}
+          <Link to={`/listings/${productId}/posts/new?made=${o.id}`} aria-label={`Post ${name}`}
             className={buttonVariants({ variant: 'default', size: 'sm', className: 'w-full' })}>
             <Send aria-hidden="true" />Post it
           </Link>

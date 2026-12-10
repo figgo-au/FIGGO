@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { api } from '@/lib/api'
 import { creditWords, type CreditsNeeded } from '@/lib/credits'
+import { REEL_NAME } from '@/lib/listingChoices'
 import { cn } from '@/lib/utils'
 
 // On a product's page: a conversation with FIGGO's assistant about this product. It asks
@@ -87,7 +88,7 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
 
   return (
     <Panel title={title} id="assistant"
-      description="Tell the assistant what this product’s pictures and reel are for. It plans them with you and saves the plan in Pictures and reel, above. It can’t make or post anything: there you check the prompts and choose what to make."
+      description="Tell the assistant what this listing’s pictures and reel are for. It plans them with you and saves the plan in Pictures and reel, above. It can’t make or post anything: there you check the prompts and choose what to make."
       actions={chat.messages.length > 0 && (
         <Button type="button" variant="ghost" size="sm" onClick={startAgain} disabled={sending}>
           <RotateCcw aria-hidden="true" />Start again
@@ -147,7 +148,7 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
 
 // What the assistant saved, piece by piece, and where to go next.
 function PlanCard({ plan }: { plan: Extract<Message, { role: 'plan' }> }) {
-  const where = (p: PlanPiece) => p.kind === 'reel' ? 'Product reel'
+  const where = (p: PlanPiece) => p.kind === 'reel' ? REEL_NAME
     : p.for.map(f => f === 'profile' ? 'Profile image' : f === 'instagram' ? 'Instagram' : f === 'facebook' ? 'Facebook' : f).join(' and ')
   return (
     <div className="rounded-2xl border border-primary/30 bg-leaf-soft/60 px-4 py-3 text-sm">

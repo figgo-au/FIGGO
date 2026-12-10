@@ -12,7 +12,7 @@ export const MAKING_IS_ON = true
 // --- The steps --------------------------------------------------------------------------
 
 export const STEPS = [
-  { id: 'basics', label: 'Product' },
+  { id: 'basics', label: 'Basics' },
   { id: 'pictures', label: 'Pictures' },
   { id: 'reel', label: 'Reel' },
   { id: 'review', label: 'Check' },
@@ -51,10 +51,10 @@ const PROFILE_TEMPLATES: PictureTemplate[] = [
 ]
 
 const POST_TEMPLATES: PictureTemplate[] = [
-  { id: 'hero_poster', name: 'Hero poster', blurb: 'Your product big and bold, with its name.', sketch: 'hero', example: null },
+  { id: 'hero_poster', name: 'Hero poster', blurb: 'What you sell, big and bold, with its name.', sketch: 'hero', example: null },
   { id: 'sale_post', name: 'Sale post', blurb: 'Your offer, front and centre.', sketch: 'sale', example: null, needsOffer: true },
   { id: 'lifestyle', name: 'Lifestyle', blurb: 'In a scene that suits it.', sketch: 'lifestyle', example: null },
-  { id: 'product_info', name: 'Product info', blurb: 'Your product with a few key points.', sketch: 'info', example: null },
+  { id: 'product_info', name: 'Key points', blurb: 'What you sell, with a few key points.', sketch: 'info', example: null },
   { id: 'new_arrival', name: 'New arrival', blurb: 'Tells people it has just arrived.', sketch: 'new', example: null },
 ]
 
@@ -75,7 +75,7 @@ export type Place = {
 
 export const PLACES: Place[] = [
   {
-    id: 'profile', name: 'Profile image', blurb: 'Your product’s main picture, for your shop, website and listings.',
+    id: 'profile', name: 'Profile image', blurb: 'Its main picture, for your shop, website and other places you list it.',
     shape: 'Square', ratio: 'square', maxTemplates: 1, templates: PROFILE_TEMPLATES,
     notePlaceholder: 'For example: on light marble, in soft morning light.',
   },
@@ -100,7 +100,7 @@ export const place = (id: PlatformId): Place => PLACES.find(p => p.id === id) as
 // on the owner's own photo (index.css, "Product reel styles"). Give a style a `video` (and
 // a `poster`) and the card plays that instead.
 
-export const REEL_NAME = 'Product reel'
+export const REEL_NAME = 'Reel'
 
 export type Motion = 'push' | 'turn' | 'sweep' | 'reveal' | 'float' | 'pan'
 
@@ -114,8 +114,8 @@ export type ReelTemplate = {
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
-  { id: 'slow_push_in', name: 'Slow push-in', blurb: 'The camera moves slowly closer to your product.', motion: 'push', video: null, poster: null },
-  { id: 'gentle_turn', name: 'Gentle turn', blurb: 'Your product turns a little, as if on a display stand.', motion: 'turn', video: null, poster: null },
+  { id: 'slow_push_in', name: 'Slow push-in', blurb: 'The camera moves slowly closer to it.', motion: 'push', video: null, poster: null },
+  { id: 'gentle_turn', name: 'Gentle turn', blurb: 'It turns a little, as if on a display stand.', motion: 'turn', video: null, poster: null },
   { id: 'light_sweep', name: 'Light sweep', blurb: 'A soft band of light glides across it.', motion: 'sweep', video: null, poster: null },
   { id: 'soft_reveal', name: 'Soft reveal', blurb: 'It comes into focus from a soft blur.', motion: 'reveal', video: null, poster: null },
   { id: 'float', name: 'Float', blurb: 'It floats gently above a clean background.', motion: 'float', video: null, poster: null },

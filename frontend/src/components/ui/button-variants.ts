@@ -4,16 +4,16 @@ import { cn } from "@/lib/utils"
 // The button styles, in their own file so links can look like buttons too, and so
 // button.tsx exports only a component (instant reloading in development needs that).
 //
-// FIGGO's buttons are the landing page's pills (7 Nov): fully rounded, deep green for the
-// one main action on a screen, outlined for the others. Sizes: sm 32px, default 36px, lg
-// 48px; on touch screens each is taller, so a finger can hit it.
+// FIGGO Pro's buttons (9 Dec; pills before): 8px corners, deep green for the one main
+// action on a screen, a plain grey outline for the others. Sizes: sm 32px, default 36px,
+// lg 48px; on touch screens each is taller, so a finger can hit it.
 const variants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border-primary/25 bg-card/70 text-primary hover:bg-card",
+        outline: "border-input bg-card text-foreground hover:bg-muted",
         secondary: "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)]",
         ghost: "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         destructive: "bg-error-soft text-destructive hover:bg-[color-mix(in_oklch,var(--error-soft),var(--destructive)_10%)]",

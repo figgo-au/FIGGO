@@ -6,7 +6,7 @@ import { PostRow } from '@/components/posts/PostRow'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { listPosts, type Post } from '@/lib/posts'
 
-// The Posts panel on a product's page: Make a post, and the posts already made from it.
+// The Posts panel on a listing's page: Make a post, and the posts already made from it.
 // "Make a post" is always offered: its screen says what's missing first (the listing, a
 // photo), which is clearer than a button that does nothing.
 type Load = { kind: 'loading' } | { kind: 'failed'; message: string } | { kind: 'ready'; posts: Post[] }
@@ -26,13 +26,13 @@ export function ProductPosts({ productId }: { productId: string }) {
   }, [productId, attempt])
 
   const make = (
-    <Link to={`/products/${productId}/posts/new`} className={buttonVariants()}>
+    <Link to={`/listings/${productId}/posts/new`} className={buttonVariants()}>
       <Megaphone aria-hidden="true" />Make a post
     </Link>
   )
   return (
     <Panel id="posts" title="Posts" actions={make}
-      description="Turn this product into a post for Instagram and Facebook. You check and approve it before anything goes out.">
+      description="Turn this listing into a post for Instagram and Facebook. You check and approve it before anything goes out.">
       {load.kind === 'loading' && <Loading label="Loading its posts…" />}
       {load.kind === 'failed' && <Notice onRetry={() => { setLoad({ kind: 'loading' }); setAttempt(a => a + 1) }}>{load.message}</Notice>}
       {load.kind === 'ready' && load.posts.length === 0 && (

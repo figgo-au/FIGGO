@@ -1,3 +1,5 @@
+import { APP_HOME } from '@/config/nav'
+
 // Every word on the landing page, kept here so the wording can be reviewed and changed
 // (Kalam, then Sadaf, Rahman and Nikhil) without touching the layout (pages/landing/).
 // FIRST DRAFT, 4 Nov 2026: not yet agreed with anyone.
@@ -18,14 +20,18 @@ export const STATUS_LABEL: Record<FeatureStatus, string> = {
 }
 
 export type Feature = { key: string; title: string; body: string; status: FeatureStatus }
-export type Step = { title: string; body: string }
+export type Step = { title: string; body: string; points: string[] }
 export type Question = { q: string; a: string }
 
-// Where the header's links go: sections of this page, by id.
+// The header's and footer's links: sections of the landing page ("/#faq", so they work from
+// any public page) and the Loss Calculator's own page, as on the old branch's menu (Kalam,
+// 9 Dec 2026).
+export const LOSS_CALCULATOR_PAGE = '/loss-calculator'
 export const NAV = [
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#features', label: 'Features' },
-  { href: '#faq', label: 'FAQ' },
+  { to: '/#how-it-works', label: 'How it works' },
+  { to: '/#features', label: 'Features' },
+  { to: LOSS_CALCULATOR_PAGE, label: 'Loss calculator' },
+  { to: '/#faq', label: 'FAQ' },
 ] as const
 
 export const HERO = {
@@ -36,8 +42,11 @@ export const HERO = {
     // "will": every feature is still coming soon (FEATURES below). Change with them.
     'FIGGO will plan and write your social posts, keep every enquiry in one place, and ' +
     'answer your phone when you can\'t. You stay in charge: nothing goes out until you approve it.',
-  primary: { to: '/signup', label: 'Get started' },
+  // Where it goes depends on who is looking (lib/getStarted.ts).
+  primary: { label: 'Get started' },
   secondary: { href: '#how-it-works', label: 'See how it works' },
+  // Ticks under the buttons: the three promises in TRUST, in short.
+  points: ['You approve everything', 'No made-up figures', 'Your business, kept separate'],
 }
 
 // The kinds of business FIGGO is for: the same list as business set-up.
@@ -56,14 +65,17 @@ export const STEPS: Step[] = [
   {
     title: 'Tell FIGGO about your business',
     body: 'What you sell, who you sell to, and how you like to sound. Plain words, no marketing jargon.',
+    points: ['Your products and services, added once', 'Your customers and your tone of voice'],
   },
   {
     title: 'FIGGO drafts the work',
     body: 'Posts for Instagram and Facebook, and listings for your products and services, written in your voice.',
+    points: ['Each post written for the platform it goes on', 'Only the details and prices you gave it'],
   },
   {
     title: 'You approve, FIGGO does the rest',
     body: 'Approve or edit each post before it goes out. Enquiries from every channel land in one place.',
+    points: ['Change anything before you approve it', 'Nothing is published without your yes'],
   },
 ]
 
@@ -157,11 +169,24 @@ export const FAQ: Question[] = [
   },
 ]
 
+// The Loss Calculator's page (pages/landing/LossCalculatorPage.tsx; the calculator's own
+// labels are in components/landing/LossCalculator.tsx, its sums and rules in
+// lib/lossCalculator.ts).
+export const LOSS = {
+  eyebrow: 'Loss calculator',
+  title: 'What is content costing you?',
+  body: 'Put in your own numbers and see every sum. There are no industry averages in here, ' +
+    'so the answer is only as good as the figures you enter. Nothing you type leaves this page.',
+  // The landing page's panel pointing to the calculator's page.
+  teaser: 'Your hours, your hourly value and what you pay for help today, against what you would still spend with FIGGO. Your own figures, every sum shown.',
+  open: 'Work it out',
+}
+
 export const CLOSING = {
   title: 'Get your business figured out.',
   body: 'Create your account now and be among the first to use FIGGO.',
-  cta: { to: '/signup', label: 'Get started' },
+  cta: { label: 'Get started' },               // goes where HERO.primary does
 }
 
 // The pages a link on the landing page may lead to (landing.test.ts checks each link).
-export const KNOWN_PAGES = ['/signup', '/login']
+export const KNOWN_PAGES = ['/signup', '/login', APP_HOME, LOSS_CALCULATOR_PAGE]

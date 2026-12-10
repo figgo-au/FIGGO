@@ -16,10 +16,10 @@ describe('validateBasics', () => {
   it('needs a name, a category, a price and a photo', () => {
     expect(validateBasics(filled, 1)).toEqual({})
     expect(validateBasics(emptyBasics(), 0)).toEqual({
-      name: 'Enter the product’s name.',
+      name: 'Enter a name.',
       category: 'Choose a category, or “Something else”.',
       price: 'Enter the price, exactly as you’d show it.',
-      photos: 'Add at least one photo of the product.',
+      photos: 'Add at least one photo of it.',
     })
   })
 

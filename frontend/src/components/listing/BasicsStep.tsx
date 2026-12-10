@@ -99,7 +99,7 @@ export function BasicsStep({ business, product, onSaved }: {
   }
 
   async function removeSaved(photo: Photo) {
-    if (!made || !window.confirm('Remove this photo from the product?')) return
+    if (!made || !window.confirm('Remove this photo from the listing?')) return
     try {
       await api(`/api/products/${made.id}/photos/${photo.id}`, { method: 'DELETE' })
       setPhotos(ps => ps.filter(p => p.id !== photo.id))
@@ -120,7 +120,7 @@ export function BasicsStep({ business, product, onSaved }: {
 
       <Panel title="The basics">
         <div className="space-y-5">
-          <FormField id="name" label="Product name" error={shown('name')}>
+          <FormField id="name" label="Name" error={shown('name')}>
             <Input id="name" value={values.name} onChange={e => set({ name: e.target.value })} maxLength={LIMITS.name + 20}
               autoComplete="off" aria-invalid={!!shown('name')} aria-describedby={describedBy('name', shown('name'))} />
           </FormField>
@@ -155,7 +155,7 @@ export function BasicsStep({ business, product, onSaved }: {
         </div>
       </Panel>
 
-      <Panel title="Photos" description={`At least one clear photo, up to ${MAX_PHOTOS}. ${brand.name} makes your pictures and reel from it, so they show your real product. We remove the location your phone saves inside photos.`}>
+      <Panel title="Photos" description={`At least one clear photo, up to ${MAX_PHOTOS}. ${brand.name} makes your pictures and reel from it, so they show the real thing. We remove the location your phone saves inside photos.`}>
         <div className="space-y-4">
           {thumbnails.length > 0 && (
             <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
@@ -197,7 +197,7 @@ export function BasicsStep({ business, product, onSaved }: {
 
       <StepNav next="Next: Pictures" busy={busy === 'saving' ? 'Saving…' : busy === 'photos' ? 'Adding photos…' : false}
         back={
-          <Link to={made ? `/products/${made.id}` : '/products'} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>Cancel</Link>
+          <Link to={made ? `/listings/${made.id}` : '/listings'} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>Cancel</Link>
         } />
     </form>
   )

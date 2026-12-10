@@ -125,7 +125,7 @@ const SKETCHES: Record<Sketch, { box: string; draw: (id: string) => ReactNode }>
       <rect x={20} y={30} width={7} height={60} rx={3.5} fill={C.white} opacity={0.5} />
       <rect x={30} y={46} width={50} height={30} rx={4} fill={C.cream} />
       <text x={55} y={60} textAnchor="middle" fontSize={8} fill={C.green} style={FONT}>Your</text>
-      <text x={55} y={70} textAnchor="middle" fontSize={8} fill={C.green} style={FONT}>product</text>
+      <text x={55} y={70} textAnchor="middle" fontSize={8} fill={C.green} style={FONT}>label</text>
       <path d="M30 84 Q55 80 80 84 M30 89 Q55 85 80 89" stroke={C.white} strokeWidth={0.8} opacity={0.35} fill="none" />
     </>,
   },
@@ -136,7 +136,7 @@ const SKETCHES: Record<Sketch, { box: string; draw: (id: string) => ReactNode }>
       <rect width={100} height={125} fill={C.green} />
       <ellipse cx={50} cy={78} rx={38} ry={38} fill={`url(#${id}-glow)`} opacity={0.35} />
       <text x={10} y={22} fontSize={12} fill={C.cream} style={FONT}>YOUR</text>
-      <text x={10} y={35} fontSize={12} fill={C.cream} style={FONT}>PRODUCT</text>
+      <text x={10} y={35} fontSize={12} fill={C.cream} style={FONT}>NAME</text>
       <rect x={10} y={40} width={30} height={2.5} rx={1} fill={C.gold} />
       <ellipse cx={50} cy={113} rx={24} ry={3.5} fill={C.greenDeep} />
       <Bottle id={id} x={33} y={58} w={34} h={54} />

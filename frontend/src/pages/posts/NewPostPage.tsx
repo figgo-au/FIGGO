@@ -10,7 +10,7 @@ import { getProgress, pieceName, type Output } from '@/lib/making'
 import { makePost, type PostMediaChoice } from '@/lib/posts'
 import { photoUrl, type Product } from '@/lib/products'
 
-// Make a post (/products/:id/posts/new): choose the picture or reel; the product's saved
+// Make a post (/listings/:id/posts/new): choose the picture or reel; the product's saved
 // listing becomes the caption, which the owner can edit on the next screen. Nothing is
 // published from here: the post starts as a draft.
 //
@@ -58,8 +58,8 @@ function NewPost({ productId }: { productId: string }) {
     return () => controller.abort()
   }, [productId, preselect])
 
-  const back = { to: `/products/${productId}`, label: load.kind === 'ready' ? load.product.name : 'Product' }
-  if (load.kind === 'loading') return <Loading label="Loading the product…" />
+  const back = { to: `/listings/${productId}`, label: load.kind === 'ready' ? load.product.name : 'Listing' }
+  if (load.kind === 'loading') return <Loading label="Loading the listing…" />
   if (load.kind === 'failed') {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
@@ -91,7 +91,7 @@ function NewPost({ productId }: { productId: string }) {
 
   const option = (choice: PostMediaChoice, label: string, media: ReactNode) => (
     <label key={`${choice.kind}-${choice.id}`}
-      className="relative block cursor-pointer overflow-hidden rounded-2xl border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+      className="relative block cursor-pointer overflow-hidden rounded-lg border-2 border-transparent bg-muted has-checked:border-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
       <input type="radio" name="media" value={`${choice.kind}:${choice.id}`} checked={same(chosen, choice)}
         onChange={() => { setChosen(choice); setError(null) }} className="sr-only" aria-label={label} />
       {media}
@@ -107,16 +107,16 @@ function NewPost({ productId }: { productId: string }) {
   return (
     <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6" noValidate>
       <PageHeader back={back} eyebrow={p.name} title="Make a post"
-        description="Choose the picture or reel. The caption starts from this product’s listing, and you can change it next. Nothing is posted until you approve it." />
+        description="Choose the picture or reel. The caption starts from this listing’s write-up, and you can change it next. Nothing is posted until you approve it." />
 
       {!hasListing && (
-        <Notice tone="attention" icon={Sparkles} title="Save this product’s listing first" action={toProduct}>
-          The listing becomes the post’s caption. On the product’s page, choose Enhance with AI or Write it myself, then save it.
+        <Notice tone="attention" icon={Sparkles} title="Save this listing’s write-up first" action={toProduct}>
+          The write-up becomes the post’s caption. On the listing’s page, choose Enhance with AI or Write it myself, then save it.
         </Notice>
       )}
       {hasListing && !hasMedia && (
         <Notice tone="attention" icon={ImagePlus} title="Add a photo first" action={toProduct}>
-          A post needs a picture. Add one or two photos on the product’s page.
+          A post needs a picture. Add one or two photos on the listing’s page.
         </Notice>
       )}
 
@@ -125,7 +125,7 @@ function NewPost({ productId }: { productId: string }) {
           <fieldset aria-labelledby={legendId} disabled={busy} className="space-y-6">
             <legend id={legendId} className="sr-only">Picture or reel for the post</legend>
             {load.made.length > 0 && (
-              <Panel title="Made by FIGGO" description="The pictures and reel made for this product.">
+              <Panel title="Made by FIGGO" description="The pictures and reel made for this listing.">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {load.made.map(o => {
                     const name = pieceName(o.piece_id, REEL_NAME)
@@ -145,7 +145,7 @@ function NewPost({ productId }: { productId: string }) {
             )}
             {photos.length > 0 && (
               <Panel title={load.made.length ? 'Or one of your photos' : 'Choose the picture'}
-                description="The post gets its own copy, so changing the product’s photos later won’t change it.">
+                description="The post gets its own copy, so changing the listing’s photos later won’t change it.">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {photos.map((photo, i) => option({ kind: 'photo', id: photo.id }, `Photo ${i + 1} of ${p.name}`,
                     <img src={photoUrl(productId, photo.id)} alt="" className="aspect-square w-full object-cover" />))}

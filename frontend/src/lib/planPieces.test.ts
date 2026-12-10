@@ -52,7 +52,7 @@ describe('the plan as pieces', () => {
 
   it('offers what isn’t there yet, and the result saves cleanly', () => {
     const c = plan(c => { c.reel.on = false })
-    expect(addables(c).map(a => a.label)).toEqual(['Instagram picture', 'Facebook picture', 'Product reel'])
+    expect(addables(c).map(a => a.label)).toEqual(['Instagram picture', 'Facebook picture', 'Reel'])
     const back = addPiece(c, addables(c)[2])
     expect(requestPayload(back).reel).not.toBeNull()
   })

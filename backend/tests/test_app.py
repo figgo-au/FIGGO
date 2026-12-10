@@ -89,6 +89,38 @@ def test_an_unknown_insights_page_is_a_404(client, built):
     assert client.get("/insights/tiktok").status_code == 404
 
 
+# "Products" became "Listings" on screen (8 Dec 2026). The new addresses open the app, and
+# so do the old ones, so links saved before then still work (the app moves them along).
+@pytest.mark.parametrize("path", [
+    "/listings", "/listings/new", "/listings/abc", "/listings/abc/edit", "/listings/abc/create",
+    "/listings/abc/posts/new",
+    "/products", "/products/new", "/products/abc", "/products/abc/edit", "/products/abc/create",
+    "/products/abc/posts/new",
+])
+def test_the_listings_pages_are_served_at_the_new_and_old_addresses(client, built, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
+def test_an_unknown_listings_page_is_a_404(client, built):
+    assert client.get("/listings/abc/nope").status_code == 404
+
+
+# Home is the first screen after log-in (9 Dec 2026), opened straight from a link too.
+def test_the_home_screen_is_served(client, built):
+    r = client.get("/home")
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
+# The Loss Calculator has its own public page (9 Dec 2026), opened straight from a link.
+def test_the_loss_calculator_page_is_served(client, built):
+    r = client.get("/loss-calculator")
+    assert r.status_code == 200
+    assert "<title>FIGGO</title>" in r.text
+
+
 def test_an_unknown_page_is_a_404(client, built):
     assert client.get("/no-such-page").status_code == 404
 

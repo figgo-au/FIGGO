@@ -1,62 +1,74 @@
 import { Link } from 'react-router-dom'
 import {
-  ArrowRight, BadgeCheck, ChartColumn, ChevronDown, Leaf, MessageCircle, Package, PenLine, Phone,
+  ArrowRight, BadgeCheck, Calculator, ChartColumn, Check, MessageCircle, Package, PenLine, Phone, Plus,
   ShieldCheck, Users, type LucideIcon,
 } from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
 import { DemoVideo } from '@/components/landing/DemoVideo'
-import { LandingHeader } from '@/components/landing/LandingHeader'
+import { PublicPage } from '@/components/landing/PublicPage'
 import { Reveal } from '@/components/landing/Reveal'
+import { ApproveArt, DraftArt, ProfileArt } from '@/components/landing/StepArt'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Pill } from '@/components/ui/pill'
-import { brand } from '@/config/brand'
+import { getStartedTo } from '@/lib/getStarted'
+import { useMe } from '@/lib/useMe'
 import {
-  BUSINESS_TYPES, CLOSING, FAQ, FEATURES, HERO, STATUS_LABEL, STEPS, TRUST, type FeatureStatus,
+  BUSINESS_TYPES, CLOSING, FAQ, FEATURES, HERO, LOSS, LOSS_CALCULATOR_PAGE, STATUS_LABEL, STEPS, TRUST, type FeatureStatus,
 } from '@/content/landing'
 
-// The landing page at "/", in Sadaf's theme (index.css; rules in DESIGN.md). The words are in
-// content/landing.ts; this file only lays them out. Its structure follows the old branch's
-// landing page: hero (with the demo video), who it's for, how it works, features, trust, FAQ,
-// a closing call.
+// The landing page at "/", in the "FIGGO Pro" look (Kalam, 9 Dec 2026: direction D of the
+// design lab; index.css). The words are in content/landing.ts;
+// this file only lays them out. The structure follows the old branch's landing page
+// (v1/frontend/src/pages/marketing/LandingPage.tsx): hero, who it's for, how it works as
+// alternating rows with a picture each, features, a panel pointing to the Loss Calculator
+// (its own page, as there), trust, FAQ beside its heading, a closing panel. The header and
+// the footer are PublicPage's. The demo video stays beside the headline (Sadaf, 18 Nov).
 
 const FEATURE_ICON: Record<string, LucideIcon> = {
   posts: PenLine, listings: Package, insights: ChartColumn, enquiries: MessageCircle, crm: Users, voice: Phone,
 }
-const TRUST_ICON = [BadgeCheck, ShieldCheck, Leaf]
-const YEAR = new Date().getFullYear()     // once, when the page loads, not on every render
+const TRUST_ICON = [BadgeCheck, ShieldCheck, Check]
+const STEP_ART = [ProfileArt, DraftArt, ApproveArt]
+
+const button = (variant: 'default' | 'outline' = 'default') =>
+  buttonVariants({ variant, size: 'lg', className: 'group' })
 
 export function LandingPage() {
+  // Asked once, shared by the header and the hero's and closing panel's "Get started"
+  // (lib/getStarted.ts): logged in, they go into the app; not logged in, to the log-in form.
+  const [me, setMe] = useMe()
+  const getStarted = getStartedTo(me)
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <a href="#main" className="sr-only rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
-        Skip to content
-      </a>
-      <LandingHeader />
-      <main id="main">
-        <Hero />
-        <BusinessStrip />
-        <HowItWorks />
-        <Features />
-        <Trust />
-        <Questions />
-        <Closing />
-      </main>
-      <Footer />
-    </div>
+    <PublicPage me={me} onLoggedOut={() => setMe(null)}>
+      <Hero getStarted={getStarted} />
+      <BusinessStrip />
+      <HowItWorks />
+      <Features />
+      <CalculatorPanel />
+      <Trust />
+      <Questions />
+      <Closing getStarted={getStarted} />
+    </PublicPage>
   )
 }
 
-function Hero() {
+function Hero({ getStarted }: { getStarted: string }) {
   const [first, middle, last] = HERO.title
   return (
     <section className="relative isolate overflow-hidden">
+      {/* A faint grid fading out from the top, and slow glows (the old hero's backdrop, in
+          the light theme). */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="glow-blob absolute -top-32 -left-40 size-105 rounded-full bg-leaf-soft blur-3xl" />
-        <div className="glow-blob absolute top-40 -right-40 size-115 rounded-full bg-fig-soft/60 blur-3xl" style={{ animationDelay: '-8s' }} />
+        <div className="absolute inset-0 bg-[linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] bg-size-[56px_56px] mask-[radial-gradient(ellipse_70%_60%_at_30%_0%,black,transparent)]" />
+        <div className="glow-blob absolute -top-40 -left-32 size-105 rounded-full bg-leaf-soft blur-3xl" />
+        <div className="glow-blob absolute top-24 -right-40 size-96 rounded-full bg-fig-soft blur-3xl" style={{ animationDelay: '-8s' }} />
       </div>
-      <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-16 sm:px-6 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:gap-12 lg:pt-10 lg:pb-24">
+      <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:grid-cols-[1.1fr_1fr] lg:gap-12 lg:pt-10 lg:pb-20">
         <Reveal>
-          <p className="inline-flex rounded-full border border-fig/20 bg-card/70 px-3 py-1 text-xs font-semibold tracking-[0.14em] text-fig uppercase">
+          <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+            <span aria-hidden="true" className="relative flex size-1.5">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-leaf opacity-60" />
+              <span className="relative size-1.5 rounded-full bg-leaf-ink" />
+            </span>
             {HERO.eyebrow}
           </p>
           <h1 className="mt-6 font-display text-5xl leading-[1.05] font-bold tracking-tight sm:text-6xl lg:text-7xl">
@@ -65,24 +77,25 @@ function Hero() {
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">{HERO.body}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link to={HERO.primary.to} className={buttonVariants({ size: 'lg', className: 'group' })}>
+            <Link to={getStarted} className={button()}>
               {HERO.primary.label}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
-            <a href={HERO.secondary.href} className={buttonVariants({ variant: 'outline', size: 'lg' })}>{HERO.secondary.label}</a>
+            <a href={HERO.secondary.href} className={button('outline')}>{HERO.secondary.label}</a>
           </div>
+          <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+            {HERO.points.map(p => (
+              <li key={p} className="flex items-center gap-2"><Check className="size-4 text-leaf-ink" aria-hidden="true" />{p}</li>
+            ))}
+          </ul>
         </Reveal>
-        {/* The demo video, where the example cards and the floating fig were (Sadaf, 18 Nov;
-            the log-in and sign-up pages keep those). On a computer the whole video, and the
-            line under it, fits on the first screen: its width also follows the screen's
-            height, after the header and the space above. On a phone it comes after the
-            buttons. The width is never a share of the column on a computer: the browser
-            would then size by the media itself (540 px cover, 720 px video) and the video
-            moved when it started playing (13 Nov). */}
+        {/* The demo video. On a computer the whole video, and the line under it, fits on the
+            first screen: its width also follows the screen's height, after the header and
+            the space above. On a phone it comes after the buttons. The width is never a
+            share of the column on a computer: the browser would then size by the media
+            itself and the video moved when it started playing (13 Nov). */}
         <Reveal delay={150}
           className="relative isolate mx-auto w-[min(100%,22rem,calc((100dvh-8rem)*9/16))] lg:w-[min(22rem,calc((100dvh-10.5rem)*9/16))]">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-6 -right-20 -z-10 size-72 rounded-full bg-fig-soft/80 blur-2xl" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-4 -left-20 -z-10 size-64 rounded-full bg-leaf-soft blur-2xl" />
           <DemoVideo />
         </Reveal>
       </div>
@@ -90,49 +103,70 @@ function Hero() {
   )
 }
 
-// Business types scrolling by. The list is drawn twice so the loop has no gap; the second
-// copy is hidden from screen readers so each type is read once.
+// Business types sliding by, as on the old page: words with a dot between, not boxes. The
+// list is drawn twice so the loop has no gap; the second copy is hidden from screen readers.
 function BusinessStrip() {
-  const item = (type: string, i: number) => (
-    <li key={`${type}-${i}`} className="shrink-0 rounded-full border bg-card px-5 py-2 text-sm font-medium whitespace-nowrap">{type}</li>
-  )
+  const row = BUSINESS_TYPES.map(type => (
+    <li key={type} className="flex shrink-0 items-center gap-10 text-sm font-medium whitespace-nowrap text-foreground/75">
+      {type}<span aria-hidden="true" className="size-1 rounded-full bg-input" />
+    </li>
+  ))
   return (
-    <section aria-label="Who FIGGO is for" className="border-y border-border/60 bg-card/40 py-8">
-      <p className="text-center text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">Made for businesses like yours</p>
-      <div className="relative mt-5 overflow-hidden mask-[linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
-        <div className="marquee flex w-max gap-3">
-          <ul className="flex gap-3">{BUSINESS_TYPES.map(item)}</ul>
-          <ul className="flex gap-3" aria-hidden="true">{BUSINESS_TYPES.map(item)}</ul>
+    <section aria-label="Who FIGGO is for" className="border-y bg-card py-7">
+      <p className="text-center text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">Made for businesses like yours</p>
+      <div className="mt-5 overflow-hidden mask-[linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
+        <div className="marquee flex w-max gap-10 pr-10">
+          <ul className="flex gap-10">{row}</ul>
+          <ul className="flex gap-10" aria-hidden="true">{row}</ul>
         </div>
       </div>
     </section>
   )
 }
 
-function SectionHead({ id, eyebrow, title, body }: { id: string; eyebrow: string; title: string; body?: string }) {
+function SectionHead({ id, eyebrow, title, body, center = true }: { id: string; eyebrow: string; title: string; body?: string; center?: boolean }) {
   return (
-    <Reveal className="mx-auto max-w-2xl text-center">
-      <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">{eyebrow}</p>
+    <Reveal className={center ? 'mx-auto max-w-2xl text-center' : 'max-w-xl'}>
+      <p className="text-sm font-semibold text-leaf-ink">{eyebrow}</p>
       <h2 id={id} className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">{title}</h2>
-      {body && <p className="mt-4 text-lg text-muted-foreground">{body}</p>}
+      {body && <p className="mt-4 text-lg leading-relaxed text-pretty text-muted-foreground">{body}</p>}
     </Reveal>
   )
 }
 
+// Each step beside its picture, sides alternating (the old page's "Showcase").
 function HowItWorks() {
   return (
     <section id="how-it-works" aria-labelledby="how-heading" className="scroll-mt-20 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHead id="how-heading" eyebrow="How it works" title="You run the business. FIGGO handles the rest." />
-        <ol className="mt-14 grid gap-6 md:grid-cols-3">
-          {STEPS.map((step, i) => (
-            <Reveal as="li" key={step.title} delay={i * 120}
-              className="relative rounded-3xl border bg-card p-7 shadow-soft">
-              <span className="grid size-11 place-items-center rounded-full bg-primary font-display text-lg font-semibold text-primary-foreground">{i + 1}</span>
-              <h3 className="mt-5 font-display text-xl font-semibold">{step.title}</h3>
-              <p className="mt-2 leading-relaxed text-muted-foreground">{step.body}</p>
-            </Reveal>
-          ))}
+        <ol className="mt-16 space-y-20 sm:mt-20 sm:space-y-24">
+          {STEPS.map((step, i) => {
+            const Art = STEP_ART[i % STEP_ART.length]
+            const flip = i % 2 === 1
+            return (
+              // grid-cols-1 (minmax(0, 1fr)) on phones, so a picture's one-line rows shrink to
+              // the screen instead of widening the column past it.
+              <li key={step.title} className="grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-16">
+                <Reveal className={flip ? 'md:order-2' : undefined}>
+                  <span className="inline-flex rounded-md bg-leaf-soft px-2.5 py-1 text-xs font-semibold text-leaf-ink">Step {i + 1}</span>
+                  <h3 className="mt-5 font-display text-2xl font-semibold sm:text-3xl">{step.title}</h3>
+                  <p className="mt-4 text-lg leading-relaxed text-pretty text-muted-foreground">{step.body}</p>
+                  <ul className="mt-6 space-y-2.5">
+                    {step.points.map(p => (
+                      <li key={p} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+                        </span>
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
+                <Reveal delay={120} className={flip ? 'md:order-1' : undefined}><Art /></Reveal>
+              </li>
+            )
+          })}
         </ol>
       </div>
     </section>
@@ -145,18 +179,18 @@ function StatusChip({ status }: { status: FeatureStatus }) {
 
 function Features() {
   return (
-    <section id="features" aria-labelledby="features-heading" className="scroll-mt-20 bg-card/50 py-20 sm:py-28">
+    <section id="features" aria-labelledby="features-heading" className="scroll-mt-20 border-y bg-card py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHead id="features-heading" eyebrow="Features" title="One place for your posts, your enquiries and your customers"
           body="FIGGO is in early access. Each feature says whether you can use it yet." />
-        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f, i) => {
             const Icon = FEATURE_ICON[f.key] ?? PenLine
             return (
               <Reveal as="li" key={f.key} delay={(i % 3) * 100}
-                className="flex flex-col rounded-3xl border bg-card p-6 transition-transform hover:-translate-y-1">
+                className="flex flex-col rounded-lg border bg-background p-6 transition-colors hover:border-input">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="grid size-11 place-items-center rounded-2xl bg-leaf-soft text-leaf-ink">
+                  <span className="grid size-10 place-items-center rounded-md bg-leaf-soft text-leaf-ink">
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <StatusChip status={f.status} />
@@ -172,26 +206,47 @@ function Features() {
   )
 }
 
-// The deep-green band, like the dark sections of the old landing page.
+// Points to the Loss Calculator's own page (pages/landing/LossCalculatorPage.tsx).
+function CalculatorPanel() {
+  return (
+    <section aria-labelledby="loss-heading" className="py-20 sm:py-24">
+      <Reveal className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="flex flex-col items-start gap-6 rounded-xl border bg-card p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-fig-soft text-fig">
+              <Calculator className="size-6" aria-hidden="true" />
+            </span>
+            <div className="max-w-2xl">
+              <p className="text-sm font-semibold text-leaf-ink">{LOSS.eyebrow}</p>
+              <h2 id="loss-heading" className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl">{LOSS.title}</h2>
+              <p className="mt-2 leading-relaxed text-muted-foreground">{LOSS.teaser}</p>
+            </div>
+          </div>
+          <Link to={LOSS_CALCULATOR_PAGE} className={button('outline')}>
+            {LOSS.open}
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </Reveal>
+    </section>
+  )
+}
+
 function Trust() {
   return (
-    <section aria-labelledby="trust-heading" className="relative isolate overflow-hidden bg-primary py-20 text-primary-foreground sm:py-24">
-      <div aria-hidden="true" className="glow-blob pointer-events-none absolute -top-40 -right-20 -z-10 size-105 rounded-full bg-leaf/25 blur-3xl" />
+    <section aria-labelledby="trust-heading" className="border-t bg-card py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal className="max-w-2xl">
-          <p className="text-xs font-semibold tracking-[0.2em] text-primary-foreground/70 uppercase">Built to be trusted</p>
-          <h2 id="trust-heading" className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">Honest marketing, with you in charge.</h2>
-        </Reveal>
-        <ul className="mt-12 grid gap-8 md:grid-cols-3">
+        <SectionHead id="trust-heading" eyebrow="Built to be trusted" title="Honest marketing, with you in charge." center={false} />
+        <ul className="mt-12 grid gap-4 md:grid-cols-3">
           {TRUST.map((t, i) => {
             const Icon = TRUST_ICON[i % TRUST_ICON.length]
             return (
-              <Reveal as="li" key={t.title} delay={i * 120}>
-                <span className="grid size-11 place-items-center rounded-full bg-primary-foreground/10">
+              <Reveal as="li" key={t.title} delay={i * 100} className="rounded-lg border bg-background p-6">
+                <span className="grid size-10 place-items-center rounded-md bg-primary text-primary-foreground">
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
-                <h3 className="mt-4 font-display text-lg font-semibold">{t.title}</h3>
-                <p className="mt-2 leading-relaxed text-primary-foreground/80">{t.body}</p>
+                <h3 className="mt-5 font-display text-lg font-semibold">{t.title}</h3>
+                <p className="mt-2 leading-relaxed text-muted-foreground">{t.body}</p>
               </Reveal>
             )
           })}
@@ -201,71 +256,51 @@ function Trust() {
   )
 }
 
+// The heading on the left and the questions on the right, as on the old page.
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 py-20 sm:py-28">
-      <div className="mx-auto max-w-3xl px-4 sm:px-6">
-        <SectionHead id="faq-heading" eyebrow="FAQ" title="Questions owners ask us" />
-        <div className="mt-12 space-y-3">
+    <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-t py-20 sm:py-28">
+      <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.4fr]">
+        <SectionHead id="faq-heading" eyebrow="FAQ" title="Questions owners ask us" center={false} />
+        <Reveal delay={100} className="divide-y rounded-lg border bg-card">
           {FAQ.map(item => (
-            <Reveal key={item.q}>
-              {/* <details> opens and closes without any script, and keyboards and screen readers know it. */}
-              <details className="group rounded-2xl border bg-card px-5 py-4 open:shadow-sm">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
-                  {item.q}
-                  <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
-                </summary>
-                <p className="mt-3 leading-relaxed text-muted-foreground">{item.a}</p>
-              </details>
-            </Reveal>
+            // <details> opens and closes without any script, and keyboards and screen readers know it.
+            <details key={item.q} className="group px-5 sm:px-6">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium hover:text-primary [&::-webkit-details-marker]:hidden">
+                {item.q}
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-transform group-open:rotate-45 group-open:bg-primary group-open:text-primary-foreground">
+                  <Plus className="size-3.5" />
+                </span>
+              </summary>
+              <p className="pb-5 leading-relaxed text-muted-foreground">{item.a}</p>
+            </details>
           ))}
-        </div>
+        </Reveal>
       </div>
     </section>
   )
 }
 
-function Closing() {
+function Closing({ getStarted }: { getStarted: string }) {
   return (
-    // In the same content column as every other section (max-w-6xl with px-6 inside it), so
-    // the panel's edges line up with the logo, the headings and the footer.
+    // In the same content column as every other section, so the panel's edges line up with
+    // the logo, the headings and the footer.
     <section aria-labelledby="closing-heading" className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-28">
-      <Reveal className="relative isolate flex flex-col items-start gap-6 overflow-hidden rounded-4xl bg-fig-soft/60 p-8 sm:p-12 lg:flex-row lg:items-center lg:justify-between">
-        <div aria-hidden="true" className="absolute -right-16 -bottom-24 -z-10 size-72 rounded-full bg-fig/15 blur-2xl" />
-        <div className="max-w-xl">
-          <h2 id="closing-heading" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{CLOSING.title}</h2>
-          <p className="mt-3 text-lg text-muted-foreground">{CLOSING.body}</p>
+      <Reveal className="relative isolate overflow-hidden rounded-xl bg-primary px-6 py-14 text-primary-foreground sm:px-12 sm:py-16">
+        <div aria-hidden="true" className="glow-blob absolute -top-32 -right-16 -z-10 size-96 rounded-full bg-leaf/30 blur-3xl" />
+        <div aria-hidden="true" className="absolute -bottom-32 -left-16 -z-10 size-80 rounded-full bg-fig/30 blur-3xl" />
+        <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-xl">
+            <h2 id="closing-heading" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{CLOSING.title}</h2>
+            <p className="mt-3 text-lg text-primary-foreground/80">{CLOSING.body}</p>
+          </div>
+          <Link to={getStarted}
+            className="group inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-card px-6 font-semibold text-primary transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-card">
+            {CLOSING.cta.label}
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
         </div>
-        <Link to={CLOSING.cta.to} className={buttonVariants({ size: 'lg', className: 'group h-13 px-7' })}>
-          {CLOSING.cta.label}
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-        </Link>
       </Reveal>
     </section>
-  )
-}
-
-function Footer() {
-  return (
-    <footer className="border-t border-border/60">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        {/* As wide as the logo, so the line under it can be placed by the logo's width. */}
-        <div className="w-fit">
-          {/* The full logo already says the tagline, so the line under it doesn't repeat it.
-              It starts where the logo's own tagline does: a share of the logo's width, so
-              it stays lined up at any size. */}
-          <Logo size="footer" />
-          <p className="mt-3 text-sm text-muted-foreground"
-            style={{ paddingLeft: `${(brand.logo.full.textInset / brand.logo.full.width) * 100}%` }}>
-            {brand.description}
-          </p>
-        </div>
-        <nav aria-label="Footer" className="flex gap-6 text-sm font-medium text-muted-foreground">
-          <Link to="/login" className="rounded-sm hover:text-foreground">Log in</Link>
-          <Link to="/signup" className="rounded-sm hover:text-foreground">Get started</Link>
-        </nav>
-      </div>
-      <p className="border-t border-border/60 py-5 text-center text-xs text-muted-foreground">© {YEAR} {brand.name}</p>
-    </footer>
   )
 }

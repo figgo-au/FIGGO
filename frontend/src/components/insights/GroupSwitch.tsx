@@ -10,13 +10,13 @@ export function GroupSwitch({ value, onChange, label }:
   { value: GroupName; onChange: (group: GroupName) => void; label: string }) {
   return (
     <div className="@container">
-      <div role="group" aria-label={label} className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1 @[30rem]:rounded-full">
+      <div role="group" aria-label={label} className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
         {GROUPS.map(g => (
           <button key={g} type="button" aria-pressed={value === g} onClick={() => onChange(g)}
             className={cn(
-              'min-h-10 rounded-xl px-2 py-2 text-[13px] leading-tight font-medium transition-colors @[30rem]:rounded-full @[30rem]:px-3 @[30rem]:text-sm @[30rem]:whitespace-nowrap',
+              'min-h-8 rounded-md px-2 py-1.5 text-[13px] leading-tight font-medium transition-colors pointer-coarse:min-h-10 @[30rem]:px-3 @[30rem]:whitespace-nowrap',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              value === g ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              value === g ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
             )}>
             {GROUP_LABEL[g]}
           </button>

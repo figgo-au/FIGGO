@@ -20,7 +20,7 @@ export type PillTone = keyof typeof TONE
 export function Pill({ tone = 'neutral', className, children }:
   { tone?: PillTone; className?: string; children: ReactNode }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap [&_svg]:size-3.5', TONE[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap [&_svg]:size-3.5', TONE[tone], className)}>
       {children}
     </span>
   )

@@ -22,9 +22,9 @@ export function Loading({ cards = 2 }: { cards?: number }) {
   return (
     <div>
       <AppLoading label="Fetching your numbers. The first load can take a few seconds…" />
-      <div className="mt-5 grid gap-6 xl:grid-cols-2" aria-hidden="true">
+      <div className="mt-5 grid gap-6 lg:grid-cols-2" aria-hidden="true">
         {Array.from({ length: cards }, (_, i) => (
-          <div key={i} className="h-80 animate-pulse rounded-3xl border bg-card/70" />
+          <div key={i} className="h-80 animate-pulse rounded-lg border bg-card/70" />
         ))}
       </div>
     </div>

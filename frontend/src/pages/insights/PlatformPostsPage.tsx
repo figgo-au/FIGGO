@@ -47,13 +47,11 @@ function Posts({ platform }: { platform: Platform }) {
   return (
     <>
       <BackLink to={withPeriod('/insights', query)}>All insights</BackLink>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <PlatformIcon platform={platform} className="size-10" />
-          <h1 className="text-3xl leading-tight font-bold sm:text-4xl">{name} posts</h1>
-        </div>
+      <div className="mt-4 flex items-center gap-3">
+        <PlatformIcon platform={platform} className="size-8" />
+        <h1 className="text-2xl leading-tight font-bold sm:text-[28px]">{name} posts</h1>
       </div>
-      <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
+      <p className="mt-2 max-w-2xl leading-relaxed text-muted-foreground">
         {state.kind === 'ready' && periodLabel(state.data.period) && <><span className="font-medium text-foreground">{periodLabel(state.data.period)}.</span>{' '}</>}
         {PERIOD_NOTE} Each post's own numbers, reach included. A post {name} hasn't finished counting says so instead of showing numbers.
       </p>
@@ -64,7 +62,7 @@ function Posts({ platform }: { platform: Platform }) {
         </div>
       )}
 
-      <div className="mt-8" aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
+      <div className="mt-6" aria-live="polite" aria-busy={state.kind === 'loading' || updating}>
         {state.kind === 'loading' && <Loading cards={2} />}
         {state.kind === 'problem' && <Problem problem={state.problem} onRetry={retry} onResetPeriod={() => choose(null)} />}
         {state.kind === 'ready' && <PostList detail={state.data} />}
@@ -91,8 +89,8 @@ function PostList({ detail }: { detail: PlatformDetail }) {
         </p>
       )}
       {status && (
-        <div className="mt-4 max-w-2xl rounded-2xl border bg-card px-4 py-3.5">
-          <p className="text-[15px] leading-relaxed">{status}</p>
+        <div className="mt-4 max-w-2xl rounded-lg border bg-card px-4 py-3">
+          <p className="text-sm leading-relaxed">{status}</p>
           {detail.state === 'no_posts' && <ChoosePeriod onClick={focusPeriodPicker} />}
           {detail.state === 'not_connected' && <LinkAccount />}
         </div>
@@ -106,7 +104,7 @@ function PostList({ detail }: { detail: PlatformDetail }) {
           <p className="mt-4 text-sm text-muted-foreground">
             {posts.length ? groupLine(detail.groups[group]) : noPostsLine(detail.platform, group)}
           </p>
-          <ol className="mt-4 space-y-4">
+          <ol className="mt-4 space-y-3">
             {posts.map(post => <PostRow key={post.post_id} platform={detail.platform} post={post} />)}
           </ol>
         </div>
@@ -118,14 +116,14 @@ function PostList({ detail }: { detail: PlatformDetail }) {
 function PostRow({ platform, post }: { platform: Platform; post: Post }) {
   const view = postView(platform, post)
   return (
-    <li className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+    <li className="rounded-lg border bg-card p-4 sm:p-5">
       <div className="flex items-start gap-4">
-      <PostPicture post={post} platform={platform} className="size-20 sm:size-24" />
+      <PostPicture post={post} platform={platform} className="size-16 sm:size-20" />
       <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <time dateTime={post.published_at ?? undefined} className="font-medium">{view.when}</time>
         <span className="text-muted-foreground">· {view.kind}</span>
-        <Pill tone={post.origin === 'figgo' ? 'good' : 'attention'}>{view.origin}</Pill>
+        <Pill tone={post.origin === 'figgo' ? 'good' : 'neutral'}>{view.origin}</Pill>
         {view.status && <Pill><Hourglass aria-hidden="true" /> {view.status}</Pill>}
       </div>
       <p className={cn('mt-2 line-clamp-2 leading-relaxed', !post.caption && 'text-muted-foreground italic')}>{view.caption}</p>
@@ -143,9 +141,9 @@ function PostRow({ platform, post }: { platform: Platform; post: Post }) {
         <div className="@container mt-4">
           <dl className="grid grid-cols-2 gap-2 @[20rem]:grid-cols-3 @[42rem]:grid-cols-6">
             {view.rows.map(row => (
-              <div key={row.key} className="rounded-2xl bg-background px-3 py-2.5">
+              <div key={row.key} className="rounded-md bg-background px-3 py-2.5">
                 <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                <dd className="font-display text-xl font-semibold">{row.value}</dd>
+                <dd className="font-display text-lg font-semibold tabular-nums">{row.value}</dd>
               </div>
             ))}
           </dl>

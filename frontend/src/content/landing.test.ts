@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { getStartedTo } from '@/lib/getStarted'
 import * as landing from './landing'
-import { BUSINESS_TYPES, CLOSING, DEMO, FAQ, FEATURES, HERO, KNOWN_PAGES, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
+import { BUSINESS_TYPES, CLOSING, DEMO, FAQ, FEATURES, HERO, KNOWN_PAGES, LOSS_CALCULATOR_PAGE, NAV, STATUS_LABEL, STEPS, TRUST } from './landing'
 
 // Every string on the page, wherever it sits in the content file.
 function allText(value: unknown): string[] {
@@ -48,15 +49,25 @@ describe('the landing page copy', () => {
 
 describe('the landing page links', () => {
   it('lead only to pages that exist', () => {
-    for (const link of [HERO.primary, CLOSING.cta]) expect(KNOWN_PAGES).toContain(link.to)
+    // Get started (the hero and the closing panel): the app's home or the log-in form.
+    for (const me of [undefined, null, { email: 'sam@example.com', name: 'Sam' }]) {
+      expect(KNOWN_PAGES).toContain(getStartedTo(me))
+    }
+    expect(HERO.primary.label).toBe(CLOSING.cta.label)
   })
 
-  it('jump only to sections the page has', () => {
+  it('jump only to sections the landing page has, or to pages that exist', () => {
     const sections = ['#how-it-works', '#features', '#faq']
-    for (const link of [...NAV, HERO.secondary]) expect(sections).toContain(link.href)
+    expect(sections).toContain(HERO.secondary.href)
+    for (const link of NAV) {
+      if (link.to.startsWith('/#')) expect(sections).toContain(link.to.slice(1))
+      else expect(KNOWN_PAGES).toContain(link.to)
+    }
+    expect(NAV.map(n => n.to)).toContain(LOSS_CALCULATOR_PAGE)
   })
 
   it('has content in every section', () => {
     for (const list of [BUSINESS_TYPES, STEPS, FEATURES, TRUST, FAQ]) expect(list.length).toBeGreaterThan(0)
+    for (const step of STEPS) expect(step.points.length).toBeGreaterThan(0)
   })
 })

@@ -8,14 +8,14 @@ export function PostRow({ post, productName }: { post: Post; productName?: strin
   const status = postStatus(post)
   return (
     <Link to={`/posts/${post.id}`}
-      className="flex items-start gap-4 rounded-2xl border bg-card p-3 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-4">
-      <PostPicture post={post} className="size-18 shrink-0 rounded-xl sm:size-20" />
+      className="flex items-start gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <PostPicture post={post} className="size-14 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Pill tone={status.tone}>{status.label}</Pill>
           <span className="text-xs text-muted-foreground">{shortDate(post.created_at)}</span>
         </div>
-        {productName && <p className="mt-1.5 font-display font-semibold">{productName}</p>}
+        {productName && <p className="mt-1.5 font-medium">{productName}</p>}
         <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{post.caption}</p>
       </div>
     </Link>

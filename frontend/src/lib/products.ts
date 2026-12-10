@@ -101,9 +101,9 @@ export type ProductErrors = Partial<Record<'name' | 'category' | 'description' |
 export function validateProduct(v: ProductValues): ProductErrors {
   const errors: ProductErrors = {}
   const tooLong = (text: string, max: number) => text.trim().length > max
-  if (!v.name.trim()) errors.name = 'Enter the product’s name.'
+  if (!v.name.trim()) errors.name = 'Enter a name.'
   else if (tooLong(v.name, LIMITS.name)) errors.name = `Use ${LIMITS.name} characters or fewer.`
-  if (!v.category.trim()) errors.category = 'Say what kind of product it is, like “Coffee beans”.'
+  if (!v.category.trim()) errors.category = 'Say what kind of thing it is, like “Coffee beans” or “Plumbing”.'
   else if (tooLong(v.category, LIMITS.category)) errors.category = `Use ${LIMITS.category} characters or fewer.`
   if (tooLong(v.description, LIMITS.description)) errors.description = `Use ${LIMITS.description} characters or fewer.`
   if (tooLong(v.price_text, LIMITS.price_text)) errors.price_text = `Use ${LIMITS.price_text} characters or fewer.`
@@ -163,3 +163,7 @@ export function uploadPhoto(productId: string, file: File): Promise<Photo> {
     method: 'POST', body: file, headers: { 'Content-Type': file.type },
   })
 }
+
+// Whether the listing has a saved write-up (the AI-drafted copy the owner reviewed). Shown on
+// its card, because a post's caption comes from it.
+export const hasWriteUp = (product: Pick<Product, 'ai_description'>) => !!product.ai_description?.trim()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_PHOTO_BYTES, SUGGESTED_FIELDS, availabilityLabel, emptyProduct, photoProblem,
+  MAX_PHOTO_BYTES, SUGGESTED_FIELDS, availabilityLabel, emptyProduct, hasWriteUp, photoProblem,
   productPayload, productValues, validateProduct, type Product,
 } from './products'
 import { CATEGORIES } from './businessSetup'
@@ -92,5 +92,14 @@ describe('photoProblem', () => {
     expect(photoProblem({ name: 'menu.pdf', type: 'application/pdf', size: 10 })).toMatch(/JPG, PNG or WebP/)
     expect(photoProblem({ name: 'iphone.heic', type: 'image/heic', size: 10 })).toMatch(/JPG, PNG or WebP/)
     expect(photoProblem({ name: 'big.jpg', type: 'image/jpeg', size: MAX_PHOTO_BYTES + 1 })).toMatch(/over 10 MB/)
+  })
+})
+
+describe('hasWriteUp', () => {
+  it('is true only when a write-up with words in it was saved', () => {
+    expect(hasWriteUp({ ai_description: 'Small-batch beans, roasted on Mondays.' })).toBe(true)
+    expect(hasWriteUp({ ai_description: '   ' })).toBe(false)
+    expect(hasWriteUp({ ai_description: null })).toBe(false)
+    expect(hasWriteUp({})).toBe(false)
   })
 })

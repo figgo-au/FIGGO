@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { brand } from '@/config/brand'
 import { LOGO_LINK, NAV, type NavItem } from '@/config/nav'
 import { ApiError, api } from '@/lib/api'
+import { getCredits, type Credits } from '@/lib/credits'
 import { myBusiness, type Business } from '@/lib/businessSetup'
 import { useAppTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,8 @@ import { cn } from '@/lib/utils'
 // owners will use FIGGO on one (Kalam, 7 Nov):
 // - phones and tablets: a top bar (logo; the business's initial opens the account sheet:
 //   theme and log out) and a tab bar along the bottom, in reach of a thumb;
-// - desktops (lg, 1024px and up): a light sidebar with the menu and the account.
+// - desktops (lg, 1024px and up): a white sidebar with the menu in groups, the month's
+//   picture credits, the theme and the account (FIGGO Pro, 9 Dec 2026).
 // Not logged in: sent to log in. No business yet: sent to set it up. While it is open, the
 // light or dark choice applies.
 //
@@ -39,6 +41,7 @@ export function AppLayout() {
   const [business, setBusiness] = useState<Business | null>(null)
   const [me, setMe] = useState<Me | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const credits = useCredits(pathname)
   // The page the account sheet was opened on: moving to another page closes it.
   const [sheetOpenOn, setSheetOpenOn] = useState<string | null>(null)
   const [theme, setTheme] = useAppTheme()
@@ -75,18 +78,18 @@ export function AppLayout() {
     navigate('/login', { replace: true })
   }
 
-  const account = { business, me, theme, onTheme: setTheme, onLogOut: () => void logOut() }
+  const account = { business, me, credits, theme, onTheme: setTheme, onLogOut: () => void logOut() }
 
   return (
-    <div className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
-      <a href="#main" className="sr-only rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
+    <div className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">
         Skip to content
       </a>
 
       <Sidebar {...account} />
 
       {/* Phones and tablets: the top bar. */}
-      <header className="sticky top-0 z-30 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-30 border-b bg-card/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
           <Link to={LOGO_LINK} aria-label={`${brand.name} home page`} className="rounded-md"><Logo /></Link>
           <button type="button" onClick={() => setSheetOpenOn(pathname)} aria-label="Your account and settings"
@@ -99,7 +102,7 @@ export function AppLayout() {
 
       <main id="main" tabIndex={-1} className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0">
         {/* Keyed on the address, so each screen fades in as you move to it. */}
-        <div key={pathname} className="page-enter mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-12">
+        <div key={pathname} className="page-enter mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           {problem && <Notice title={`${brand.name} couldn't open your business`} onRetry={() => window.location.reload()}>{problem}</Notice>}
           {!problem && !business && <Loading label="Opening your business…" />}
           {business && <Outlet context={business} />}
@@ -112,38 +115,53 @@ export function AppLayout() {
   )
 }
 
+// The month's credits, for the sidebar's meter. Asked again on each page, since making a
+// picture on one page uses them; a small request. Unknown (still asking, or the server
+// couldn't say) is null, and the meter isn't shown: never a guessed 0.
+function useCredits(pathname: string): Credits | null {
+  const [credits, setCredits] = useState<Credits | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    getCredits(controller.signal).then(setCredits).catch(() => undefined)
+    return () => controller.abort()
+  }, [pathname])
+  return credits
+}
+
 type AccountProps = {
-  business: Business | null; me: Me | null; theme: ThemeChoice
+  business: Business | null; me: Me | null; credits: Credits | null; theme: ThemeChoice
   onTheme: (choice: ThemeChoice) => void; onLogOut: () => void
 }
 
-// Desktop: white, like a card, with a line between it and the page. The page you're on is
-// a soft leaf band with deep-green text.
-function Sidebar({ business, me, theme, onTheme, onLogOut }: AccountProps) {
+// Desktop: white, with a line between it and the page. The page you're on is a soft leaf
+// band with a green bar at its left edge and a green icon (the design lab's FIGGO Pro menu).
+function Sidebar({ business, me, credits, theme, onTheme, onLogOut }: AccountProps) {
   return (
     <aside aria-label="App" className="sticky top-0 hidden h-dvh flex-col border-r bg-card lg:flex">
-      {/* px-7: the logo starts where the menu's icons, the "Settings" label and the account
-          initial do (16px to the boxes, 12px inside them), so the sidebar has one left edge. */}
-      <div className="px-7 pt-7 pb-6">
+      {/* px-6: the logo starts where the menu's icons and labels do (12px to the boxes, 12px
+          inside them), so the sidebar has one left edge. */}
+      <div className="px-6 pt-6 pb-5">
         <Link to={LOGO_LINK} aria-label={`${brand.name} home page`} className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-          <Logo size="large" />
+          <Logo className="h-8" />
         </Link>
       </div>
 
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-2">
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-1">
         {NAV.map((group, gi) => (
           <div key={group.title ?? gi}>
-            {group.title && <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">{group.title}</p>}
-            <ul className="space-y-1">
+            {group.title && <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{group.title}</p>}
+            <ul className="space-y-0.5">
               {group.items.map(item => (
                 <li key={item.to}>
                   <NavLink to={item.to}
                     className={({ isActive }) => cn(
-                      'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors',
-                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                      isActive ? 'bg-leaf-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                      'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+                      'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+                      isActive
+                        ? 'bg-leaf-soft font-semibold text-foreground before:absolute before:top-1/2 before:-left-3 before:h-[18px] before:w-[3px] before:-translate-y-1/2 before:rounded-r-sm before:bg-leaf-ink [&_svg]:text-leaf-ink'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                     )}>
-                    <item.icon className="size-[18px] shrink-0" aria-hidden="true" />
+                    <item.icon className="size-4 shrink-0" aria-hidden="true" />
                     {item.label}
                   </NavLink>
                 </li>
@@ -153,16 +171,17 @@ function Sidebar({ business, me, theme, onTheme, onLogOut }: AccountProps) {
         ))}
       </nav>
 
-      <div className="space-y-3 p-4">
+      <div className="space-y-3 border-t p-4">
+        {credits && <PictureCredits credits={credits} />}
         <ThemeSwitch value={theme} onChange={onTheme} />
-        <div className="flex items-center gap-3 rounded-2xl border bg-background px-3 py-2.5">
+        <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5">
           <Avatar name={business?.name} className="size-9" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold" title={business?.name}>{business?.name ?? '…'}</p>
             {me && <p className="truncate text-xs text-muted-foreground" title={me.email}>{me.email}</p>}
           </div>
           <button type="button" onClick={onLogOut} aria-label="Log out" title="Log out"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <LogOut className="size-4" aria-hidden="true" />
           </button>
         </div>
@@ -171,11 +190,30 @@ function Sidebar({ business, me, theme, onTheme, onLogOut }: AccountProps) {
   )
 }
 
+// Pictures left this month, as a line and a bar (credits only, never money: Kalam, 8 Dec).
+// The reel's seconds are on the screens that make reels.
+function PictureCredits({ credits }: { credits: Credits }) {
+  const { left, limit } = credits.pictures
+  const share = limit ? Math.round((left / limit) * 100) : 0
+  return (
+    <div>
+      <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span>Pictures this month</span>
+        <span className="font-medium text-foreground tabular-nums">{left} left</span>
+      </p>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label="Picture credits left this month"
+        aria-valuemin={0} aria-valuemax={limit} aria-valuenow={left}>
+        <div className={cn('h-full rounded-full', share > 20 ? 'bg-leaf-ink' : 'bg-fig')} style={{ width: `${share}%` }} />
+      </div>
+    </div>
+  )
+}
+
 // Phones and tablets: the menu along the bottom, each tab at least 56px tall, above the
 // phone's home bar.
 function TabBar({ onMore }: { onMore: () => void }) {
-  const tab = 'flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-  const iconPill = 'grid h-8 w-14 place-items-center rounded-full transition-colors'
+  const tab = 'flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
+  const iconPill = 'grid h-8 w-14 place-items-center rounded-md transition-colors'
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
       <ul className="mx-auto grid max-w-xl px-2 py-1.5" style={{ gridTemplateColumns: `repeat(${TABS.length + (MORE.length ? 1 : 0)}, minmax(0, 1fr))` }}>
@@ -183,7 +221,7 @@ function TabBar({ onMore }: { onMore: () => void }) {
           <li key={item.to}>
             <NavLink to={item.to} className={({ isActive }) => cn(tab, isActive ? 'text-foreground' : 'text-muted-foreground')}>
               {({ isActive }) => (<>
-                <span className={cn(iconPill, isActive && 'bg-leaf-soft text-primary')}><item.icon className="size-5" aria-hidden="true" /></span>
+                <span className={cn(iconPill, isActive && 'bg-leaf-soft text-leaf-ink')}><item.icon className="size-5" aria-hidden="true" /></span>
                 <span className={cn(isActive && 'font-semibold')}>{item.label}</span>
               </>)}
             </NavLink>
@@ -204,7 +242,7 @@ function TabBar({ onMore }: { onMore: () => void }) {
 // Phones and tablets: the account, the theme, log out (and any menu entries the tab bar
 // had no room for), in a sheet that rises from the bottom. Escape or a tap outside closes
 // it; focus moves in when it opens and back when it closes; the page behind doesn't scroll.
-function AccountSheet({ business, me, theme, onTheme, onLogOut, onClose }: AccountProps & { onClose: () => void }) {
+function AccountSheet({ business, me, credits, theme, onTheme, onLogOut, onClose }: AccountProps & { onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
@@ -234,11 +272,13 @@ function AccountSheet({ business, me, theme, onTheme, onLogOut, onClose }: Accou
           </div>
         </div>
 
+        {credits && <div className="mt-5"><PictureCredits credits={credits} /></div>}
+
         {MORE.length > 0 && (
           <ul className="mt-5 space-y-1">
             {MORE.map(item => (
               <li key={item.to}>
-                <NavLink to={item.to} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-[15px] hover:bg-muted">
+                <NavLink to={item.to} className="flex min-h-12 items-center gap-3 rounded-md px-3 text-[15px] hover:bg-muted">
                   <item.icon className="size-5 text-muted-foreground" aria-hidden="true" />{item.label}
                 </NavLink>
               </li>
@@ -246,7 +286,7 @@ function AccountSheet({ business, me, theme, onTheme, onLogOut, onClose }: Accou
           </ul>
         )}
 
-        <p className="mt-6 mb-2 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Appearance</p>
+        <p className="mt-6 mb-2 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Appearance</p>
         <ThemeSwitch value={theme} onChange={onTheme} withLabels />
 
         <Button variant="outline" size="lg" className="mt-6 w-full" onClick={onLogOut}>
@@ -271,11 +311,11 @@ const THEMES: [ThemeChoice, typeof Sun, string][] = [['light', Sun, 'Light'], ['
 function ThemeSwitch({ value, onChange, withLabels = false }:
   { value: ThemeChoice; onChange: (choice: ThemeChoice) => void; withLabels?: boolean }) {
   return (
-    <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
+    <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
       {THEMES.map(([choice, Icon, label]) => (
         <button key={choice} type="button" role="radio" aria-checked={value === choice} aria-label={label} title={label}
           onClick={() => onChange(choice)}
-          className={cn('inline-flex items-center justify-center gap-1.5 rounded-full text-muted-foreground transition-colors hover:text-foreground',
+          className={cn('inline-flex items-center justify-center gap-1.5 rounded-md text-muted-foreground transition-colors hover:text-foreground',
             'focus-visible:outline-2 focus-visible:outline-ring', withLabels ? 'h-10 text-[13px] font-medium' : 'h-8',
             value === choice && 'bg-card text-foreground shadow-sm')}>
           <Icon className="size-4 shrink-0" aria-hidden="true" />
