@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AboutForm } from '@/components/about/AboutForm'
 import { selectClass } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,9 @@ import { AuthFrame, FormError } from './auth/AuthFrame'
 
 // Business set-up: after the first login, name the business and say what kind it is.
 // Everything FIGGO stores (linked accounts, products) then belongs to that business.
+// Step 2 (11 Dec 2026): the About section (logo, what it does, where, who for, how it
+// sounds), which the campaign planner reads. It can be skipped and filled in later in
+// Settings.
 
 export function SetupPage() {
   const navigate = useNavigate()
@@ -22,11 +26,14 @@ export function SetupPage() {
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<'name' | 'about'>('name')
   const nameInput = useRef<HTMLInputElement | null>(null)
   const categoryInput = useRef<HTMLSelectElement | null>(null)
 
-  // Not logged in: log in first. Already set up: nothing to do here.
+  // Not logged in: log in first. Already set up: nothing to do here (except step 2, which
+  // runs once the business exists).
   useEffect(() => {
+    if (step === 'about') return
     const controller = new AbortController()
     myBusiness(controller.signal)
       .then(business => { if (business) navigate(APP_HOME, { replace: true }) })
@@ -34,7 +41,7 @@ export function SetupPage() {
         if (error instanceof ApiError && error.status === 401) navigate('/login', { replace: true })
       })
     return () => controller.abort()
-  }, [navigate])
+  }, [navigate, step])
 
   const errors = validateBusiness(values)
   const shown = (field: keyof BusinessValues) => (submitted ? errors[field] : undefined)
@@ -49,7 +56,7 @@ export function SetupPage() {
     setBusy(true)
     try {
       await api('/api/business', { method: 'POST', json: { name: values.name.trim(), category: values.category } })
-      navigate(APP_HOME, { replace: true })
+      setStep('about')
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) return navigate(APP_HOME, { replace: true })
       setFormError(err instanceof ApiError ? err.message
@@ -59,8 +66,18 @@ export function SetupPage() {
     }
   }
 
+  if (step === 'about') {
+    return (
+      <AuthFrame title={`Tell ${brand.name} about ${values.name.trim()}`}
+        subtitle="Your logo and a few details make every post sound like you. Skip anything you like; it’s all in Settings later.">
+        <AboutForm compact submitLabel="Save and continue" onSaved={() => navigate(APP_HOME, { replace: true })}
+          secondary={<Button type="button" variant="ghost" size="lg" onClick={() => navigate(APP_HOME, { replace: true })}>Skip for now</Button>} />
+      </AuthFrame>
+    )
+  }
+
   return (
-    <AuthFrame title="Set up your business" subtitle="Two quick questions, then you’re in.">
+    <AuthFrame title="Set up your business" subtitle="Two quick questions, then a few details.">
       <form onSubmit={submit} noValidate className="space-y-5">
         {formError && <FormError>{formError}</FormError>}
 

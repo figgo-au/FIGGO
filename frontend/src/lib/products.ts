@@ -70,6 +70,7 @@ export const SUGGESTED_FIELDS: Record<Category, string[]> = {
   fashion_accessories: ['Sizes', 'Material', 'Colour'],
   health_fitness: ['Size or weight', 'Flavour', 'Key ingredients'],
   events_party: ['What’s included', 'Capacity', 'Notice needed'],
+  electronics_gadgets: ['Brand and model', 'Works with', 'Warranty', 'What’s in the box'],
   real_estate: ['Suburb', 'Bedrooms', 'Bathrooms', 'Car spaces', 'Land size'],
   other: [],
 }

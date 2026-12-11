@@ -17,7 +17,8 @@ SQL_MODULES = [BACKEND / "db.py", BACKEND / "businesses.py", BACKEND / "connecti
                BACKEND / "products.py", BACKEND / "photos.py",
                BACKEND / "posts.py", BACKEND / "listing_requests.py",
                BACKEND / "agent" / "sessions.py", BACKEND / "agent" / "outputs.py",
-               BACKEND / "agent" / "credits.py"]
+               BACKEND / "agent" / "credits.py", BACKEND / "business_profile.py",
+               BACKEND / "agent" / "campaign" / "store.py"]
 
 # A table named after one of these words (SQL keywords are written in capitals here).
 TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE(?: IF NOT EXISTS)?)\s+([a-z_][\w.]*)")

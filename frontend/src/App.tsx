@@ -12,6 +12,7 @@ import { NewListingPage } from '@/pages/products/NewListingPage'
 import { ProductFormPage } from '@/pages/products/ProductFormPage'
 import { ListingChatView, ListingDetailsView, ListingPicturesView, ListingReelsView, ProductPage } from '@/pages/products/ProductPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
+import { AboutPage } from '@/pages/settings/AboutPage'
 import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
 import { NewPostPage } from '@/pages/posts/NewPostPage'
 import { PostPage } from '@/pages/posts/PostPage'
@@ -40,6 +41,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/home" element={<AppHomePage />} />
           <Route path="/campaigns" element={<CampaignsPage />} />
+          <Route path="/campaigns/:id" element={<CampaignsPage />} />
           <Route path="/listings" element={<ProductsPage />} />
           <Route path="/listings/new" element={<NewListingPage />} />
           <Route path="/listings/:id" element={<ProductPage />}>
@@ -53,6 +55,7 @@ export default function App() {
           <Route path="/listings/:id/posts/new" element={<NewPostPage />} />
           <Route path="/posts" element={<PostsPage />} />
           <Route path="/posts/:id" element={<PostPage />} />
+          <Route path="/settings/about" element={<AboutPage />} />
           <Route path="/settings/connections" element={<ConnectionsPage />} />
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/insights/:platform" element={<PlatformPostsPage />} />

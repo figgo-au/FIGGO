@@ -24,10 +24,10 @@ describe('validateBusiness', () => {
 })
 
 describe('CATEGORIES', () => {
-  it('lists the landing page’s kinds, real estate, and a way out', () => {
+  it('lists the landing page’s kinds, gadgets, real estate, and a way out', () => {
     expect(CATEGORIES.map(c => c.value)).toEqual([
       'cafes_restaurants', 'beauty_wellness', 'home_living', 'events_party',
-      'health_fitness', 'fashion_accessories', 'real_estate', 'other',
+      'health_fitness', 'fashion_accessories', 'electronics_gadgets', 'real_estate', 'other',
     ])
   })
 })

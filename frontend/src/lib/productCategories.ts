@@ -12,6 +12,7 @@ export const PRODUCT_CATEGORIES: Record<Exclude<Category, 'other'>, string[]> = 
   events_party: ['Balloons and décor', 'Party packs', 'Cakes and treats', 'Flowers', 'Hire items', 'Invitations', 'Event packages'],
   health_fitness: ['Supplements', 'Sports nutrition', 'Activewear', 'Gym equipment', 'Classes', 'Recovery'],
   fashion_accessories: ['Clothing', 'Shoes', 'Bags', 'Jewellery', 'Watches', 'Sunglasses', 'Hats and scarves', 'Kids’ clothing'],
+  electronics_gadgets: ['Phones and tablets', 'Phone accessories', 'Chargers and cables', 'Audio', 'Smart home', 'Wearables', 'Computer accessories', 'Gaming', 'Cameras'],
   real_estate: ['House', 'Apartment', 'Townhouse', 'Land', 'Rental', 'Commercial'],
 }
 

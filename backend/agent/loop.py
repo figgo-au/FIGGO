@@ -34,6 +34,9 @@ SYSTEM_PROMPT = (Path(__file__).resolve().parent / "system_prompt.md").read_text
 STOPPED_AT_LIMIT = ("I've stopped here because this step was taking too many actions. "
                     "Could you tell me a little more about what you'd like, and I'll pick it up?")
 
+# What a turn ended by a tool (ends_turn) says, when the model said nothing with it.
+ENDED_BY_TOOL = "A few quick questions first."
+
 # What the owner's screen receives while a turn runs (sent on to the browser by the API).
 Event = Callable[[str, dict], None]
 
@@ -87,6 +90,7 @@ def run_turn(messages: list[dict], text: str, ctx: ToolContext, *,
             emit("done", {})
             return result
 
+        ends_turn = False
         for call in reply.tool_calls:
             if len(result.tool_calls) >= MAX_TOOL_CALLS_PER_TURN:
                 outcome = {"error": "too many actions in one turn: stop and reply to the owner"}
@@ -96,8 +100,20 @@ def run_turn(messages: list[dict], text: str, ctx: ToolContext, *,
                 emit("status", {"tool": call.name,
                                 "text": tool.status if tool else "Working…"})
                 outcome = tools.call(ctx, call.name, call.arguments, tools=by_name)
+                ends_turn = ends_turn or bool(tool and tool.ends_turn and "error" not in outcome)
             history.append({"role": "tool", "tool_call_id": call.id,
                             "content": _result_text(outcome)})
+
+        if ends_turn:
+            # A tool that waits for the owner (a question card): end here, in words, so the
+            # conversation stays well-formed and no model call is spent saying "see above".
+            # The last message is the agent's, as after any turn, so the owner's next message
+            # follows it as usual.
+            said = reply.text.strip() or ENDED_BY_TOOL
+            history.append({"role": "assistant", "content": said})
+            result.reply = said
+            emit("done", {})
+            return result
 
     # Out of model calls: end the turn in words, so the conversation stays well-formed
     # (every tool call answered, the last message the agent's).

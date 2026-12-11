@@ -55,6 +55,9 @@ class Tool:
     parameters: dict                       # JSON Schema, OpenAI strict style
     run: Callable[[ToolContext, dict], dict]
     status: str                            # shown to the owner while it runs: "Reading your product…"
+    # The turn ends once this tool has run (the campaign planner's question card: the owner
+    # answers before the model goes on). Off for every other tool.
+    ends_turn: bool = False
 
     def definition(self) -> dict:
         return {"name": self.name, "description": self.description,

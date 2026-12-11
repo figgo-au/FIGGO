@@ -1,4 +1,4 @@
-import { ChartColumn, House, Link2, Megaphone, Rocket, Tag, type LucideIcon } from 'lucide-react'
+import { ChartColumn, House, Link2, Megaphone, Rocket, Store, Tag, type LucideIcon } from 'lucide-react'
 
 // The app's menu (the desktop sidebar, and the bottom tab bar on phones and tablets, which
 // shows the entries without their groups). A new screen that belongs in the menu
@@ -17,7 +17,7 @@ export const NAV: NavGroup[] = [
     { to: '/home', label: 'Home', icon: House },
   ] },
   { title: 'Content', items: [
-    // A preview for now (9 Dec 2026): the chat screen only, nothing is planned or sent yet.
+    // Plan a campaign in a chat with FIGGO (11 Dec 2026).
     { to: '/campaigns', label: 'Campaigns', icon: Rocket },
     { to: '/listings', label: 'Listings', icon: Tag },
     { to: '/posts', label: 'Posts', icon: Megaphone },
@@ -26,6 +26,7 @@ export const NAV: NavGroup[] = [
     { to: '/insights', label: 'Insights', icon: ChartColumn },
   ] },
   { title: 'Settings', items: [
+    { to: '/settings/about', label: 'About', icon: Store },
     { to: '/settings/connections', label: 'Connections', icon: Link2 },
   ] },
 ]

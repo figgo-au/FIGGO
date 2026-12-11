@@ -54,6 +54,12 @@ export const CAMPAIGN_IDEAS: Record<Category, CampaignIdea[]> = {
     { kind: 'offer', title: 'Boxing Day sale', prompt: 'Get people ready for our Boxing Day sale.' },
     { kind: 'story', title: 'Ways to wear it', prompt: 'Show different ways to wear one of our pieces.' },
   ],
+  electronics_gadgets: [
+    { kind: 'new', title: 'New arrival', prompt: 'A new gadget just landed. Plan a short launch that shows what it does.' },
+    { kind: 'season', title: 'Christmas gift guide', prompt: 'Plan a Christmas gift guide from our gadgets, with something for every budget.' },
+    { kind: 'offer', title: 'Boxing Day sale', prompt: 'Get people ready for our Boxing Day sale on accessories.' },
+    { kind: 'story', title: 'Problem solved', prompt: 'Show everyday problems our gadgets fix, one a day.' },
+  ],
   other: [
     { kind: 'new', title: 'Something new', prompt: 'We have something new to sell. Plan a week of posts to launch it.' },
     { kind: 'season', title: 'Christmas', prompt: 'Plan a Christmas campaign for our customers.' },

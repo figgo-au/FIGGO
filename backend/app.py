@@ -10,8 +10,11 @@ pages and passes /api requests through to this one (frontend/vite.config.ts).
 
 from __future__ import annotations
 
+import json
 import logging
+import queue
 import re
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,11 +24,12 @@ from urllib.parse import urlencode
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import (AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
                       field_validator, model_validator)
 
 import auth
+import business_profile
 import businesses
 import config
 import connections
@@ -44,6 +48,7 @@ import text_ai
 import zernio
 from agent import conversation, credits, making, sessions as agent_sessions, templates
 from agent import outputs as agent_outputs
+from agent.campaign import chat as campaign_chat, store as campaign_store
 from insights import kept, period, schema
 from insights.performance import PLATFORMS
 
@@ -927,6 +932,255 @@ def output_file(product_id: uuid.UUID, output_id: uuid.UUID, business_id: Busine
     return RedirectResponse(link, status_code=307, headers={"Cache-Control": "private, max-age=600"})
 
 
+# --- About your business (11 Dec 2026) ---------------------------------------------------
+# Asked after set-up and editable in Settings; the campaign planner reads it. The logo is a
+# PNG in figgo-files, sent as the request body like a product photo.
+
+LOGO_TYPES = {"image/png", "image/jpeg", "image/webp", "image/avif"}
+
+
+def _shown_profile(profile: dict) -> dict:
+    shown = {k: v for k, v in profile.items() if k != "logo_path"}
+    shown["has_logo"] = bool(profile.get("logo_path"))
+    return shown
+
+
+@app.get("/api/business/profile")
+def business_about(business_id: Business) -> dict:
+    """The About section: {about, website, phone, address, audience, tone, colours, has_logo}."""
+    return _shown_profile(business_profile.get(business_id))
+
+
+@app.put("/api/business/profile")
+def save_business_about(body: business_profile.ProfileIn, business_id: Business) -> dict:
+    return _shown_profile(business_profile.save(business_id, body.model_dump()))
+
+
+@app.post("/api/business/logo", status_code=201)
+async def add_logo(request: Request, business_id: Business) -> dict:
+    """Keep a new logo (replacing the old one): {has_logo, width, height}."""
+    _photos_ready()
+    if request.headers.get("content-type", "").split(";")[0].strip() not in LOGO_TYPES:
+        raise HTTPException(415, business_profile.NOT_A_LOGO)
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > business_profile.LOGO_MAX_BYTES:
+        raise HTTPException(413, business_profile.LOGO_TOO_BIG)
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > business_profile.LOGO_MAX_BYTES:
+            raise HTTPException(413, business_profile.LOGO_TOO_BIG)
+    return await run_in_threadpool(_store_logo, business_id, bytes(data))
+
+
+def _store_logo(business_id: str, data: bytes) -> dict:
+    try:
+        png, width, height = business_profile.prepare_logo(data)
+    except business_profile.LogoRefused as exc:
+        raise HTTPException(415, str(exc)) from exc
+    path = f"{business_id}/brand/logo-{uuid.uuid4()}.png"
+    try:
+        storage.upload(path, png, "image/png")
+    except storage.StorageError as exc:
+        log.error("storing a logo failed: %s", exc)
+        raise HTTPException(502, "We couldn't save that logo just now. Please try again in a minute.") from exc
+    try:
+        old = business_profile.set_logo(business_id, path)
+    except Exception:
+        _remove_file(path)
+        raise
+    if old:
+        _remove_file(old)
+    return {"has_logo": True, "width": width, "height": height}
+
+
+@app.get("/api/business/logo")
+def logo_file(business_id: Business) -> Response:
+    _photos_ready()
+    path = business_profile.get(business_id).get("logo_path")
+    if not path:
+        raise HTTPException(404, "No logo yet.")
+    try:
+        data = storage.download(path)
+    except storage.StorageError as exc:
+        log.error("reading a logo failed: %s", exc)
+        raise HTTPException(502, "We couldn't load your logo just now.") from exc
+    return Response(data, media_type="image/png", headers={"Cache-Control": "private, no-cache"})
+
+
+@app.delete("/api/business/logo")
+def remove_logo(business_id: Business) -> dict:
+    old = business_profile.set_logo(business_id, None)
+    if old:
+        _remove_file(old)
+    return {"has_logo": False}
+
+
+# --- Campaigns (11 Dec 2026) -------------------------------------------------------------
+# The owner plans a campaign in a chat (agent/campaign). A message's answer streams back as
+# lines of JSON, one event per line, so the screen shows what FIGGO is doing as it does it:
+#   {"type": "status", "text": "Planning your campaign…"}   a tool started
+#   {"type": "text", "text": "..."}                         a piece of the reply
+#   {"type": "done", "campaign": {...}, "messages": [...]}  the turn is saved: the whole view
+#   {"type": "error", "message": "...", "kind": "busy"}     safe to show as it is
+# Nothing here makes, charges or posts anything.
+
+CAMPAIGN_PLATFORMS = Literal["instagram", "facebook"]
+NO_SUCH_CAMPAIGN = "That campaign doesn't exist, or isn't yours."
+
+
+class CampaignChoicesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platforms: list[CAMPAIGN_PLATFORMS] = Field(default_factory=list, max_length=2)
+    product_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)  # None: all
+
+
+class CampaignMessageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: _text(4000, required=True)
+
+
+def _choices(body: CampaignChoicesIn) -> tuple[list[str], list[str] | None]:
+    platforms = list(dict.fromkeys(body.platforms))
+    ids = None if body.product_ids is None else list(dict.fromkeys(str(i) for i in body.product_ids))
+    return platforms, ids
+
+
+def _campaign_view_or_404(business_id: str, campaign_id: str) -> dict:
+    view = campaign_chat.view(business_id, campaign_id)
+    if view is None:
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    return view
+
+
+@app.get("/api/campaigns")
+def list_campaigns(business_id: Business) -> dict:
+    return {"campaigns": campaign_store.list_for(business_id), "configured": text_ai.is_configured()}
+
+
+@app.post("/api/campaigns", status_code=201)
+def start_campaign(body: CampaignChoicesIn, business_id: Business, user: User) -> dict:
+    """A new, empty campaign with the places and listings chosen: the whole view."""
+    platforms, ids = _choices(body)
+    created = campaign_store.create(business_id, user["id"], platforms, ids)
+    return _campaign_view_or_404(business_id, created["id"])
+
+
+@app.get("/api/campaigns/{campaign_id}")
+def view_campaign(campaign_id: uuid.UUID, business_id: Business) -> dict:
+    """{campaign: {id, title, status, platforms, product_ids, plan, summary, photos, busy},
+    messages: [...], configured}."""
+    return _campaign_view_or_404(business_id, str(campaign_id))
+
+
+@app.patch("/api/campaigns/{campaign_id}")
+def change_campaign_choices(campaign_id: uuid.UUID, body: CampaignChoicesIn,
+                            business_id: Business) -> dict:
+    """The places and listings chosen above the message box."""
+    platforms, ids = _choices(body)
+    if campaign_store.set_choices(business_id, str(campaign_id), platforms, ids) is None:
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    return _campaign_view_or_404(business_id, str(campaign_id))
+
+
+@app.delete("/api/campaigns/{campaign_id}")
+def delete_campaign(campaign_id: uuid.UUID, business_id: Business) -> dict:
+    removed = campaign_store.delete(business_id, str(campaign_id))
+    if removed is None:
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    for photo in removed.get("photos") or []:
+        if photo.get("path"):
+            _remove_file(photo["path"])
+    return {"ok": True}
+
+
+@app.post("/api/campaigns/{campaign_id}/messages")
+def campaign_message(campaign_id: uuid.UUID, body: CampaignMessageIn, business_id: Business,
+                     user: User) -> StreamingResponse:
+    """The owner's message; the answer streams back (see above)."""
+    cid = str(campaign_id)
+    if campaign_store.get(business_id, cid) is None:
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    business = businesses.for_user(user["id"])
+    events: queue.Queue = queue.Queue()
+
+    def on_event(kind: str, data: dict) -> None:
+        if kind in ("status", "text"):
+            events.put({"type": kind, "text": data.get("text", "")})
+
+    def work() -> None:
+        try:
+            campaign_chat.send(business, cid, body.text, on_event=on_event, user_id=user["id"])
+            events.put({"type": "done", **(campaign_chat.view(business_id, cid) or {})})
+        except conversation.ConversationError as exc:
+            events.put({"type": "error", "kind": exc.kind, "message": str(exc)})
+        except Exception:
+            log.exception("a campaign turn failed (campaign %s)", cid)
+            events.put({"type": "error", "kind": "failed",
+                        "message": "Something went wrong on our side. Please try again."})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=work, name=f"campaign-{cid}", daemon=True).start()
+
+    def lines():
+        while (event := events.get()) is not None:
+            yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/campaigns/{campaign_id}/photos", status_code=201)
+async def add_campaign_photo(campaign_id: uuid.UUID, request: Request, business_id: Business,
+                             note: Annotated[str, Query(max_length=200)] = "") -> dict:
+    """A photo the planner asked for (its question as `note`): {id, width, height, note}."""
+    _photos_ready()
+    if request.headers.get("content-type", "").split(";")[0].strip() not in PHOTO_TYPES:
+        raise HTTPException(415, photos.NOT_A_PHOTO)
+    data = await _read_upload(request)
+    return await run_in_threadpool(_store_campaign_photo, business_id, str(campaign_id), data, note)
+
+
+def _store_campaign_photo(business_id: str, campaign_id: str, data: bytes, note: str) -> dict:
+    campaign = campaign_store.get(business_id, campaign_id)
+    if campaign is None:
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    if len(campaign.get("photos") or []) >= 10:
+        raise HTTPException(409, "A campaign can have up to 10 photos of its own.")
+    try:
+        jpeg, width, height = photos.prepare(data)
+    except photos.PhotoRefused as exc:
+        raise HTTPException(415, str(exc)) from exc
+    photo_id = str(uuid.uuid4())
+    path = f"{business_id}/campaigns/{campaign_id}/{photo_id}.jpg"
+    try:
+        storage.upload(path, jpeg, "image/jpeg")
+    except storage.StorageError as exc:
+        log.error("storing a campaign photo failed: %s", exc)
+        raise HTTPException(502, PHOTO_STORE_FAILED) from exc
+    photo = {"id": photo_id, "path": path, "width": width, "height": height, "note": note.strip()}
+    if not campaign_store.add_photo(business_id, campaign_id, photo):
+        _remove_file(path)
+        raise HTTPException(404, NO_SUCH_CAMPAIGN)
+    return {k: photo[k] for k in ("id", "width", "height", "note")}
+
+
+@app.get("/api/campaigns/{campaign_id}/photos/{photo_id}")
+def campaign_photo(campaign_id: uuid.UUID, photo_id: uuid.UUID, business_id: Business) -> Response:
+    _photos_ready()
+    campaign = campaign_store.get(business_id, str(campaign_id))
+    photo = next((p for p in (campaign or {}).get("photos") or [] if p.get("id") == str(photo_id)), None)
+    if photo is None:
+        raise HTTPException(404, "That photo doesn't exist, or isn't yours.")
+    try:
+        data = storage.download(photo["path"])
+    except storage.StorageError as exc:
+        log.error("reading a campaign photo failed: %s", exc)
+        raise HTTPException(502, "We couldn't load that photo just now.") from exc
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 # --- Posts (prototype M6) ---------------------------------------------------------------
 # A product turned into a post (its listing copy as the caption, its own copy of a photo),
 # edited while a draft, then approved. Publishing comes in M6 step 3. Every route is for the
@@ -1147,6 +1401,9 @@ def _app_built() -> bool:
 @app.get("/home")
 # Campaigns, a preview of the chat screen (9 Dec 2026).
 @app.get("/campaigns")
+@app.get("/campaigns/{campaign_id}")
+# About your business (11 Dec 2026).
+@app.get("/settings/about")
 @app.get("/products")
 @app.get("/products/new")
 @app.get("/products/{product_id}")
@@ -1169,7 +1426,7 @@ def _app_built() -> bool:
 @app.get("/insights")
 @app.get("/insights/instagram")
 @app.get("/insights/facebook")
-def page(product_id: str | None = None):
+def page(product_id: str | None = None, campaign_id: str | None = None):
     if not _app_built():
         raise HTTPException(503, "The front end has not been built yet: run `npm run build` "
                                  "in frontend/, or use the Vite dev server (see README).")

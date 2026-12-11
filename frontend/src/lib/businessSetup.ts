@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { value: 'events_party', label: 'Events & Party Services' },
   { value: 'health_fitness', label: 'Health & Fitness' },
   { value: 'fashion_accessories', label: 'Fashion & Accessories' },
+  { value: 'electronics_gadgets', label: 'Electronics & Gadgets' },
   { value: 'real_estate', label: 'Real Estate' },
   { value: 'other', label: 'Something else' },
 ] as const

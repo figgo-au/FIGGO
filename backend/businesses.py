@@ -24,6 +24,7 @@ CATEGORIES = {
     "events_party": "Events & Party Services",
     "health_fitness": "Health & Fitness",
     "fashion_accessories": "Fashion & Accessories",
+    "electronics_gadgets": "Electronics & Gadgets",
     "real_estate": "Real Estate",
     "other": "Something else",
 }
