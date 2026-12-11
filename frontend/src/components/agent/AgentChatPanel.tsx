@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, CircleCheck, LoaderCircle, MessageCircle, RotateCcw, Send } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, CircleCheck, LoaderCircle, MessageCircle, RotateCcw, Send } from 'lucide-react'
 import { Loading, Notice, Panel } from '@/components/app/page'
 import { textareaClass } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
@@ -98,7 +99,7 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
         {chat.messages.length > 0 && (
           <ol aria-label="Conversation" className="max-h-[28rem] space-y-3 overflow-y-auto rounded-2xl bg-background p-3 sm:p-4">
             {chat.messages.map((m, i) => m.role === 'plan' ? (
-              <li key={i}><PlanCard plan={m} /></li>
+              <li key={i}><PlanCard plan={m} productId={productId} /></li>
             ) : (
               <li key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
                 <p className={cn('max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line break-words',
@@ -147,7 +148,9 @@ export function AgentChatPanel({ productId, onPlanChanged }: { productId: string
 }
 
 // What the assistant saved, piece by piece, and where to go next.
-function PlanCard({ plan }: { plan: Extract<Message, { role: 'plan' }> }) {
+function PlanCard({ plan, productId }: { plan: Extract<Message, { role: 'plan' }>; productId: string }) {
+  // Prompts are checked in the Pictures view, or Reels when the plan is only a reel.
+  const onlyReel = plan.pieces.length > 0 && plan.pieces.every(p => p.kind === 'reel')
   const where = (p: PlanPiece) => p.kind === 'reel' ? REEL_NAME
     : p.for.map(f => f === 'profile' ? 'Profile image' : f === 'instagram' ? 'Instagram' : f === 'facebook' ? 'Facebook' : f).join(' and ')
   return (
@@ -166,9 +169,9 @@ function PlanCard({ plan }: { plan: Extract<Message, { role: 'plan' }> }) {
         ))}
       </ul>
       {plan.credits_needed && <p className="mt-2 text-muted-foreground">Making all of it uses {creditWords(plan.credits_needed)}.</p>}
-      <a href="#pictures-and-reel" className="mt-2 inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
-        <ArrowUp className="size-3.5" aria-hidden="true" />Check the prompts in Pictures and reel
-      </a>
+      <Link to={`/listings/${productId}/${onlyReel ? 'reels' : 'pictures'}`} className="mt-2 inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+        Check the prompts in {onlyReel ? 'Reels' : 'Pictures'}<ArrowRight className="size-3.5" aria-hidden="true" />
+      </Link>
       <p className="mt-1 text-xs text-muted-foreground">Nothing is made yet.</p>
     </div>
   )

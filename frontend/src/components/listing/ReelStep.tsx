@@ -7,7 +7,7 @@ import type { Business } from '@/lib/businessSetup'
 import { getCredits, type Credits } from '@/lib/credits'
 import { describedBy } from '@/lib/forms'
 import {
-  REEL_NAME, REEL_SECONDS, REEL_SHAPES, REEL_TEMPLATES, pictureCount, validateReel, type ListingChoices,
+  REEL_NAME, REEL_SECONDS, REEL_SHAPES, reelTemplates, pictureCount, validateReel, type ListingChoices,
   type ReelSeconds, type ReelShape, type ReelTemplate,
 } from '@/lib/listingChoices'
 import { cn } from '@/lib/utils'
@@ -78,7 +78,7 @@ export function ReelStep({ business, choices, photo, onChange, onNext, onBack }:
                   <CardWords name="Let FIGGO choose" blurb="The movement that suits it best." chosen={reel.template === null} />
                 </button>
               </li>
-              {REEL_TEMPLATES.map(t => (
+              {reelTemplates().map(t => (
                 <li key={t.id}>
                   <ReelCard template={t} photo={photo} chosen={reel.template === t.id} onOpen={() => setOpen(t)} />
                 </li>

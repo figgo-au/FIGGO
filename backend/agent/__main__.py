@@ -11,6 +11,11 @@
         scenes are written by the rules; with --ai the chat model writes them (AGENT_LLM_* in
         backend/.env: OpenAI, a fraction of a cent a run).
 
+    .venv/Scripts/python -m agent template-examples [--all] [--only ID ...] [--pick N]
+        Finds each template's example: a photo on Unsplash (UNSPLASH_ACCESS_KEY) or a video
+        on Pixabay (PIXABAY_API_KEY), both free, and
+        writes it into agent/templates.json, to review before committing.
+
 (Mac: .venv/bin/python.) Nothing here makes a picture or a video.
 """
 
@@ -134,14 +139,26 @@ def main(argv: list[str] | None = None) -> None:
 
     t = commands.add_parser("try", help="a whole listing request, from a JSON file")
     t.add_argument("request", help="e.g. agent/examples/serum.json")
-    t.add_argument("--ai", action="store_true", help="let Claude write the scenes (costs money)")
-    t.add_argument("--photo", help="the product's photo, so Claude can see it (with --ai)")
+    t.add_argument("--ai", action="store_true", help="let the text AI write the scenes (costs money)")
+    t.add_argument("--photo", help="the product's photo, so the text AI can see it (with --ai)")
     t.add_argument("--k", type=int, default=5)
     t.add_argument("--sheet", help="a CSV file (default: agent/prompt_sheet.csv)")
     t.set_defaults(run=try_request)
 
+    e = commands.add_parser("template-examples", help="find the templates' example photos (Unsplash) and videos (Pixabay)")
+    e.add_argument("--all", action="store_true", help="every template, not only those without an example")
+    e.add_argument("--only", nargs="+", metavar="ID", help="just these templates")
+    e.add_argument("--pick", type=int, default=1, help="take the Nth result instead of the first")
+    e.set_defaults(run=template_examples)
+
     args = parser.parse_args(argv)
     args.run(args)
+
+
+def template_examples(args) -> None:
+    from agent import template_examples as examples
+    for line in examples.run(everything=args.all, only=args.only, pick=args.pick):
+        print(line)
 
 
 if __name__ == "__main__":

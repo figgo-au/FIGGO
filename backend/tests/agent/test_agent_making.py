@@ -8,6 +8,8 @@ video tools (FakeMaker). No real tool, model or storage is called.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -289,6 +291,59 @@ def test_a_piece_that_fails_doesnt_stop_the_others_and_gets_its_credits_back(wor
     assert world["credits"].used(BIZ["id"]) == {"image": 1, "video": 0}
 
 
+def started_minutes_ago(world, piece_id, minutes):
+    row = next(r for r in world["outputs"].rows if r["piece_id"] == piece_id)
+    row["started_at"] = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+
+
+def test_a_reel_that_never_finishes_is_given_up_on_and_its_credits_come_back(world, monkeypatch):
+    monkeypatch.setattr(world["video"], "check", lambda job_id: Made(status=WORKING, job_id=job_id))
+    approve()
+    finish(3)                                                   # both pictures done, the reel started
+    started_minutes_ago(world, "reel", 10)
+    assert statuses(making.advance(BIZ["id"], PRODUCT_ID))["reel"] == "working"   # not yet
+    started_minutes_ago(world, "reel", 16)
+    last = making.advance(BIZ["id"], PRODUCT_ID)
+    reel = next(o for o in last["outputs"] if o["piece_id"] == "reel")
+    assert reel["status"] == "failed" and "stopped waiting" in reel["error"]
+    assert last["request"]["status"] == "made" and world["credits"].used(BIZ["id"])["video"] == 0
+
+
+def test_a_piece_stuck_starting_is_given_up_on_and_doesnt_block_the_rest(world):
+    approve()
+    stuck = next(r for r in world["outputs"].rows if r["piece_id"] == "profile")
+    stuck["status"] = "starting"                                # its server stopped mid-start
+    started_minutes_ago(world, "profile", 1)
+    making.advance(BIZ["id"], PRODUCT_ID)
+    assert world["picture"].started == ["instagram-1"]          # the next one isn't blocked
+    assert stuck["status"] == "starting"                        # not yet given up on
+    started_minutes_ago(world, "profile", 6)
+    last = making.advance(BIZ["id"], PRODUCT_ID)
+    profile = next(o for o in last["outputs"] if o["piece_id"] == "profile")
+    assert profile["status"] == "failed" and "stopped waiting" in profile["error"]
+    assert "profile" not in world["picture"].started            # never started (or paid for) twice
+    assert world["credits"].used(BIZ["id"])["image"] == 1
+
+
+def test_a_finished_file_storage_refuses_fails_instead_of_waiting_for_ever(world, monkeypatch):
+    def too_big(path, data, content_type):
+        raise storage.StorageError(400, 'file storage answered 400: {"statusCode":"413","error":"Payload too large"}')
+    approve()
+    monkeypatch.setattr(storage, "upload", too_big)
+    first = making.advance(BIZ["id"], PRODUCT_ID)
+    profile = next(o for o in first["outputs"] if o["piece_id"] == "profile")
+    assert profile["status"] == "failed" and "too big to save" in profile["error"]
+    assert world["credits"].used(BIZ["id"])["image"] == 1
+
+
+def test_a_storage_hiccup_is_tried_again(world, monkeypatch):
+    def busy(path, data, content_type):
+        raise storage.StorageError(503, "file storage answered 503")
+    approve()
+    monkeypatch.setattr(storage, "upload", busy)
+    assert statuses(making.advance(BIZ["id"], PRODUCT_ID))["profile"] == "working"
+
+
 def test_a_double_click_makes_it_once(world):
     written = drafts(making.write_prompts(BIZ, PRODUCT_ID))
     making.make(BIZ, PRODUCT_ID, [p["id"] for p in written])
@@ -387,6 +442,14 @@ def test_the_prompts_route_shows_them_and_makes_nothing(client, world):
     assert r.status_code == 200 and len(r.json()["drafts"]) == 3
     assert client.get(f"/api/products/{PRODUCT_ID}/outputs").json()["drafts"]
     assert world["picture"].started == []
+
+
+def test_opening_the_page_only_looks_and_starts_nothing(client, world):
+    read_and_approve(client)
+    looked = client.get(f"/api/products/{PRODUCT_ID}/outputs?look=true").json()
+    assert looked["request"]["status"] == "making" and world["picture"].started == []
+    client.get(f"/api/products/{PRODUCT_ID}/outputs")
+    assert world["picture"].started == ["profile"]
 
 
 def test_make_needs_the_prompts_the_owner_saw(client):

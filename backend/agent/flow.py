@@ -3,7 +3,7 @@
     prepare(): for each piece the owner asked for
         pieces.want_for     what to search for
         search.find_prompts the top 5 prompts from the sheet
-        final_prompt.compose the final prompt (Claude, or the rules)
+        final_prompt.compose the final prompt (the text AI, or the rules)
         -> a MakeJob
     start(): hand each job to the tool that makes its output (makers.py)
 
@@ -54,7 +54,7 @@ def prepare(choices: dict, product: dict, business: dict, *, photos: list[str],
     """A ready job for every piece in `choices` (a saved listing request's choices).
 
     `photos` are the product's photos as storage paths, main first (the tools send them to
-    the model). `photo_data` is the main photo's bytes, if at hand, so Claude can see the
+    the model). `photo_data` is the main photo's bytes, if at hand, so the text AI can see the
     product when it writes the scene. `only`: just these pieces (by id).
     `change`: what the owner wants different this time, added to the piece's note."""
     index = index or default_index()

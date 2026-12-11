@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Clock } from 'lucide-react'
-import { percentDone, stepWords } from '@/lib/makingProgress'
+import { percentDone, runningLate, stepWords } from '@/lib/makingProgress'
 import { cn } from '@/lib/utils'
 
 // A picture or reel being made: an estimated percentage, a bar, and what it's doing in
@@ -36,7 +36,11 @@ export function MakingProgress({ kind, elapsed, expected, className }: {
         <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${percent}%` }} />
       </div>
       <p className="making-shimmer text-sm leading-snug">{stepWords(kind, percent)}…</p>
-      <p className="text-xs text-muted-foreground">{kind === 'video' ? 'A reel takes a minute or two' : 'Under a minute'}</p>
+      <p className="text-xs text-muted-foreground">
+        {runningLate(seconds, expected)
+          ? 'Taking longer than usual. If it doesn’t finish, your credits come back.'
+          : kind === 'video' ? 'A reel takes a minute or two' : 'Under a minute'}
+      </p>
     </div>
   )
 }

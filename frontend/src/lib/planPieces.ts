@@ -6,7 +6,7 @@
 // "reel". A place with no template chosen makes one picture in a style FIGGO picks.
 
 import {
-  PLACES, REEL_NAME, place, sharesInstagram, type ListingChoices, type PlatformId,
+  PLACES, REEL_NAME, defaultChoices, place, sharesInstagram, type ListingChoices, type PlatformId,
 } from '@/lib/listingChoices'
 
 export type PlanPiece =
@@ -103,6 +103,45 @@ export function addPiece(c: ListingChoices, add: Addable): ListingChoices {
   if (!chosen.templates.length) chosen.templates = free.slice(0, 2)
   else if (free[0]) chosen.templates.push(free[0])
   return next
+}
+
+// A plan with nothing in it yet: what choosing a look from the gallery starts from.
+export function emptyChoices(): ListingChoices {
+  const c = defaultChoices()
+  c.pictures.profile.on = false
+  c.pictures.facebook.on = false
+  c.reel.on = false
+  return c
+}
+
+// Choosing a look from the gallery: a picture in that look for the place (or the reel in
+// it). Returns the new plan, or why it can't be added.
+export function chooseLook(c: ListingChoices, template: string, where: PlatformId | 'reel'):
+  { choices: ListingChoices } | { full: string } {
+  const next = copy(c)
+  if (where === 'reel') {
+    next.reel.on = true
+    next.reel.template = template
+    return { choices: next }
+  }
+  const p = place(where)
+  const chosen = next.pictures[where]
+  if (where === 'facebook' && chosen.sameAsInstagram) chosen.sameAsInstagram = false
+  if (!chosen.on) {
+    chosen.on = true
+    chosen.templates = [template]
+    return { choices: next }
+  }
+  if (chosen.templates.includes(template)) return { choices: next }
+  if (where === 'profile' || !chosen.templates.length) {
+    chosen.templates = [template]                    // the profile image, or FIGGO's pick, takes this look
+    return { choices: next }
+  }
+  if (chosen.templates.length >= p.maxTemplates) {
+    return { full: `${p.name} already has ${p.maxTemplates} pictures in your plan. Remove one first.` }
+  }
+  chosen.templates.push(template)
+  return { choices: next }
 }
 
 // Instagram's pictures used on Facebook too, or not.

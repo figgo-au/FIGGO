@@ -33,7 +33,8 @@ import config
 import copy_rules
 import text_ai
 from agent.pieces import Piece, kind_label
-from agent.search import PRODUCT_SLOT_MIN, Found, template_words
+from agent import templates
+from agent.search import PRODUCT_SLOT_MIN, Found
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ def rules_scene(piece: Piece, business: dict, found: list[Found]) -> str:
     else:
         parts = [_JOBS[piece.place]]
         if piece.template:
-            parts.append(f"Style: {template_words(piece.template)}.")
+            parts.append(f"Style: {templates.words(piece.template)}.")
     if piece.offer:
         parts.append("It should feel like a sale, with clear space for the offer as the headline.")
     # The look of two references only, and first those that also fit the product: a row can
@@ -216,11 +217,32 @@ Learn from the references what works and how specific they are, and combine thei
 for this product; leave out anything that doesn't suit it. Where the owner gave a note, follow \
 it. Choose colours and props that suit the product in the photo and the kind of business.
 
+For Instagram, Facebook and the reel, be bold and specific, like an advertising campaign, \
+not a catalogue: put the product in one named, vivid place (a glasshouse at dusk, a \
+floodlit stadium at night, a sunlit Mediterranean terrace), on a named surface, with three \
+to five named props that suit the product, a named light source and direction (golden rim \
+light from behind, low winter sun through a window), the colours, the mood, and finish \
+with photographic terms (cinematic lighting, shallow depth of field, realistic \
+reflections, ultra-detailed textures, luxury campaign photography). Never write "clean", \
+"minimal", "simple" or "plenty of negative space" for these unless the owner asks for it. \
+For the profile picture (its page and shop listings) keep it clean: a simple surface and \
+soft light that suit the product.
+
+Choose the place for THE PRODUCT and the people who buy it (a luxury watch: a floodlit \
+stadium, a yacht deck, a dark studio with dramatic light), not for the business's own \
+premises: a café that sells a perfume doesn't put it on a café counter beside a coffee cup.
+
+For a video, make it move like an advert: name one clear camera move (a slow push-in, an \
+orbit of about 30 degrees, a rising crane shot) and one hero effect that suits the product \
+and happens around it, in slow motion (water splashing up around a bottle, petals or \
+snow drifting down, silk ribbons sweeping past, mist rolling across the surface, a sweep \
+of light across it, sparks or bokeh lights floating). Not just a still product in haze.
+
 Never take from the references their product names, brand names, prices, offers, dates, \
 slogans, quoted words, or any fact about their product. Everything about this product comes \
 from THE PRODUCT.
 
-The scene is one paragraph of 60 to 160 words of plain description:
+The scene is one paragraph of 80 to 180 words of plain description:
 - Call the product "the product": the model also gets the photo, so describe the product only \
 as the facts or the photo show it, and never change it.
 - No words to draw: no quoted text, no prices, no percentages and no other numbers. After your \
@@ -297,7 +319,7 @@ def _request(piece: Piece, product: dict, business: dict, found: list[Found], ph
                           "instagram": "an Instagram post", "facebook": "a Facebook post",
                           "reel": "a Reel for Instagram and Facebook"}[piece.place],
         "shape": piece.aspect_ratio,
-        "template": template_words(piece.template) if piece.template else "none: you choose the approach",
+        "template": templates.words(piece.template) if piece.template else "none: you choose the approach",
         "owners_note": piece.note or None,
         "it_shows_an_offer": piece.offer is not None,
     }

@@ -296,26 +296,40 @@ def _start(business_id: str, output: dict) -> dict:
                           maker_job_id=job_id)
 
 
+def _passing(exc: storage.StorageError) -> bool:
+    """A storage failure worth trying again (no answer, too busy, its own problem), rather
+    than a refusal that will happen every time (such as a file over the bucket's limit)."""
+    return exc.status in (0, 408, 429) or exc.status >= 500
+
+
+def _not_kept_words(exc: storage.StorageError, made: makers.Made) -> str:
+    if "413" in str(exc) or "too large" in str(exc).lower():
+        size = len(made.data or b"") / (1024 * 1024)
+        return f"the finished file ({size:.1f} MB) was too big to save"
+    return "the finished file couldn't be saved"
+
+
 def _check(business_id: str, output: dict) -> dict:
     try:
         made = _maker_for(output["kind"], output["maker"]).check(output["maker_job_id"])
     except makers.MakerUnavailable as exc:
         return _failed(business_id, output["id"], str(exc))
-    if made.status == makers.WORKING:
-        return output
     if made.status == makers.FAILED:
         return _failed(business_id, output["id"], made.error or "it couldn't be made", made.cost_usd)
-    try:
-        return _keep(business_id, output, made)
-    except storage.StorageError as exc:
-        log.error("keeping %s failed: %s", output["id"], exc)
-        return output                              # kept next time: the tool still has it
-
-
-def _latest(business_id: str, product_id: str) -> dict | None:
-    """The newest request that was approved (making or made)."""
-    return next((r for r in listing_requests.list_for(business_id, product_id)
-                 if r["status"] in (listing_requests.MAKING, listing_requests.MADE)), None)
+    if made.status == makers.DONE:
+        try:
+            return _keep(business_id, output, made)
+        except storage.StorageError as exc:
+            if not _passing(exc):
+                log.error("keeping %s refused: %s", output["id"], exc)
+                return _failed(business_id, output["id"], _not_kept_words(exc, made), made.cost_usd)
+            log.warning("keeping %s failed, trying again next time: %s", output["id"], exc)
+    # Still being made (or its file not kept yet). Past the time limit, stop waiting.
+    if (_elapsed(output) or 0) > give_up_after(output["kind"], output["job"].get("seconds")):
+        log.warning("%s gave up after %s seconds", output["id"], _elapsed(output))
+        return _failed(business_id, output["id"], "it took far longer than usual, so we stopped "
+                                                   "waiting (your credits are back; try again)")
+    return output
 
 
 def _approved(business_id: str, product_id: str) -> list[dict]:
@@ -332,7 +346,15 @@ def advance(business_id: str, product_id: str) -> dict:
         if request["status"] != listing_requests.MAKING:
             continue
         rows = outputs.for_request(business_id, request["id"])
-        queued = [o for o in rows if o["status"] in (outputs.QUEUED, outputs.STARTING)]
+        for output in rows:
+            # Starting takes at most the tool's own time limit (OpenAI's 4 minutes). Still
+            # 'starting' well after that: the server stopped, or couldn't save the job.
+            if output["status"] == outputs.STARTING and (_elapsed(output) or 0) > START_GIVE_UP_SECONDS:
+                log.warning("%s stuck starting for %s seconds", output["id"], _elapsed(output))
+                _failed(business_id, output["id"], "it couldn't be started properly, so we "
+                                                   "stopped waiting (your credits are back; try again)")
+        # Only queued ones: one 'starting' is in another server's hands right now.
+        queued = [o for o in rows if o["status"] == outputs.QUEUED]
         if queued and not started:
             _start(business_id, queued[0])
             started = True
@@ -357,6 +379,20 @@ REEL_SECONDS_PER_SECOND = 13
 
 def expected_seconds(kind: str, seconds: int | None) -> int:
     return PICTURE_SECONDS if kind != "video" else max(60, (seconds or 6) * REEL_SECONDS_PER_SECOND)
+
+
+# A piece still not finished this long after it started is given up on (a lost or stuck
+# job, or a file that can't be kept), so the owner isn't left waiting at 95% for ever: it
+# fails, its credits come back, and it can be made again. Far past the usual times above.
+GIVE_UP_PICTURE_SECONDS = 6 * 60
+GIVE_UP_REEL_SECONDS = 15 * 60
+START_GIVE_UP_SECONDS = 5 * 60
+
+
+def give_up_after(kind: str, seconds: int | None) -> int:
+    if kind != "video":
+        return GIVE_UP_PICTURE_SECONDS
+    return max(GIVE_UP_REEL_SECONDS, 5 * expected_seconds(kind, seconds))
 
 
 def _elapsed(output: dict) -> int | None:

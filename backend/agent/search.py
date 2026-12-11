@@ -2,7 +2,7 @@
 
 Given what is being made (an Instagram hero poster, a profile image, a reel...) and the
 product it's for, find_prompts() returns the top 5 rows of the prompt sheet, best first.
-They are the examples Claude learns from when it writes the final prompt (final_prompt.py).
+They are the examples the text AI learns from when it writes the final prompt (final_prompt.py).
 
 How a row is scored, in plain words:
 - Fit for the job (W_JOB): does it make the same kind of thing? The row's category and
@@ -23,7 +23,7 @@ Then the five are picked:
 - Variety: each next pick is the best row that is least like the ones already picked
   (maximal marginal relevance), so they aren't five versions of one idea.
 - The product's own slot: the row that fits the product best is always among the five (if
-  it fits at all), so Claude sees how the team shoots this kind of product even when the
+  it fits at all), so the text AI sees how the team shoots this kind of product even when the
   template the owner chose pulls the other four from other industries.
 
 The industry is never a filter. A perfume can learn from a skincare prompt when that prompt

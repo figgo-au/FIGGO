@@ -102,7 +102,7 @@ export function AppLayout() {
 
       <main id="main" tabIndex={-1} className="min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-0">
         {/* Keyed on the address, so each screen fades in as you move to it. */}
-        <div key={pathname} className="page-enter mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+        <div key={screenKey(pathname)} className="page-enter mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           {problem && <Notice title={`${brand.name} couldn't open your business`} onRetry={() => window.location.reload()}>{problem}</Notice>}
           {!problem && !business && <Loading label="Opening your business…" />}
           {business && <Outlet context={business} />}
@@ -325,3 +325,7 @@ function ThemeSwitch({ value, onChange, withLabels = false }:
     </div>
   )
 }
+
+// A listing's tabs (Details, Pictures, Reels, Chat) are one screen: switching tabs keeps the
+// listing loaded instead of fading the whole page in again.
+const screenKey = (pathname: string) => pathname.replace(/^(\/listings\/[^/]+)\/(pictures|reels|chat)\/?$/, '$1')

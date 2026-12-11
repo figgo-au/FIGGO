@@ -1,9 +1,11 @@
+import { templatesFor, type Example, type Template } from '@/lib/templates'
+
 // Add product, steps 2 to 4: what FIGGO makes for a product. The places (profile image,
 // Instagram, Facebook), the templates for each, the offer for a sale post, and a product
 // reel. The owner's choices are saved as the product's waiting request
 // (PUT /api/products/{id}/listing-requests/waiting); the server checks the same rules
 // (backend/listing_requests.py, ListingRequestIn). The product's page then shows what making
-// them costs and makes them on the owner's go-ahead (ListingRequestPanel, lib/making.ts).
+// them costs and makes them on the owner's go-ahead (MakingView, lib/making.ts).
 
 // On (5 Dec 2026): the product page shows the cost and a "Make them" button. Off, it only
 // says the choices are waiting.
@@ -28,36 +30,29 @@ export function stepFrom(param: string | null, hasProduct: boolean): StepId {
 }
 
 // --- Templates --------------------------------------------------------------------------
-// The team will decide the real templates and make an example of each (Nikhil, 2 Dec 2026).
-// Until then a card shows a sketch of the layout. A template's id is what is saved and what
-// The agent will look up in its prompt library, so change an id only with the agent's library.
+// From the server's catalogue (lib/templates.ts): each has an example photo or video, or a
+// sketch of the layout until it has one. A template's id is what is saved, and what the
+// prompt writer looks up, so an id never changes.
 
 export type Sketch = 'studio' | 'setting' | 'flatlay' | 'closeup' | 'hero' | 'sale' | 'lifestyle' | 'info' | 'new'
+export const SKETCHES: Sketch[] = ['studio', 'setting', 'flatlay', 'closeup', 'hero', 'sale', 'lifestyle', 'info', 'new']
 
 export type PictureTemplate = {
   id: string
   name: string
   blurb: string
   sketch: Sketch
-  example: string | null          // an example picture's address, once there is one
+  example: Example | null         // a stock photo showing the look
+  categories: string[]
   needsOffer?: boolean            // shows the owner's offer, so it needs a real one
 }
 
-const PROFILE_TEMPLATES: PictureTemplate[] = [
-  { id: 'clean_studio', name: 'Clean studio', blurb: 'On a plain, bright background, like a shop photo.', sketch: 'studio', example: null },
-  { id: 'natural_setting', name: 'In a setting', blurb: 'On a surface that suits it, in soft light.', sketch: 'setting', example: null },
-  { id: 'flat_lay', name: 'Flat lay', blurb: 'Seen from above, with a few simple props.', sketch: 'flatlay', example: null },
-  { id: 'close_up', name: 'Close-up', blurb: 'The details and texture, up close.', sketch: 'closeup', example: null },
-]
+const asPicture = (t: Template): PictureTemplate => ({
+  id: t.id, name: t.name, blurb: t.blurb, example: t.example, categories: t.categories,
+  sketch: SKETCHES.find(s => s === t.sketch) ?? 'setting', ...(t.needs_offer ? { needsOffer: true } : {}),
+})
 
-const POST_TEMPLATES: PictureTemplate[] = [
-  { id: 'hero_poster', name: 'Hero poster', blurb: 'What you sell, big and bold, with its name.', sketch: 'hero', example: null },
-  { id: 'sale_post', name: 'Sale post', blurb: 'Your offer, front and centre.', sketch: 'sale', example: null, needsOffer: true },
-  { id: 'lifestyle', name: 'Lifestyle', blurb: 'In a scene that suits it.', sketch: 'lifestyle', example: null },
-  { id: 'product_info', name: 'Key points', blurb: 'What you sell, with a few key points.', sketch: 'info', example: null },
-  { id: 'new_arrival', name: 'New arrival', blurb: 'Tells people it has just arrived.', sketch: 'new', example: null },
-]
-
+export const pictureTemplates = (use: 'profile' | 'post'): PictureTemplate[] => templatesFor(use).map(asPicture)
 // --- Places -----------------------------------------------------------------------------
 
 export type PlatformId = 'profile' | 'instagram' | 'facebook'
@@ -76,17 +71,17 @@ export type Place = {
 export const PLACES: Place[] = [
   {
     id: 'profile', name: 'Profile image', blurb: 'Its main picture, for your shop, website and other places you list it.',
-    shape: 'Square', ratio: 'square', maxTemplates: 1, templates: PROFILE_TEMPLATES,
+    shape: 'Square', ratio: 'square', maxTemplates: 1, get templates() { return pictureTemplates('profile') },
     notePlaceholder: 'For example: on light marble, in soft morning light.',
   },
   {
     id: 'instagram', name: 'Instagram', blurb: 'Posts for your feed.',
-    shape: 'Portrait (4:5)', ratio: 'portrait', maxTemplates: 3, templates: POST_TEMPLATES,
+    shape: 'Portrait (4:5)', ratio: 'portrait', maxTemplates: 3, get templates() { return pictureTemplates('post') },
     notePlaceholder: 'For example: warm colours and a summery feel.',
   },
   {
     id: 'facebook', name: 'Facebook', blurb: 'Posts for your Page.',
-    shape: 'Portrait (4:5)', ratio: 'portrait', maxTemplates: 3, templates: POST_TEMPLATES,
+    shape: 'Portrait (4:5)', ratio: 'portrait', maxTemplates: 3, get templates() { return pictureTemplates('post') },
     notePlaceholder: 'For example: bright and cheerful, for families.',
   },
 ]
@@ -103,25 +98,24 @@ export const place = (id: PlatformId): Place => PLACES.find(p => p.id === id) as
 export const REEL_NAME = 'Reel'
 
 export type Motion = 'push' | 'turn' | 'sweep' | 'reveal' | 'float' | 'pan'
+const MOTIONS: Motion[] = ['push', 'turn', 'sweep', 'reveal', 'float', 'pan']
 
 export type ReelTemplate = {
   id: string
   name: string
   blurb: string
   motion: Motion
-  video: string | null
-  poster: string | null
+  video: string | null            // the example video (a stock clip showing the look)
+  poster: string | null           // its still
+  example: Example | null
+  categories: string[]
 }
 
-export const REEL_TEMPLATES: ReelTemplate[] = [
-  { id: 'slow_push_in', name: 'Slow push-in', blurb: 'The camera moves slowly closer to it.', motion: 'push', video: null, poster: null },
-  { id: 'gentle_turn', name: 'Gentle turn', blurb: 'It turns a little, as if on a display stand.', motion: 'turn', video: null, poster: null },
-  { id: 'light_sweep', name: 'Light sweep', blurb: 'A soft band of light glides across it.', motion: 'sweep', video: null, poster: null },
-  { id: 'soft_reveal', name: 'Soft reveal', blurb: 'It comes into focus from a soft blur.', motion: 'reveal', video: null, poster: null },
-  { id: 'float', name: 'Float', blurb: 'It floats gently above a clean background.', motion: 'float', video: null, poster: null },
-  { id: 'scene_pan', name: 'Scene pan', blurb: 'The camera glides past it, in a setting that suits it.', motion: 'pan', video: null, poster: null },
-]
-
+export const reelTemplates = (): ReelTemplate[] => templatesFor('reel').map(t => ({
+  id: t.id, name: t.name, blurb: t.blurb, motion: MOTIONS.find(m => m === t.motion) ?? 'push',
+  video: t.example?.type === 'video' ? t.example.src : null, poster: t.example?.poster ?? null,
+  example: t.example, categories: t.categories,
+}))
 // How long the reel is, and its shape. Each second uses one of the month's reel credits
 // (lib/credits.ts). The same lists as REEL_SECONDS and REEL_SHAPES in the backend's
 // listing_requests.py.
@@ -274,7 +268,7 @@ export function choicesFromRequest(saved: RequestPayload): ListingChoices {
   const seconds = REEL_SECONDS.find(s => s === saved.reel?.seconds) ?? 6
   const shape = REEL_SHAPES.find(s => s.id === saved.reel?.aspect_ratio)?.id ?? '9:16'
   c.reel = saved.reel
-    ? { on: true, template: REEL_TEMPLATES.find(t => t.id === saved.reel?.templates[0])?.id ?? null, note: saved.reel.note,
+    ? { on: true, template: reelTemplates().find(t => t.id === saved.reel?.templates[0])?.id ?? null, note: saved.reel.note,
         logo: saved.reel.logo, seconds, shape }
     : { ...c.reel, on: false }
   return c
@@ -293,7 +287,7 @@ export function templateWords(id: PlatformId, templates: string[]): string {
 }
 
 export const reelTemplateWords = (id: string | null) =>
-  REEL_TEMPLATES.find(t => t.id === id)?.name ?? 'FIGGO picks the style'
+  reelTemplates().find(t => t.id === id)?.name ?? 'FIGGO picks the style'
 
 // "3 pictures and a reel", "1 picture", "a reel".
 export function makesWords(c: ListingChoices): string {

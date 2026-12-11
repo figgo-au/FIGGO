@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import businesses
+from agent import templates
 from agent.search import Want, template_words
 
 SHAPES = {"profile": "1:1", "instagram": "4:5", "facebook": "4:5", "reel": "9:16"}
@@ -30,10 +31,8 @@ PLACE_WORDS = {
     "reel": "reel short vertical product video",
 }
 
-# Templates that show an offer, so a piece made from them carries it. The same as needsOffer
-# in frontend/src/lib/listingChoices.ts, until templates come from the server (the templates
-# work after the real prompt sheet: docs/HANDOVER_PROMPT_SHEET.md).
-NEEDS_OFFER = frozenset({"sale_post"})
+# Templates that show an offer, so a piece made from them carries it (templates.json).
+NEEDS_OFFER = templates.needs_offer()
 
 # How much of the owner's description goes into the search (the start says what it is).
 DESCRIPTION_WORDS = 60

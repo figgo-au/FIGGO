@@ -82,6 +82,12 @@ OPENAI_IMAGE_MODEL = (os.getenv("OPENAI_IMAGE_MODEL") or "gpt-image-2.5-flare").
 # Runware, for the product reel with Seedance 2.5 Flash at 720p (agent/maker_runware.py). A
 # SECRET: it spends money (about $0.15 a second of video).
 RUNWARE_API_KEY = os.getenv("RUNWARE_API_KEY", "").strip()
+# Unsplash (free stock photos) and Pixabay (free stock videos), only for finding the
+# templates' examples once, by hand: python -m agent template-examples
+# (agent/template_examples.py). Free; not secrets that spend money, but keep them out of the
+# repo. The app itself never calls either.
+UNSPLASH_ACCESS_KEY = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
+PIXABAY_API_KEY = os.getenv("PIXABAY_API_KEY", "").strip()
 # Each business's monthly credits for making (agent/credits.py): pictures, and seconds of
 # product reel. They start again on the 1st, Sydney time. They also bound the spending: about
 # US$0.06 a picture and US$0.15 a second of reel.

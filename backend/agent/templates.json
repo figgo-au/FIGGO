@@ -1,0 +1,1241 @@
+{
+  "about": "FIGGO's templates: the looks an owner can browse and choose for a picture or a reel. Each one's `look` guides the prompt writer (agent/final_prompt.py); its `example` is a free stock photo (Unsplash) or video (Pixabay) showing the kind of result, only ever shown to the owner (never sent to a model), filled by `python -m agent template-examples` and reviewed before committing. `use`: profile (the listing's main picture), post (Instagram and Facebook) or reel. `categories` empty: suits anything. Ids are kept for good: saved plans name them.",
+  "categories": {
+    "beauty": "Beauty and fragrance",
+    "fashion": "Fashion",
+    "jewellery": "Jewellery and watches",
+    "food": "Food and drink",
+    "home": "Home and living",
+    "wellness": "Health and wellness",
+    "tech": "Tech and gadgets",
+    "services": "Services"
+  },
+  "templates": [
+    {
+      "id": "clean_studio",
+      "kind": "picture",
+      "use": "profile",
+      "name": "Clean studio",
+      "blurb": "On a plain, bright background, like a shop photo.",
+      "categories": [],
+      "sketch": "studio",
+      "look": "A clean e-commerce studio shot: a seamless bright background, soft even light, a gentle natural shadow, the product large and centred.",
+      "search": "product on white background studio",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1772191530787-b9546da02fbc?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG9uJTIwd2hpdGUlMjBiYWNrZ3JvdW5kJTIwc3R1ZGlvfGVufDF8Mnx8fDE3OTY5MTY3MjZ8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1772191530787-b9546da02fbc?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG9uJTIwd2hpdGUlMjBiYWNrZ3JvdW5kJTIwc3R1ZGlvfGVufDF8Mnx8fDE3OTY5MTY3MjZ8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2500,
+        "height": 2500,
+        "alt": "White cream jar with gold accents on tiered display",
+        "credit": "Puscas Adryan",
+        "credit_url": "https://unsplash.com/@adryan_studio?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/white-cream-jar-with-gold-accents-on-tiered-display-CsXj29MoJts?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "natural_setting",
+      "kind": "picture",
+      "use": "profile",
+      "name": "In a setting",
+      "blurb": "On a surface that suits it, in soft light.",
+      "categories": [],
+      "sketch": "setting",
+      "look": "The product on a natural surface that suits it (stone, timber, linen), in soft window light, with a calm blurred background.",
+      "search": "product on stone soft light minimal",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1791481708252-8bdee89a9ba3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG9uJTIwc3RvbmUlMjBzb2Z0JTIwbGlnaHQlMjBtaW5pbWFsfGVufDF8Mnx8fDE3OTY5MTY3Mjd8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1791481708252-8bdee89a9ba3?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG9uJTIwc3RvbmUlMjBzb2Z0JTIwbGlnaHQlMjBtaW5pbWFsfGVufDF8Mnx8fDE3OTY5MTY3Mjd8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2450,
+        "height": 2450,
+        "alt": "Four amber skincare bottles on a rough stone basin against a brown wall",
+        "credit": "Ela De Pure",
+        "credit_url": "https://unsplash.com/@eladepure?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/skincare-bottles-on-stone-basin-461Uv_Dt0E8?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "flat_lay",
+      "kind": "picture",
+      "use": "profile",
+      "name": "Flat lay",
+      "blurb": "Seen from above, with a few simple props.",
+      "categories": [],
+      "sketch": "flatlay",
+      "look": "A flat lay seen from directly above: the product in the middle of a tidy arrangement of a few props that suit it, on a plain textured surface.",
+      "search": "flat lay product top view",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1569385210018-127685230669?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmxhdCUyMGxheSUyMHByb2R1Y3QlMjB0b3AlMjB2aWV3fGVufDF8Mnx8fDE3OTY5MTY3Mjh8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1569385210018-127685230669?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmxhdCUyMGxheSUyMHByb2R1Y3QlMjB0b3AlMjB2aWV3fGVufDF8Mnx8fDE3OTY5MTY3Mjh8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2744,
+        "height": 2744,
+        "alt": "flat-lay photography of cosmetic kit",
+        "credit": "Tusik Only",
+        "credit_url": "https://unsplash.com/@tusik?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/flat-lay-photography-of-cosmetic-kit-ayBCtRueEtI?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "close_up",
+      "kind": "picture",
+      "use": "profile",
+      "name": "Close-up",
+      "blurb": "The details and texture, up close.",
+      "categories": [],
+      "sketch": "closeup",
+      "look": "A close, detailed shot that fills the frame with the product's texture and finish, in crisp raking light, with a shallow depth of field.",
+      "search": "macro product detail texture",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1742341211231-a2e8b6345a9a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bWFjcm8lMjBwcm9kdWN0JTIwZGV0YWlsJTIwdGV4dHVyZXxlbnwxfDJ8fHwxNzk2OTE2NzI5fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1742341211231-a2e8b6345a9a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bWFjcm8lMjBwcm9kdWN0JTIwZGV0YWlsJTIwdGV4dHVyZXxlbnwxfDJ8fHwxNzk2OTE2NzI5fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 6000,
+        "height": 6000,
+        "alt": "Black and textured surface",
+        "credit": "kate yerunova",
+        "credit_url": "https://unsplash.com/@yerunova96?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/black-and-textured-surface-y5v7ujJEb74?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "soft_shadows",
+      "kind": "picture",
+      "use": "profile",
+      "name": "Sunlit shadows",
+      "blurb": "Soft colour and leafy sun shadows.",
+      "categories": [],
+      "sketch": "studio",
+      "look": "The product on a soft pastel surface with crisp sunlight falling through leaves, casting patterned shadows across it and the wall behind.",
+      "search": "product leaf shadow sunlight pastel",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1465232864974-427e6e8b0e54?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMGxlYWYlMjBzaGFkb3clMjBzdW5saWdodCUyMHBhc3RlbHxlbnwxfDJ8fHwxNzk2OTE2NzMxfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1465232864974-427e6e8b0e54?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMGxlYWYlMjBzaGFkb3clMjBzdW5saWdodCUyMHBhc3RlbHxlbnwxfDJ8fHwxNzk2OTE2NzMxfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2133,
+        "height": 2133,
+        "alt": "shallow focus photography of mirror with raindrops",
+        "credit": "Pacific Austin",
+        "credit_url": "https://unsplash.com/@_pacifist?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/shallow-focus-photography-of-mirror-with-raindrops-vJAIdCULvIc?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "marble_luxe",
+      "kind": "picture",
+      "use": "profile",
+      "name": "Marble",
+      "blurb": "Polished marble and a soft glow.",
+      "categories": [
+        "beauty",
+        "jewellery",
+        "home"
+      ],
+      "sketch": "setting",
+      "look": "The product on polished white marble with soft grey veining, in bright diffused light with a delicate reflection beneath it.",
+      "search": "cosmetic product marble",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1779056904689-ff99fd0045a4?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y29zbWV0aWMlMjBwcm9kdWN0JTIwbWFyYmxlfGVufDF8Mnx8fDE3OTY5MTY3MzJ8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1779056904689-ff99fd0045a4?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y29zbWV0aWMlMjBwcm9kdWN0JTIwbWFyYmxlfGVufDF8Mnx8fDE3OTY5MTY3MzJ8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2450,
+        "height": 2450,
+        "alt": "Skincare products on a marble counter with green tiles",
+        "credit": "Ela De Pure",
+        "credit_url": "https://unsplash.com/@eladepure?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/skincare-products-on-a-marble-counter-with-green-tiles-T_jNXponS6M?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "hero_poster",
+      "kind": "picture",
+      "use": "post",
+      "name": "Hero poster",
+      "blurb": "What you sell, big and bold, with its name.",
+      "categories": [],
+      "sketch": "hero",
+      "look": "A bold advertising hero shot: the product large and centred on a dramatic backdrop in colours drawn from it, strong rim light and a glow behind it.",
+      "search": "luxury product advertising dark background",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1771762013405-ad64577dfc55?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bHV4dXJ5JTIwcHJvZHVjdCUyMGFkdmVydGlzaW5nJTIwZGFyayUyMGJhY2tncm91bmR8ZW58MXwxfHx8MTc5NjkxNjczNHww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1771762013405-ad64577dfc55?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bHV4dXJ5JTIwcHJvZHVjdCUyMGFkdmVydGlzaW5nJTIwZGFyayUyMGJhY2tncm91bmR8ZW58MXwxfHx8MTc5NjkxNjczNHww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3412,
+        "height": 4265,
+        "alt": "Perfume bottle surrounded by dark charcoal and smoke",
+        "credit": "Ahmadreza Rezaie",
+        "credit_url": "https://unsplash.com/@ahmdrzarzai?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/perfume-bottle-surrounded-by-dark-charcoal-and-smoke-PRzNMNj4Flk?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "sale_post",
+      "kind": "picture",
+      "use": "post",
+      "name": "Sale post",
+      "blurb": "Your offer, front and centre.",
+      "categories": [],
+      "sketch": "sale",
+      "needs_offer": true,
+      "look": "An eye-catching sale poster: the product on a bold, bright backdrop with clear space for the offer as the headline, energetic and festive.",
+      "search": "sale shopping colorful background product",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1652804961521-c9fbc7a3f0f1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c2FsZSUyMHNob3BwaW5nJTIwY29sb3JmdWwlMjBiYWNrZ3JvdW5kJTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzM2fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1652804961521-c9fbc7a3f0f1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c2FsZSUyMHNob3BwaW5nJTIwY29sb3JmdWwlMjBiYWNrZ3JvdW5kJTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzM2fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 5000,
+        "height": 7458,
+        "alt": "a close up of a cell phone with an orange and pink background",
+        "credit": "Swati B",
+        "credit_url": "https://unsplash.com/@dzek?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-close-up-of-a-cell-phone-with-an-orange-and-pink-background-FP3zYIeDqlM?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "lifestyle",
+      "kind": "picture",
+      "use": "post",
+      "name": "Lifestyle",
+      "blurb": "In a scene that suits it.",
+      "categories": [],
+      "sketch": "lifestyle",
+      "look": "The product in a real, lived-in scene where it would be used, styled with a few everyday props, in warm natural light.",
+      "search": "lifestyle product photography home",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1716625300744-4e00cca6ad21?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bGlmZXN0eWxlJTIwcHJvZHVjdCUyMHBob3RvZ3JhcGh5JTIwaG9tZXxlbnwxfDF8fHwxNzk2OTE2NzM3fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1716625300744-4e00cca6ad21?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bGlmZXN0eWxlJTIwcHJvZHVjdCUyMHBob3RvZ3JhcGh5JTIwaG9tZXxlbnwxfDF8fHwxNzk2OTE2NzM3fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 6941,
+        "height": 9048,
+        "alt": "a bottle of cleanser sitting on top of a counter",
+        "credit": "Monika Borys",
+        "credit_url": "https://unsplash.com/@fotoinshadows?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-bottle-of-cleanser-sitting-on-top-of-a-counter-YcG-0YzuQro?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "product_info",
+      "kind": "picture",
+      "use": "post",
+      "name": "Key points",
+      "blurb": "What you sell, with a few key points.",
+      "categories": [],
+      "sketch": "info",
+      "look": "A clean, modern layout with the product to one side and calm space beside it, like an infographic, on a soft single-colour background.",
+      "search": "product minimal background copy space",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1776762249715-525ae7025e0a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG1pbmltYWwlMjBiYWNrZ3JvdW5kJTIwY29weSUyMHNwYWNlfGVufDF8MXx8fDE3OTY5MTY3Mzl8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1776762249715-525ae7025e0a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMG1pbmltYWwlMjBiYWNrZ3JvdW5kJTIwY29weSUyMHNwYWNlfGVufDF8MXx8fDE3OTY5MTY3Mzl8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 6000,
+        "alt": "Blank notebook with pencils and green leaves",
+        "credit": "Aliona Zahrai",
+        "credit_url": "https://unsplash.com/@aliona_zahrai?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/blank-notebook-with-pencils-and-green-leaves-EgxG8vE9CLk?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "new_arrival",
+      "kind": "picture",
+      "use": "post",
+      "name": "New arrival",
+      "blurb": "Tells people it has just arrived.",
+      "categories": [],
+      "sketch": "new",
+      "look": "A fresh launch shot: the product unveiled on a podium under a spotlight, with a few floating ribbons or confetti, crisp and exciting.",
+      "search": "product podium spotlight launch",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1676256632648-422a85b88b4c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHBvZGl1bSUyMHNwb3RsaWdodCUyMGxhdW5jaHxlbnwxfDF8fHwxNzk2OTE2NzQxfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1676256632648-422a85b88b4c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHBvZGl1bSUyMHNwb3RsaWdodCUyMGxhdW5jaHxlbnwxfDF8fHwxNzk2OTE2NzQxfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3600,
+        "height": 4500,
+        "alt": "a concrete block with a green plant on top of it",
+        "credit": "Pham Nhat",
+        "credit_url": "https://unsplash.com/@ph4minhat?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-concrete-block-with-a-green-plant-on-top-of-it-RVO9RDMi300?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "glasshouse",
+      "kind": "picture",
+      "use": "post",
+      "name": "Glasshouse",
+      "blurb": "Lush plants, glass and dusk light.",
+      "categories": [
+        "beauty",
+        "home",
+        "wellness"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product on a stone ledge inside a lush glasshouse at dusk, surrounded by glossy leaves beaded with water, with a soft mist and warm rim light.",
+      "search": "perfume bottle plants leaves",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1661625079424-dc3870671f24?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8Mnx8cGVyZnVtZSUyMGJvdHRsZSUyMHBsYW50cyUyMGxlYXZlc3xlbnwxfDF8fHwxNzk2OTE2NzQzfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1661625079424-dc3870671f24?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8Mnx8cGVyZnVtZSUyMGJvdHRsZSUyMHBsYW50cyUyMGxlYXZlc3xlbnwxfDF8fHwxNzk2OTE2NzQzfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4016,
+        "height": 5020,
+        "alt": "a bottle of perfume",
+        "credit": "Kate Tepla",
+        "credit_url": "https://unsplash.com/@kate_tepla?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-bottle-of-perfume--FXeBTbPJ_o?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "water_splash",
+      "kind": "picture",
+      "use": "post",
+      "name": "Water splash",
+      "blurb": "Fresh, frozen-in-motion splashes.",
+      "categories": [
+        "beauty",
+        "food",
+        "wellness"
+      ],
+      "sketch": "hero",
+      "look": "The product with a crisp splash of clear water frozen in mid-air around it, droplets catching the light, against a clean bright gradient.",
+      "search": "product water splash",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1498462440456-0dba182e775b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHdhdGVyJTIwc3BsYXNofGVufDF8MXx8fDE3OTY5MTY3NDR8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1498462440456-0dba182e775b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHdhdGVyJTIwc3BsYXNofGVufDF8MXx8fDE3OTY5MTY3NDR8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3384,
+        "height": 5076,
+        "alt": "shallow focus photography of water",
+        "credit": "Samara Doole",
+        "credit_url": "https://unsplash.com/@samaradoole?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/shallow-focus-photography-of-water-peaTniZsUQs?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "golden_hour",
+      "kind": "picture",
+      "use": "post",
+      "name": "Golden hour",
+      "blurb": "Warm, low sunlight outdoors.",
+      "categories": [],
+      "sketch": "lifestyle",
+      "look": "The product outdoors at golden hour, low warm sun behind it creating a glowing rim and long shadows, with a softly blurred landscape.",
+      "search": "product golden hour sunlight",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1629878791814-40b2d9a89f9c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMGdvbGRlbiUyMGhvdXIlMjBzdW5saWdodHxlbnwxfDF8fHwxNzk2OTE2NzQ2fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1629878791814-40b2d9a89f9c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMGdvbGRlbiUyMGhvdXIlMjBzdW5saWdodHxlbnwxfDF8fHwxNzk2OTE2NzQ2fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 6000,
+        "alt": "white and brown plant during daytime",
+        "credit": "Shana Van Roosbroek",
+        "credit_url": "https://unsplash.com/@shanavaro?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/white-and-brown-plant-during-daytime-DVrfQj9Z32w?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "dark_luxury",
+      "kind": "picture",
+      "use": "post",
+      "name": "Dark luxury",
+      "blurb": "Moody, rich and dramatic.",
+      "categories": [
+        "beauty",
+        "jewellery",
+        "fashion"
+      ],
+      "sketch": "hero",
+      "look": "A moody luxury shot: the product on black stone in near darkness, sculpted by a single hard light and a thin golden rim light, with rich reflections.",
+      "search": "luxury perfume dark moody",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1737920459846-2d0318700658?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bHV4dXJ5JTIwcGVyZnVtZSUyMGRhcmslMjBtb29keXxlbnwxfDF8fHwxNzk2OTE2NzQ3fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1737920459846-2d0318700658?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bHV4dXJ5JTIwcGVyZnVtZSUyMGRhcmslMjBtb29keXxlbnwxfDF8fHwxNzk2OTE2NzQ3fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3912,
+        "height": 5869,
+        "alt": "A bottle of perfume sitting on top of a table",
+        "credit": "Kevin Sicher",
+        "credit_url": "https://unsplash.com/@kevshots?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-bottle-of-perfume-sitting-on-top-of-a-table-X9HmZCHUnXU?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "pastel_pop",
+      "kind": "picture",
+      "use": "post",
+      "name": "Pastel pop",
+      "blurb": "Playful pastel colours and shapes.",
+      "categories": [
+        "beauty",
+        "food",
+        "tech"
+      ],
+      "sketch": "sale",
+      "look": "A playful pastel set: the product on stacked geometric shapes in soft candy colours, with clean hard shadows and a bright, cheerful feel.",
+      "search": "pastel product geometric shapes",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1778613211231-54bf4b4d6076?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cGFzdGVsJTIwcHJvZHVjdCUyMGdlb21ldHJpYyUyMHNoYXBlc3xlbnwxfDF8fHwxNzk2OTE2NzQ5fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1778613211231-54bf4b4d6076?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cGFzdGVsJTIwcHJvZHVjdCUyMGdlb21ldHJpYyUyMHNoYXBlc3xlbnwxfDF8fHwxNzk2OTE2NzQ5fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3000,
+        "height": 4500,
+        "alt": "Two cubes stacked with colorful lighting",
+        "credit": "Stesha Sss",
+        "credit_url": "https://unsplash.com/@steshas29?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/two-cubes-stacked-with-colorful-lighting-VCvswrb4AOM?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "colour_podium",
+      "kind": "picture",
+      "use": "post",
+      "name": "Colour podium",
+      "blurb": "Bold colour blocks and a podium.",
+      "categories": [
+        "tech",
+        "fashion",
+        "beauty"
+      ],
+      "sketch": "hero",
+      "look": "The product on a cylindrical podium against bold blocks of saturated colour, with crisp sunlight shadows and a modern, graphic feel.",
+      "search": "product podium colorful background",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1628834673318-62bd8be938c8?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHBvZGl1bSUyMGNvbG9yZnVsJTIwYmFja2dyb3VuZHxlbnwxfDF8fHwxNzk2OTE2NzUwfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1628834673318-62bd8be938c8?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cHJvZHVjdCUyMHBvZGl1bSUyMGNvbG9yZnVsJTIwYmFja2dyb3VuZHxlbnwxfDF8fHwxNzk2OTE2NzUwfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2160,
+        "height": 3840,
+        "alt": "pink and white round illustration",
+        "credit": "Carmen Alarcón",
+        "credit_url": "https://unsplash.com/@carmen_alarcon?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/pink-and-white-round-illustration-5NMocGI_hZo?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "christmas",
+      "kind": "picture",
+      "use": "post",
+      "name": "Christmas",
+      "blurb": "Pine, warm lights and gold.",
+      "categories": [],
+      "sketch": "lifestyle",
+      "look": "A warm Christmas scene: the product among pine sprigs, gold baubles and twinkling bokeh lights, cosy and festive.",
+      "search": "christmas product gift lights",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1602521163222-19224e8bcf15?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y2hyaXN0bWFzJTIwcHJvZHVjdCUyMGdpZnQlMjBsaWdodHN8ZW58MXwxfHx8MTc5NjkxNjc1Mnww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1602521163222-19224e8bcf15?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y2hyaXN0bWFzJTIwcHJvZHVjdCUyMGdpZnQlMjBsaWdodHN8ZW58MXwxfHx8MTc5NjkxNjc1Mnww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2848,
+        "height": 4288,
+        "alt": "green christmas tree with string lights",
+        "credit": "Hert Niks",
+        "credit_url": "https://unsplash.com/@hertwashere?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/green-christmas-tree-with-string-lights-KZyski5DYi0?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "summer_beach",
+      "kind": "picture",
+      "use": "post",
+      "name": "Summer beach",
+      "blurb": "Sand, sun and blue water.",
+      "categories": [
+        "fashion",
+        "beauty",
+        "food"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product on warm sand at the beach in bright summer sun, with turquoise water and a few shells or a towel, fresh and carefree.",
+      "search": "summer beach sand product",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1544536871-6e891baa163f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c3VtbWVyJTIwYmVhY2glMjBzYW5kJTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzUzfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1544536871-6e891baa163f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c3VtbWVyJTIwYmVhY2glMjBzYW5kJTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzUzfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 6000,
+        "alt": "beach under blue sky and white clouds during daytime",
+        "credit": "Roland Denes",
+        "credit_url": "https://unsplash.com/@denesroland?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/beach-under-blue-sky-and-white-clouds-during-daytime-beprhhF780E?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "cafe_table",
+      "kind": "picture",
+      "use": "post",
+      "name": "Café table",
+      "blurb": "A sunny café table.",
+      "categories": [
+        "food"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product on a sunny café table with a marble top, a linen napkin and soft morning light, the café softly blurred behind.",
+      "search": "cafe table coffee food",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1542372147193-a7aca54189cd?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y2FmZSUyMHRhYmxlJTIwY29mZmVlJTIwZm9vZHxlbnwxfDF8fHwxNzk2OTE2NzU0fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1542372147193-a7aca54189cd?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y2FmZSUyMHRhYmxlJTIwY29mZmVlJTIwZm9vZHxlbnwxfDF8fHwxNzk2OTE2NzU0fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3235,
+        "height": 4852,
+        "alt": "latte croissant and book on cafe table",
+        "credit": "Rizky Subagja",
+        "credit_url": "https://unsplash.com/@subagjav?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/latte-croissant-and-book-on-cafe-table-1k7TnX5GAww?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "kitchen_bench",
+      "kind": "picture",
+      "use": "post",
+      "name": "Kitchen bench",
+      "blurb": "Fresh ingredients on the bench.",
+      "categories": [
+        "food",
+        "home"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product on a bright kitchen bench among fresh ingredients and a timber board, with natural window light and a homely feel.",
+      "search": "kitchen counter fresh ingredients",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1779958128619-23050ca2c47b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8a2l0Y2hlbiUyMGNvdW50ZXIlMjBmcmVzaCUyMGluZ3JlZGllbnRzfGVufDF8MXx8fDE3OTY5MTY3NTV8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1779958128619-23050ca2c47b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8a2l0Y2hlbiUyMGNvdW50ZXIlMjBmcmVzaCUyMGluZ3JlZGllbnRzfGVufDF8MXx8fDE3OTY5MTY3NTV8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2768,
+        "height": 4160,
+        "alt": "Fresh tomatoes, cucumbers, and cilantro on a white kitchen counter",
+        "credit": "Ксения Лапшина",
+        "credit_url": "https://unsplash.com/@nekandinskaya?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/fresh-tomatoes-cucumbers-and-cilantro-on-a-white-kitchen-counter-Xw7UfpFqBXs?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "rustic_harvest",
+      "kind": "picture",
+      "use": "post",
+      "name": "Rustic harvest",
+      "blurb": "Old timber and farm-fresh produce.",
+      "categories": [
+        "food"
+      ],
+      "sketch": "flatlay",
+      "look": "A rustic scene on weathered timber with burlap, herbs and farm produce, in warm directional light with deep shadows.",
+      "search": "rustic wood food photography",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1622830208445-0860d751ba11?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cnVzdGljJTIwd29vZCUyMGZvb2QlMjBwaG90b2dyYXBoeXxlbnwxfDF8fHwxNzk2OTE2NzU2fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1622830208445-0860d751ba11?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8cnVzdGljJTIwd29vZCUyMGZvb2QlMjBwaG90b2dyYXBoeXxlbnwxfDF8fHwxNzk2OTE2NzU2fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 5674,
+        "alt": "brown wooden table with black leather shoe",
+        "credit": "Amr Taha™",
+        "credit_url": "https://unsplash.com/@amr_taha?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/brown-wooden-table-with-black-leather-shoe-XaOi8jLHTsM?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "cosy_living",
+      "kind": "picture",
+      "use": "post",
+      "name": "Cosy living room",
+      "blurb": "Soft throws and warm lamps.",
+      "categories": [
+        "home"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product in a cosy living room with a wool throw, a linen sofa and the warm glow of a lamp, inviting and calm.",
+      "search": "cozy living room interior",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y296eSUyMGxpdmluZyUyMHJvb20lMjBpbnRlcmlvcnxlbnwxfDF8fHwxNzk2OTE2NzU3fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y296eSUyMGxpdmluZyUyMHJvb20lMjBpbnRlcmlvcnxlbnwxfDF8fHwxNzk2OTE2NzU3fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 6000,
+        "alt": "a living room filled with furniture and a large window",
+        "credit": "Minh Pham",
+        "credit_url": "https://unsplash.com/@minhphamdesign?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-living-room-filled-with-furniture-and-a-large-window-OtXADkUh3-I?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "spa_calm",
+      "kind": "picture",
+      "use": "post",
+      "name": "Spa calm",
+      "blurb": "Stones, towels and soft steam.",
+      "categories": [
+        "wellness",
+        "beauty"
+      ],
+      "sketch": "setting",
+      "look": "A calm spa scene: the product on smooth river stones beside folded white towels and a sprig of eucalyptus, with soft steam and diffused light.",
+      "search": "spa stones towel skincare",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1790756548574-96cae3dc2b51?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c3BhJTIwc3RvbmVzJTIwdG93ZWwlMjBza2luY2FyZXxlbnwxfDF8fHwxNzk2OTE2NzU4fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1790756548574-96cae3dc2b51?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c3BhJTIwc3RvbmVzJTIwdG93ZWwlMjBza2luY2FyZXxlbnwxfDF8fHwxNzk2OTE2NzU4fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4672,
+        "height": 7008,
+        "alt": "A metal basket filled with grey sauna stones in a wooden room",
+        "credit": "HUUM",
+        "credit_url": "https://unsplash.com/@huumsauna?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/sauna-stones-in-metal-basket-BrvnnXG4mwc?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "gym_energy",
+      "kind": "picture",
+      "use": "post",
+      "name": "Gym energy",
+      "blurb": "Gritty, sporty and bold.",
+      "categories": [
+        "wellness",
+        "fashion"
+      ],
+      "sketch": "hero",
+      "look": "An energetic gym scene: the product on a rubber floor beside a kettlebell and towel, in hard contrasty light with chalk dust in the air.",
+      "search": "gym fitness equipment dark",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1637430308606-86576d8fef3c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Z3ltJTIwZml0bmVzcyUyMGVxdWlwbWVudCUyMGRhcmt8ZW58MXwxfHx8MTc5NjkxNjc2MHww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1637430308606-86576d8fef3c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Z3ltJTIwZml0bmVzcyUyMGVxdWlwbWVudCUyMGRhcmt8ZW58MXwxfHx8MTc5NjkxNjc2MHww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3464,
+        "height": 5202,
+        "alt": "a gym with a row of exercise machines",
+        "credit": "Mohamed Fareed",
+        "credit_url": "https://unsplash.com/@livesbro?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-gym-with-a-row-of-exercise-machines-rbSNsoXk-3A?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "city_street",
+      "kind": "picture",
+      "use": "post",
+      "name": "City street",
+      "blurb": "Urban, cool and stylish.",
+      "categories": [
+        "fashion",
+        "tech"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product in a stylish city street scene: concrete steps, shopfronts softly blurred behind, cool daylight and an editorial feel.",
+      "search": "urban street fashion city",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1697507803481-5724f26a7b50?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8dXJiYW4lMjBzdHJlZXQlMjBmYXNoaW9uJTIwY2l0eXxlbnwxfDF8fHwxNzk2OTE2NzYyfDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1697507803481-5724f26a7b50?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8dXJiYW4lMjBzdHJlZXQlMjBmYXNoaW9uJTIwY2l0eXxlbnwxfDF8fHwxNzk2OTE2NzYyfDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3505,
+        "height": 5257,
+        "alt": "a woman sitting on top of a cement wall",
+        "credit": "Eric Rai",
+        "credit_url": "https://unsplash.com/@errorxrai?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-woman-sitting-on-top-of-a-cement-wall-F6D-5emCNHU?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "fashion_editorial",
+      "kind": "picture",
+      "use": "post",
+      "name": "Fashion editorial",
+      "blurb": "Like a magazine spread.",
+      "categories": [
+        "fashion",
+        "jewellery"
+      ],
+      "sketch": "hero",
+      "look": "A high-fashion editorial set: the product styled against a sculptural backdrop with dramatic shadows, like a page from a fashion magazine.",
+      "search": "fashion editorial studio shadows",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1783379800024-ee203699d0b0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmFzaGlvbiUyMGVkaXRvcmlhbCUyMHN0dWRpbyUyMHNoYWRvd3N8ZW58MXwxfHx8MTc5NjkxNjc2M3ww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1783379800024-ee203699d0b0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmFzaGlvbiUyMGVkaXRvcmlhbCUyMHN0dWRpbyUyMHNoYWRvd3N8ZW58MXwxfHx8MTc5NjkxNjc2M3ww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4480,
+        "height": 6720,
+        "alt": "Woman wearing green patterned top, black skirt, and silver heels",
+        "credit": "Ben Iwara",
+        "credit_url": "https://unsplash.com/@1hundredimages?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/woman-wearing-green-patterned-top-black-skirt-and-silver-heels-p6kDN8oeDOU?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "velvet_gold",
+      "kind": "picture",
+      "use": "post",
+      "name": "Velvet and gold",
+      "blurb": "Rich velvet and gold accents.",
+      "categories": [
+        "jewellery",
+        "beauty"
+      ],
+      "sketch": "closeup",
+      "look": "The product on deep jewel-toned velvet with gold accents, in soft focused light that makes metal and stones sparkle.",
+      "search": "jewelry velvet gold",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1788079962183-38cff56ebf75?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8amV3ZWxyeSUyMHZlbHZldCUyMGdvbGR8ZW58MXwxfHx8MTc5NjkxNjc2NXww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1788079962183-38cff56ebf75?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8amV3ZWxyeSUyMHZlbHZldCUyMGdvbGR8ZW58MXwxfHx8MTc5NjkxNjc2NXww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 6000,
+        "alt": "A black velvet scrunchie with small rhinestones surrounded by sunglasses, gold chain, and accessories",
+        "credit": "Kārlis Zalāns",
+        "credit_url": "https://unsplash.com/@karliszalans?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/black-velvet-scrunchie-with-gold-accessories-hVMOhhJxfT0?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "neon_night",
+      "kind": "picture",
+      "use": "post",
+      "name": "Neon night",
+      "blurb": "Glowing neon, after dark.",
+      "categories": [
+        "tech",
+        "fashion"
+      ],
+      "sketch": "hero",
+      "look": "The product at night under glowing pink and blue neon, with wet reflective surfaces and a cinematic, futuristic mood.",
+      "search": "neon lights night product",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1581300740943-cfa5f847db2c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bmVvbiUyMGxpZ2h0cyUyMG5pZ2h0JTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzY2fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1581300740943-cfa5f847db2c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bmVvbiUyMGxpZ2h0cyUyMG5pZ2h0JTIwcHJvZHVjdHxlbnwxfDF8fHwxNzk2OTE2NzY2fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3024,
+        "height": 4032,
+        "alt": "purple and white happy birthday neon light signage",
+        "credit": "Jon Tyson",
+        "credit_url": "https://unsplash.com/@jontyson?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/purple-and-white-happy-birthday-neon-light-signage-6_SA8qzmzx8?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "desk_setup",
+      "kind": "picture",
+      "use": "post",
+      "name": "Desk setup",
+      "blurb": "A tidy, modern workspace.",
+      "categories": [
+        "tech",
+        "services"
+      ],
+      "sketch": "lifestyle",
+      "look": "The product on a tidy modern desk with a laptop, a plant and a coffee, in soft window light, focused and calm.",
+      "search": "minimal desk setup workspace",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1563253746-350a0a877afa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bWluaW1hbCUyMGRlc2slMjBzZXR1cCUyMHdvcmtzcGFjZXxlbnwxfDF8fHwxNzk2OTE2NzY4fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1563253746-350a0a877afa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8bWluaW1hbCUyMGRlc2slMjBzZXR1cCUyMHdvcmtzcGFjZXxlbnwxfDF8fHwxNzk2OTE2NzY4fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4000,
+        "height": 5000,
+        "alt": "A brown leather office chair beside a desk with a keyboard, mouse, and laptop",
+        "credit": "Michael Soledad",
+        "credit_url": "https://unsplash.com/@michsole?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/home-office-desk-with-leather-chair-9juYjd6iQLU?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "floating_ingredients",
+      "kind": "picture",
+      "use": "post",
+      "name": "Floating ingredients",
+      "blurb": "What it's made from, flying around it.",
+      "categories": [
+        "beauty",
+        "food"
+      ],
+      "sketch": "hero",
+      "look": "The product with fresh ingredients that suit it floating in the air around it, frozen in motion, against a clean colour that matches it.",
+      "search": "floating fruits levitation food",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1615478503562-ec2d8aa0e24e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmxvYXRpbmclMjBmcnVpdHMlMjBsZXZpdGF0aW9uJTIwZm9vZHxlbnwxfDF8fHwxNzk2OTE2NzY5fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1615478503562-ec2d8aa0e24e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8ZmxvYXRpbmclMjBmcnVpdHMlMjBsZXZpdGF0aW9uJTIwZm9vZHxlbnwxfDF8fHwxNzk2OTE2NzY5fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4640,
+        "height": 6960,
+        "alt": "A purple smoothie in a glass jar with floating strawberries, bananas, and blackberries",
+        "credit": "Sara Julie",
+        "credit_url": "https://unsplash.com/@sarahjulia?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/purple-smoothie-with-floating-fruit-9Gz5bMWdGYE?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "smoke_and_light",
+      "kind": "picture",
+      "use": "post",
+      "name": "Smoke and light",
+      "blurb": "Drifting smoke and a beam of light.",
+      "categories": [
+        "beauty",
+        "jewellery"
+      ],
+      "sketch": "hero",
+      "look": "The product in a dark space with soft smoke drifting around it and a single beam of light cutting through, mysterious and premium.",
+      "search": "smoke dark light beam",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1696255400336-05e8eb84f01a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c21va2UlMjBkYXJrJTIwbGlnaHQlMjBiZWFtfGVufDF8MXx8fDE3OTY5MTY3NzB8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1696255400336-05e8eb84f01a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c21va2UlMjBkYXJrJTIwbGlnaHQlMjBiZWFtfGVufDF8MXx8fDE3OTY5MTY3NzB8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2732,
+        "height": 4096,
+        "alt": "Wispy white smoke swirling against a solid black background",
+        "credit": "Kristin O Karlsen",
+        "credit_url": "https://unsplash.com/@kristinokarlsen?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/wispy-white-smoke-on-black-uZvgUfNmW8I?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "aussie_bush",
+      "kind": "picture",
+      "use": "post",
+      "name": "Australian bush",
+      "blurb": "Eucalyptus, red earth and big sky.",
+      "categories": [],
+      "sketch": "setting",
+      "look": "The product on sun-warmed sandstone in the Australian bush, with eucalyptus leaves, red earth and a soft blue sky.",
+      "search": "australian outback eucalyptus",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1578011166201-83d553ed495f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8YXVzdHJhbGlhbiUyMG91dGJhY2slMjBldWNhbHlwdHVzfGVufDF8MXx8fDE3OTY5MTY3NzJ8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1578011166201-83d553ed495f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8YXVzdHJhbGlhbiUyMG91dGJhY2slMjBldWNhbHlwdHVzfGVufDF8MXx8fDE3OTY5MTY3NzJ8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 4220,
+        "height": 7500,
+        "alt": "tall tree",
+        "credit": "Madeleine Maguire",
+        "credit_url": "https://unsplash.com/@mmaguire?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/tall-tree-HlagyYouzC8?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "gift_ready",
+      "kind": "picture",
+      "use": "post",
+      "name": "Gift ready",
+      "blurb": "Wrapped up and ready to give.",
+      "categories": [],
+      "sketch": "flatlay",
+      "look": "The product beside a beautifully wrapped gift box with silk ribbon and tissue paper, soft and warm, perfect for gifting.",
+      "search": "gift box ribbon wrapping",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1592903297149-37fb25202dfa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Z2lmdCUyMGJveCUyMHJpYmJvbiUyMHdyYXBwaW5nfGVufDF8MXx8fDE3OTY5MTY3NzN8MA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1592903297149-37fb25202dfa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Z2lmdCUyMGJveCUyMHJpYmJvbiUyMHdyYXBwaW5nfGVufDF8MXx8fDE3OTY5MTY3NzN8MA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 2785,
+        "height": 3900,
+        "alt": "white and brown floral paper on white textile",
+        "credit": "Mia Golic",
+        "credit_url": "https://unsplash.com/@miagolic?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/white-and-brown-floral-paper-on-white-textile-6JtuGvLzh20?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "autumn_warmth",
+      "kind": "picture",
+      "use": "post",
+      "name": "Autumn warmth",
+      "blurb": "Amber leaves and cosy tones.",
+      "categories": [],
+      "sketch": "lifestyle",
+      "look": "The product among fallen amber leaves and knitted wool in warm autumn light, cosy and rich.",
+      "search": "autumn leaves cozy",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1429198739803-7db875882052?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8YXV0dW1uJTIwbGVhdmVzJTIwY296eXxlbnwxfDF8fHwxNzk2OTE2Nzc1fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1429198739803-7db875882052?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8YXV0dW1uJTIwbGVhdmVzJTIwY296eXxlbnwxfDF8fHwxNzk2OTE2Nzc1fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3456,
+        "height": 5184,
+        "alt": "selective focus photography of orange and brown falling maple leaves",
+        "credit": "Autumn Mott Rodeheaver",
+        "credit_url": "https://unsplash.com/@autumnmott?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/selective-focus-photography-of-orange-and-brown-falling-maple-leaves-SPd9CSoWCkY?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "valentines",
+      "kind": "picture",
+      "use": "post",
+      "name": "Valentine's Day",
+      "blurb": "Roses, blush and romance.",
+      "categories": [],
+      "sketch": "lifestyle",
+      "look": "A romantic scene: the product with red roses, scattered petals and soft blush tones, in warm candlelight.",
+      "search": "valentines roses romantic",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1518709779341-56cf4535e94b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8dmFsZW50aW5lcyUyMHJvc2VzJTIwcm9tYW50aWN8ZW58MXwxfHx8MTc5NjkxNjc3Nnww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1518709779341-56cf4535e94b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8dmFsZW50aW5lcyUyMHJvc2VzJTIwcm9tYW50aWN8ZW58MXwxfHx8MTc5NjkxNjc3Nnww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 5304,
+        "height": 7952,
+        "alt": "red roses",
+        "credit": "Sidney Pearce",
+        "credit_url": "https://unsplash.com/@sid_pearce?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/red-roses-yPMJliKzyc4?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "big_sale",
+      "kind": "picture",
+      "use": "post",
+      "name": "Big sale",
+      "blurb": "Loud, bold and impossible to miss.",
+      "categories": [],
+      "sketch": "sale",
+      "needs_offer": true,
+      "look": "A loud, bold sale poster: the product on a saturated red or yellow backdrop with dynamic shapes and plenty of space for a big offer headline.",
+      "search": "colorful shopping bags",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1768835224917-0db6b2372239?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y29sb3JmdWwlMjBzaG9wcGluZyUyMGJhZ3N8ZW58MXwxfHx8MTc5NjkxNjgwNnww&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1768835224917-0db6b2372239?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8Y29sb3JmdWwlMjBzaG9wcGluZyUyMGJhZ3N8ZW58MXwxfHx8MTc5NjkxNjgwNnww&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 5152,
+        "height": 7728,
+        "alt": "A person walks past a shop selling many colorful bags",
+        "credit": "Alan Jiang",
+        "credit_url": "https://unsplash.com/@alan_j?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/a-person-walks-past-a-shop-selling-many-colorful-bags-lMWJhaKeLEM?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "tools_of_the_trade",
+      "kind": "picture",
+      "use": "post",
+      "name": "Tools of the trade",
+      "blurb": "Your workspace, ready to go.",
+      "categories": [
+        "services"
+      ],
+      "sketch": "setting",
+      "look": "A neat, inviting scene of the business's workspace and tools laid out ready for the day, in bright, clean light, professional and welcoming.",
+      "search": "salon tools workspace",
+      "example": {
+        "type": "photo",
+        "site": "Unsplash",
+        "src": "https://images.unsplash.com/photo-1790009419879-efa7801cf800?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c2Fsb24lMjB0b29scyUyMHdvcmtzcGFjZXxlbnwxfDF8fHwxNzk2OTE2Nzc5fDA&ixlib=rb-4.1.0&q=80&w=1080",
+        "thumb": "https://images.unsplash.com/photo-1790009419879-efa7801cf800?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMTU4OTQwfDB8MXxzZWFyY2h8MXx8c2Fsb24lMjB0b29scyUyMHdvcmtzcGFjZXxlbnwxfDF8fHwxNzk2OTE2Nzc5fDA&ixlib=rb-4.1.0&q=80&w=400",
+        "width": 3607,
+        "height": 5410,
+        "alt": "Two barber chairs with capes in a modern salon with hexagonal ceiling lights",
+        "credit": "Stefan Vibes",
+        "credit_url": "https://unsplash.com/@eusuntvibes?utm_source=figgo&utm_medium=referral",
+        "source_url": "https://unsplash.com/photos/barber-chairs-in-modern-salon-cBh5KV4Uw0Y?utm_source=figgo&utm_medium=referral"
+      }
+    },
+    {
+      "id": "slow_push_in",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Slow push-in",
+      "blurb": "The camera moves slowly closer to it.",
+      "categories": [],
+      "motion": "push",
+      "look": "A slow, steady push-in towards the product, with soft light shifting across it.",
+      "search": "product slow zoom",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2025/06/03/283533_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2025/06/03/283533_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "wave, breaking, sea, ocean, water, coast, slow motion, slowmo",
+        "credit": "BlenderTimer",
+        "credit_url": "https://pixabay.com/users/BlenderTimer-9538909/",
+        "source_url": "https://pixabay.com/videos/id-283533/"
+      }
+    },
+    {
+      "id": "gentle_turn",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Gentle turn",
+      "blurb": "It turns a little, as if on a display stand.",
+      "categories": [],
+      "motion": "turn",
+      "look": "The product turns slowly on a display stand while the light glides over it.",
+      "search": "product rotating turntable",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2022/11/22/139953-774012552_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2022/11/22/139953-774012552_tiny.jpg",
+        "width": 1280,
+        "height": 720,
+        "alt": "soccer ball, football, Belgium, Qatar, national flag, sports equipment, soccer, sport, world cup, emblem, crest, red, yellow, black, rotating, turntable, studio, reflection, close-up, product",
+        "credit": "JoeSports",
+        "credit_url": "https://pixabay.com/users/JoeSports-8449028/",
+        "source_url": "https://pixabay.com/videos/id-139953/"
+      }
+    },
+    {
+      "id": "light_sweep",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Light sweep",
+      "blurb": "A soft band of light glides across it.",
+      "categories": [],
+      "motion": "sweep",
+      "look": "A soft band of light sweeps across the product in a dark setting, revealing its shape and finish.",
+      "search": "light sweep product dark",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2024/03/08/203449-921267347_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2024/03/08/203449-921267347_tiny.jpg",
+        "width": 1280,
+        "height": 720,
+        "alt": "forest, trees, sunlight, old forest, dark, woods, moss, pacific northwest, light, shine, rays, old, dark forest, green, beautiful, 4k video, sun, morning, nature",
+        "credit": "JoshuaWoroniecki",
+        "credit_url": "https://pixabay.com/users/JoshuaWoroniecki-12734309/",
+        "source_url": "https://pixabay.com/videos/id-203449/"
+      }
+    },
+    {
+      "id": "soft_reveal",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Soft reveal",
+      "blurb": "It comes into focus from a soft blur.",
+      "categories": [],
+      "motion": "reveal",
+      "look": "The shot starts in a soft blur and the product comes gently into sharp focus.",
+      "search": "focus pull reveal product",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2015/10/16/1042-142621369_small.mp4",
+        "poster": "https://cdn.pixabay.com/video/2015/10/16/1042-142621369_small.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "traffic, car, highway, city, night, streetlight, bokeh, defocused, focus-pull, taillight, headlight, road, commute, rush-hour, urban, transportation, motion, elevated-view, skyscraper, lane",
+        "credit": "Coverr-Free-Footage",
+        "credit_url": "https://pixabay.com/users/Coverr-Free-Footage-1281706/",
+        "source_url": "https://pixabay.com/videos/id-1042/"
+      }
+    },
+    {
+      "id": "float",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Float",
+      "blurb": "It floats gently above a clean background.",
+      "categories": [],
+      "motion": "float",
+      "look": "The product floats gently in the air above a clean background, drifting a little up and down.",
+      "search": "floating product levitation",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2020/04/09/35578-407595513_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2020/04/09/35578-407595513_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "orange fruit, citrus, orange half, orange slice, fruit, floating, sphere, bubble, animation, 3D render, motion graphics, white background, reflection, freshness, orange juice, minimalism, abstract, food, orange color, levitation",
+        "credit": "Animateon",
+        "credit_url": "https://pixabay.com/users/Animateon-13833451/",
+        "source_url": "https://pixabay.com/videos/id-35578/"
+      }
+    },
+    {
+      "id": "scene_pan",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Scene pan",
+      "blurb": "The camera glides past it, in a setting that suits it.",
+      "categories": [],
+      "motion": "pan",
+      "look": "The camera glides sideways past the product in a setting that suits it, with depth in the foreground and background.",
+      "search": "camera slider product pan",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2021/08/13/84881-588566509_small.mp4",
+        "poster": "https://cdn.pixabay.com/video/2021/08/13/84881-588566509_small.jpg",
+        "width": 540,
+        "height": 960,
+        "alt": "sunset, ocean, sea, beach, sky, cloud, twilight, seascape, shoreline, coastline, wave, water, reflection, horizon, cloudscape, orange, pink, blue, vertical-video, camera-pan",
+        "credit": "eyefactory",
+        "credit_url": "https://pixabay.com/users/eyefactory-22805496/",
+        "source_url": "https://pixabay.com/videos/id-84881/"
+      }
+    },
+    {
+      "id": "splash_reveal",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Splash",
+      "blurb": "Water splashes up around it in slow motion.",
+      "categories": [
+        "beauty",
+        "food",
+        "wellness"
+      ],
+      "motion": "reveal",
+      "look": "Clear water splashes up around the product in slow motion, droplets catching the light, then settles.",
+      "search": "water splash slow motion bottle",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2023/09/30/182970-869947284_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2023/09/30/182970-869947284_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "sea, waves, water, crash, beach, shore, splash, spray, coastline, wind, coast, rocks, stone, rough, foam, coastal, slow motion",
+        "credit": "Mario_Krimer",
+        "credit_url": "https://pixabay.com/users/Mario_Krimer-34815979/",
+        "source_url": "https://pixabay.com/videos/id-182970/"
+      }
+    },
+    {
+      "id": "petal_fall",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Falling petals",
+      "blurb": "Petals drift down around it.",
+      "categories": [
+        "beauty",
+        "jewellery",
+        "home"
+      ],
+      "motion": "float",
+      "look": "Soft flower petals drift down around the product in slow motion while the camera eases in.",
+      "search": "falling petals slow motion",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2023/04/26/160598-821462883_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2023/04/26/160598-821462883_tiny.jpg",
+        "width": 720,
+        "height": 1280,
+        "alt": "lily, flower, white, petal, blossom, bloom, botanical, flora, plant, stamen, pollen, blue background, close-up, macro, floating, falling, petal-fragment, slow-motion, elegance, vertical",
+        "credit": "Mohamed_hassan",
+        "credit_url": "https://pixabay.com/users/Mohamed_hassan-5229782/",
+        "source_url": "https://pixabay.com/videos/id-160598/"
+      }
+    },
+    {
+      "id": "mist_roll",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Rolling mist",
+      "blurb": "Mist rolls across the surface.",
+      "categories": [],
+      "motion": "push",
+      "look": "Low mist rolls across the surface around the product while shafts of light shine through and the camera pushes in.",
+      "search": "fog smoke rolling dark",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2026/07/24/366130_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2026/07/24/366130_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "ai generated, futuristic corridor, spaceship, metallic chamber, sealed door, rolling smoke, white fog, cyan sparks, glowing particles, cold lighting, sci-fi interior, mystery atmosphere, industrial design, space station, otherworldly light, dark hangar, cyberpunk, magical mist",
+        "credit": "InfinityByte",
+        "credit_url": "https://pixabay.com/users/InfinityByte-54580274/",
+        "source_url": "https://pixabay.com/videos/id-366130/"
+      }
+    },
+    {
+      "id": "orbit",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Orbit",
+      "blurb": "The camera circles around it.",
+      "categories": [],
+      "motion": "turn",
+      "look": "The camera orbits about 30 degrees around the product in one smooth move, the background sliding past.",
+      "search": "camera orbit product",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2021/08/14/85002-587646804_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2021/08/14/85002-587646804_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "bed, single bed, furniture, bedroom, mattress, pillow, headboard, bed frame, 3D render, CGI, rotation, camera orbit, animation, isolated object, white background, gray, minimalism, interior, sleep, product visualization",
+        "credit": "NickiAnimations",
+        "credit_url": "https://pixabay.com/users/NickiAnimations-11010213/",
+        "source_url": "https://pixabay.com/videos/id-85002/"
+      }
+    },
+    {
+      "id": "spotlight",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Spotlight",
+      "blurb": "From darkness into a spotlight.",
+      "categories": [],
+      "motion": "reveal",
+      "look": "The scene starts in darkness, then a spotlight fades up on the product, with dust glittering in the beam.",
+      "search": "spotlight dark stage reveal",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2015/12/11/1630-148614385_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2015/12/11/1630-148614385_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "concert, audience, crowd, live music, band, stage, spotlight, light beam, blue light, purple light, cheering, raised hand, dance, rock music, festival, performance, smoke, indoor venue, entertainment, celebration, energy, silhouette",
+        "credit": "Coverr-Free-Footage",
+        "credit_url": "https://pixabay.com/users/Coverr-Free-Footage-1281706/",
+        "source_url": "https://pixabay.com/videos/id-1630/"
+      }
+    },
+    {
+      "id": "sparkle_lights",
+      "kind": "reel",
+      "use": "reel",
+      "name": "Sparkling lights",
+      "blurb": "Festive bokeh lights float past.",
+      "categories": [],
+      "motion": "float",
+      "look": "Warm, glittering bokeh lights float past the product while the camera drifts slowly, festive and magical.",
+      "search": "bokeh lights sparkle",
+      "example": {
+        "type": "video",
+        "site": "Pixabay",
+        "src": "https://cdn.pixabay.com/video/2017/12/10/13306-246909929_tiny.mp4",
+        "poster": "https://cdn.pixabay.com/video/2017/12/10/13306-246909929_tiny.jpg",
+        "width": 640,
+        "height": 360,
+        "alt": "abstract, light, beautiful wallpaper, ray, light-beam, glow, colorful, movement, background, sparkle, bokeh, star, luminous, blue, purple, golden, vertical, radiant, cosmic, animation, intro",
+        "credit": "Dieter_G",
+        "credit_url": "https://pixabay.com/users/Dieter_G-359839/",
+        "source_url": "https://pixabay.com/videos/id-13306/"
+      }
+    }
+  ]
+}

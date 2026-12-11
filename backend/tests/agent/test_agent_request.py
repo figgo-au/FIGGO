@@ -26,7 +26,7 @@ PRODUCT = {"id": "prod-1", "name": "Salt & Driftwood candle", "category": "Candl
 OWNER = "I'm doing 20% off all candles this weekend, it's a real sale."
 CTX = ToolContext(business=BUSINESS, product_id="prod-1", session_id="ses-1", user_id="user-1",
                   owner_words=OWNER)
-FRONTEND = Path(__file__).resolve().parents[3] / "frontend" / "src" / "lib" / "listingChoices.ts"
+TEMPLATES_TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "lib" / "templates.ts"
 
 
 @pytest.fixture
@@ -199,16 +199,17 @@ def test_get_context_shows_the_saved_plan(table):
     assert saved["pictures"][0]["templates"] == ["flat_lay"]
 
 
-def _ids_in(ts: str, const: str) -> list[str]:
-    block = re.search(rf"const {const}\b[^=]*=\s*\[(.*?)\n\]", ts, re.S).group(1)
-    return re.findall(r"\bid: '([a-z0-9_]+)'", block)
-
-
-def test_the_styles_match_the_pages():
-    ts = FRONTEND.read_text(encoding="utf-8")
-    assert _ids_in(ts, "PROFILE_TEMPLATES") == list(request_tool.PROFILE_STYLES)
-    assert _ids_in(ts, "POST_TEMPLATES") == list(request_tool.POST_STYLES)
-    assert _ids_in(ts, "REEL_TEMPLATES") == list(request_tool.REEL_STYLES)
+def test_the_pages_built_in_templates_are_in_the_catalogue():
+    # The page shows a few built-in templates if /api/templates can't load (lib/templates.ts).
+    # Each must be in agent/templates.json for the same place, or saving it would be refused.
+    from agent import templates
+    ts = TEMPLATES_TS.read_text(encoding="utf-8")
+    built_in = re.findall(r"built\('([a-z0-9_]+)', '(profile|post|reel)'", ts)
+    assert len(built_in) >= 10
+    for template_id, use in built_in:
+        assert (templates.get(template_id) or {}).get("use") == use, template_id
+    styles = {**request_tool.PROFILE_STYLES, **request_tool.POST_STYLES, **request_tool.REEL_STYLES}
+    assert {t for t, _ in built_in} <= set(styles)
 
 
 # --- In a conversation --------------------------------------------------------------------

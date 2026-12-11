@@ -97,7 +97,7 @@ def ensure_bucket() -> str:
     """Create FIGGO's private bucket if it isn't there yet. Returns what happened."""
     try:
         _call("POST", "/bucket", json={"id": BUCKET, "name": BUCKET, "public": False,
-                                       "file_size_limit": 10 * 1024 * 1024})
+                                       "file_size_limit": 50 * 1024 * 1024})   # a 720p reel can pass 10 MB
         return f"created the private bucket {BUCKET}"
     except StorageError as exc:
         if exc.status in (400, 409):          # Supabase's answer when it already exists

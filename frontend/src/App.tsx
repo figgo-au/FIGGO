@@ -10,7 +10,7 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
 import { NewListingPage } from '@/pages/products/NewListingPage'
 import { ProductFormPage } from '@/pages/products/ProductFormPage'
-import { ProductPage } from '@/pages/products/ProductPage'
+import { ListingChatView, ListingDetailsView, ListingPicturesView, ListingReelsView, ProductPage } from '@/pages/products/ProductPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
 import { ConnectionsPage } from '@/pages/settings/ConnectionsPage'
 import { NewPostPage } from '@/pages/posts/NewPostPage'
@@ -42,7 +42,12 @@ export default function App() {
           <Route path="/campaigns" element={<CampaignsPage />} />
           <Route path="/listings" element={<ProductsPage />} />
           <Route path="/listings/new" element={<NewListingPage />} />
-          <Route path="/listings/:id" element={<ProductPage />} />
+          <Route path="/listings/:id" element={<ProductPage />}>
+            <Route index element={<ListingDetailsView />} />
+            <Route path="pictures" element={<ListingPicturesView />} />
+            <Route path="reels" element={<ListingReelsView />} />
+            <Route path="chat" element={<ListingChatView />} />
+          </Route>
           <Route path="/listings/:id/edit" element={<ProductFormPage />} />
           <Route path="/listings/:id/create" element={<NewListingPage />} />
           <Route path="/listings/:id/posts/new" element={<NewPostPage />} />

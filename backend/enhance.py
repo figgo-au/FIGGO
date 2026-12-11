@@ -83,6 +83,14 @@ Style: Australian English, warm and professional, plain words, no emojis, no has
 - description: 50 to 120 words, in one or two short paragraphs.
 - highlights: 3 to 5 short points of at most 80 characters, each one a fact from the facts.
 
+The tagline, description and highlights are shown to shoppers exactly as you write them. \
+Never speak to the owner in them: no questions or requests for details, no "if you can \
+share...", no notes about what you could write, no placeholders. Never mention the \
+listing, the catalogue, the facts, the owner, or how much you were told ("based on the \
+name only", "details aren't specified"): write as the shop, about the product. Anything you need from \
+the owner goes only in "missing". If the facts are thin, keep it short and describe what \
+the product name and the photos show (its look, colour, shape, what comes with it).
+
 Then judge whether the facts were enough for a good listing. If something a shopper would \
 want to know is missing, add it to "missing" (at most 4 items), each with the form field \
 the owner should fill in and a short question in plain words, for example \
@@ -171,6 +179,8 @@ def enhance(product: dict, business: dict, photos: list[bytes], *, go_ahead: boo
     content.append({"type": "text", "text": request + ("\n\n" + GO_AHEAD if go_ahead else "")})
 
     source = _source_text(product, business)
+    missing: list[dict] = []
+    to_owner: list[str] = []
     for attempt in (1, 2):
         answer = _ask(content)
         missing = [m for m in answer["missing"] if m["field"] in FIELDS][:MAX_MISSING]
@@ -178,12 +188,21 @@ def enhance(product: dict, business: dict, photos: list[bytes], *, go_ahead: boo
             return {"enough": False, "missing": missing, "draft": None}
         draft = {"tagline": answer["tagline"].strip(), "description": answer["description"].strip(),
                  "highlights": [h.strip() for h in answer["highlights"] if h.strip()][:MAX_HIGHLIGHTS]}
-        found = copy_rules.problems(_draft_text(draft), source)
-        if not found:
+        text = _draft_text(draft)
+        to_owner = copy_rules.talks_to_the_owner(text)
+        found = copy_rules.problems(text, source)
+        if not found and not to_owner:
             return {"enough": answer["enough_information"], "missing": missing, "draft": draft}
-        log.warning("AI draft %s for %r broke the rules: %s", attempt, product["name"], found)
+        log.warning("AI draft %s for %r broke the rules: %s %s", attempt, product["name"], found, to_owner)
         # One more try, told exactly what to leave out.
+        said = found + ([f"words to the owner instead of shoppers ({', '.join(to_owner)})"] if to_owner else [])
         content = [*content, {"type": "text", "text": (
-            "Your last draft included things the facts don't support: " + "; ".join(found)
-            + ". Write it again from the facts only, leaving those out.")}]
+            "Your last draft included things it mustn't: " + "; ".join(said)
+            + ". Write it again from the facts only, for shoppers, leaving those out.")}]
+    if to_owner and not found:
+        # It still asks the owner for details instead of writing the listing: so ask the
+        # owner (never show a draft that asks shoppers for details).
+        return {"enough": False, "draft": None,
+                "missing": missing or [{"field": "description",
+                                        "question": "What is it, and who is it for? A sentence or two is enough."}]}
     raise EnhanceError("unsafe", "both drafts broke the copy rules")

@@ -87,6 +87,29 @@ def banned_claims(copy: str) -> list[str]:
             if re.search(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])", low)]
 
 
+# Words the AI says to the owner rather than to shoppers ("If you can share what the
+# product is, I can turn it into a clear listing"). Copy shows these as they are, so a
+# listing or a post could go out asking the shopper for details: never let one through.
+_TO_THE_OWNER = re.compile(
+    r"\b(if you (can|could) (share|provide|tell|send|add|let)|please (share|provide|tell|send|add|let)"
+    r"|let me know|could you (share|provide|tell|send|add)|can you (share|provide|tell|send|add)"
+    r"|i can (turn|write|make|create|help)|i('d| would) (need|be happy|love)|i (need|don't have|do not have)"
+    r"|(more|additional|further) (details|information|info) (about|on|would|to|so|is|are)"
+    r"|as an ai|placeholder|insert (the|your|product)"
+    r"|catalogue listing|(clear|better|good|helpful) listing|(this|the) listing|your (catalogue|listing|shop|store|range)"
+    r"|(the )?product name only|only the product name|(not|aren't|isn't|weren't|wasn't) (specified|provided|given|known|mentioned)"
+    r"|to go on|details (are|were) (limited|not)|based on (the (product )?name|the (details|information|facts)|what (you|we|was|is))|(details|information|info) (provided|given|available|supplied)"
+    r"|(no|without) (extra |more |further |additional |other )?(details|information)|is presented as)\b"
+    r"|\[[^\]]*\]|\{[^}]*\}",
+    re.I)
+
+
+def talks_to_the_owner(copy: str) -> list[str]:
+    """Bits of the copy that speak to the owner (asking for details, saying what the AI
+    could do, placeholders) instead of describing the product."""
+    return sorted({m.group(0) for m in _TO_THE_OWNER.finditer(copy)})
+
+
 def problems(copy: str, source: str) -> list[str]:
     """Everything wrong with `copy`, given everything the owner wrote (`source`)."""
     found = [f"the number {n}, which you didn't give" for n in unverified_figures(copy, source_numbers(source))]
