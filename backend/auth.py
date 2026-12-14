@@ -31,7 +31,7 @@ class AuthError(Exception):
     - "recently_sent": this address was sent an email under a minute ago
     - "rate_limited": too many attempts or emails overall; try again later
     - "weak_password": Supabase's password rules said no (the message says which rule)
-    - "already_registered": the email has an account (only when confirmation is off)
+    - "already_registered": the email already has a confirmed account (signup below)
     - "rejected": any other refusal of the request
     - "unavailable": Supabase could not be reached, timed out, or failed on its side
     """
@@ -68,16 +68,17 @@ def _http() -> httpx.Client:
         return _client
 
 
-def _send(url: str, payload: dict | None, token: str | None = None) -> httpx.Response:
-    """The one network call: POST the payload, or GET when there is none. `token` is a
-    signed-in person's access token, for calls about them. Tests replace this with a
-    fake Supabase."""
+def _send(url: str, payload: dict | None, token: str | None = None,
+          method: str = "POST") -> httpx.Response:
+    """The one network call: POST the payload (or PUT, when `method` says), or GET when
+    there is none. `token` is a signed-in person's access token, for calls about them.
+    Tests replace this with a fake Supabase."""
     headers = {"apikey": config.SUPABASE_ANON_KEY, "Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if payload is None:
         return _http().get(url, headers=headers)
-    return _http().post(url, json=payload, headers=headers)
+    return _http().request(method, url, json=payload, headers=headers)
 
 
 def _reason(response: httpx.Response) -> tuple[str, str]:
@@ -97,10 +98,17 @@ def _reason(response: httpx.Response) -> tuple[str, str]:
     return code, f"auth service answered {response.status_code}"
 
 
-def _call(path: str, payload: dict | None, token: str | None = None) -> dict:
+def _call(path: str, payload: dict | None, token: str | None = None,
+          method: str = "POST") -> dict:
     url = f"{config.SUPABASE_URL}/auth/v1{path}"
     try:
-        response = _send(url, payload, token=token) if token else _send(url, payload)
+        # Only the arguments a call needs, so the tests' simpler fakes still fit.
+        if method != "POST":
+            response = _send(url, payload, token=token, method=method)
+        elif token:
+            response = _send(url, payload, token=token)
+        else:
+            response = _send(url, payload)
     except httpx.HTTPError as exc:                       # network, DNS, timeout
         raise AuthError("unavailable", f"could not reach the auth service: {exc}") from exc
 
@@ -146,13 +154,41 @@ def signup(email: str, password: str, name: str) -> dict:
     session in it: the account cannot be used until the link is clicked. The name is kept
     with the account (Supabase's user metadata), since nothing else stores people yet.
     """
-    path = "/signup"
-    if config.APP_URL:
-        # The confirmation link brings the person back to the login page. Supabase only
-        # honours this if the address is on the project's Redirect URLs list.
-        path += f"?redirect_to={quote(config.APP_URL + '/login', safe='')}"
-    return _call(path, {"email": email, "password": password,
-                        "data": {"full_name": name}})
+    # The confirmation link brings the person back to the login page.
+    result = _call(_with_redirect("/signup", "/login"),
+                   {"email": email, "password": password, "data": {"full_name": name}})
+    # With "Confirm email" on, Supabase does not say no to an address that already has a
+    # confirmed account: it answers with a made-up user, sends no email, and the only sign
+    # is that the made-up user has no sign-in methods ("identities" is empty). A real new
+    # account has one (its email). An account that never confirmed its email gets a real
+    # answer and a fresh confirmation email, which is what that person needs.
+    if result.get("identities") == []:
+        raise AuthError("already_registered", "the email already has an account")
+    return result
+
+
+def _with_redirect(path: str, page: str) -> str:
+    """Add where an emailed link should bring the person back to: `page` on our own site,
+    from the APP_URL setting (never from the request, which a stranger controls). Supabase
+    only honours it if the address is on the project's Redirect URLs list; without APP_URL,
+    Supabase uses its own Site URL."""
+    if not config.APP_URL:
+        return path
+    return f"{path}?redirect_to={quote(config.APP_URL + page, safe='')}"
+
+
+def send_password_reset(email: str) -> None:
+    """Email a link to choose a new password. The link opens /reset-password, carrying a
+    short-lived sign-in for that account after the # in the address (Supabase's links work
+    this way unless the app asks for its other kind). Supabase answers the same whether or
+    not the address has an account, and only emails one that does."""
+    _call(_with_redirect("/recover", "/reset-password"), {"email": email})
+
+
+def set_password(access_token: str, password: str) -> None:
+    """Change the password of the account the token signs in to: the token from a reset
+    link. Supabase refuses a token that has expired (about an hour) or was logged out."""
+    _call("/user", {"password": password}, token=access_token, method="PUT")
 
 
 def login(email: str, password: str) -> dict:
@@ -172,10 +208,13 @@ def user(access_token: str) -> dict:
     return _call("/user", None, token=access_token)
 
 
-def logout(access_token: str) -> None:
+def logout(access_token: str, everywhere: bool = False) -> None:
     """End this session at Supabase (only this one: scope=local), so its tokens stop
-    working. Best effort: logging out must still clear our cookies if Supabase is down."""
+    working; with `everywhere`, every session of the account (after a password change, so a
+    stolen session stops too). Best effort: logging out must still clear our cookies if
+    Supabase is down."""
+    scope = "global" if everywhere else "local"
     try:
-        _call("/logout?scope=local", {}, token=access_token)
+        _call(f"/logout?scope={scope}", {}, token=access_token)
     except AuthError as exc:
         log.warning("logout at the auth service failed; clearing cookies anyway: %s", exc)

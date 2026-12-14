@@ -39,14 +39,31 @@ const byteLength = (text: string) => new TextEncoder().encode(text).length
 export function validateSignup(values: SignupValues): SignupErrors {
   const errors: SignupErrors = {}
   const name = values.name.trim()
-  const email = values.email.trim()
 
   if (!name) errors.name = MESSAGES.nameMissing
   else if (name.length > NAME_MAX) errors.name = MESSAGES.nameTooLong
 
-  if (!email) errors.email = MESSAGES.emailMissing
-  else if (!EMAIL_SHAPE.test(email)) errors.email = MESSAGES.emailInvalid
+  const email = emailError(values.email)
+  if (email) errors.email = email
 
+  return { ...errors, ...validatePasswords(values) }
+}
+
+// The email rule on its own, for the other account pages (log in, forgotten password).
+export function emailError(value: string): string | undefined {
+  const email = value.trim()
+  if (!email) return MESSAGES.emailMissing
+  if (!EMAIL_SHAPE.test(email)) return MESSAGES.emailInvalid
+  return undefined
+}
+
+// The rules for choosing a password, typed twice: at sign-up, and when choosing a new one
+// after forgetting it (passwordReset.ts).
+export type PasswordValues = { password: string; confirmPassword: string }
+export type PasswordErrors = Partial<Record<keyof PasswordValues, string>>
+
+export function validatePasswords(values: PasswordValues): PasswordErrors {
+  const errors: PasswordErrors = {}
   // Passwords are never trimmed: a space is a valid character in a password.
   if (!values.password) errors.password = MESSAGES.passwordMissing
   else if (values.password.length < PASSWORD_MIN) errors.password = MESSAGES.passwordTooShort
@@ -60,7 +77,7 @@ export function validateSignup(values: SignupValues): SignupErrors {
 
 // What the server sends back when it refuses a field, turned into the same messages the
 // page uses. `detail` is FastAPI's: a list of {loc, msg} for validation (422), or
-// {field, message} when Supabase refused the password.
+// {field, message} when Supabase refused the password or the email already has an account.
 export function serverFieldErrors(detail: unknown): SignupErrors {
   const errors: SignupErrors = {}
   if (Array.isArray(detail)) {
@@ -73,7 +90,9 @@ export function serverFieldErrors(detail: unknown): SignupErrors {
     }
   } else if (detail && typeof detail === 'object') {
     const { field, message } = detail as { field?: unknown; message?: unknown }
-    if (field === 'password' && typeof message === 'string') errors.password = message
+    if ((field === 'password' || field === 'email') && typeof message === 'string') {
+      errors[field] = message
+    }
   }
   return errors
 }

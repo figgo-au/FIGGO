@@ -35,7 +35,7 @@ def no_real_supabase(monkeypatch):
     monkeypatch.setattr(config, "SUPABASE_ANON_KEY", "test-anon-key")
     monkeypatch.setattr(config, "APP_URL", "http://localhost:5173")
 
-    def refuse(url, payload, token=None):
+    def refuse(url, payload, token=None, method="POST"):
         raise AssertionError(f"a test tried to call the real auth service: {url}")
 
     monkeypatch.setattr(auth, "_send", refuse)

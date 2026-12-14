@@ -5,7 +5,9 @@ import { SetupPage } from '@/pages/SetupPage'
 import { AppHomePage } from '@/pages/home/AppHomePage'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LossCalculatorPage } from '@/pages/landing/LossCalculatorPage'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { SignupPage } from '@/pages/auth/SignupPage'
 import { NewListingPage } from '@/pages/products/NewListingPage'
 import { ProductFormPage } from '@/pages/products/ProductFormPage'
@@ -33,6 +35,8 @@ export default function App() {
         <Route path="/loss-calculator" element={<LossCalculatorPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/setup" element={<SetupPage />} />
         {/* The app, behind login: one frame that stays while the page inside it changes
             (DESIGN.md, "Adding a screen"). */}
