@@ -27,9 +27,11 @@ class FakeSupabase:
     def __init__(self):
         self.calls: list[tuple[str, dict]] = []
         self.status = 200
-        # What Supabase returns with "Confirm email" on: the user, and no session.
+        # What Supabase returns with "Confirm email" on: the user, and no session. A new
+        # account has one sign-in method, its email.
         self.body: object = {"id": "11111111-2222-3333-4444-555555555555",
-                             "email": GOOD["email"], "confirmation_sent_at": "2026-10-18T00:00:00Z"}
+                             "email": GOOD["email"], "confirmation_sent_at": "2026-10-18T00:00:00Z",
+                             "identities": [{"provider": "email"}]}
         self.fail: Exception | None = None
 
     def __call__(self, url, payload):
@@ -93,16 +95,31 @@ def test_the_answer_never_contains_a_token(client, fake_supabase):
     assert "set-cookie" not in r.headers
 
 
-# --- the same answer whether or not the email is registered ------------------------------
+# --- an email that already has an account -----------------------------------------------
 
-def test_an_already_registered_email_gets_the_same_answer_as_a_new_one(client, fake_supabase):
+def test_an_email_with_an_account_is_told_so_against_the_email_field(client, fake_supabase):
+    # Supabase's answer with "Confirm email" on: a made-up user with no sign-in methods.
+    fake_supabase.body = {"id": "99999999-0000-0000-0000-000000000000", "email": GOOD["email"],
+                          "identities": []}
+    r = client.post("/api/auth/signup", json=GOOD)
+    assert r.status_code == 409
+    assert r.json()["detail"] == {"field": "email", "message": app_module.EMAIL_TAKEN}
+
+
+def test_with_confirm_email_off_an_email_with_an_account_is_told_so_too(client, fake_supabase):
     fake_supabase.status = 422
     fake_supabase.body = {"code": 422, "error_code": "user_already_exists",
                           "msg": "User already registered"}
     r = client.post("/api/auth/signup", json=GOOD)
+    assert r.status_code == 409
+    assert r.json()["detail"] == {"field": "email", "message": app_module.EMAIL_TAKEN}
+
+
+def test_an_account_that_never_confirmed_is_sent_a_new_link(client, fake_supabase):
+    # Supabase answers with the real, unconfirmed user and emails a new link.
+    r = client.post("/api/auth/signup", json=GOOD)
     assert r.status_code == 200
     assert r.json() == {"confirm_email": True, "message": app_module.CHECK_EMAIL}
-    assert "already" not in r.text.lower()
 
 
 def test_signing_up_again_within_a_minute_gets_the_same_answer_as_a_new_email(client, fake_supabase):

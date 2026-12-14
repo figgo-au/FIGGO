@@ -109,9 +109,11 @@ class SignupIn(BaseModel):
     # page can do anything about. The server needs the password once.
 
 
-# One answer whether or not the email already has an account: a different answer would
-# tell a stranger which addresses are registered.
 CHECK_EMAIL = "Check your email and click the link to finish signing up."
+# An email that already has an account is told so, against the email field (Nikhil,
+# 14 Dec 2026: people signing up twice were sent to "check your email" for an email that
+# never came). The trade-off: anyone can now find out whether an address has an account.
+EMAIL_TAKEN = "An account already uses this email."
 
 
 @app.post("/api/auth/signup")
@@ -123,10 +125,11 @@ def signup(body: SignupIn) -> dict:
     try:
         result = auth.signup(body.email, body.password, body.name)
     except auth.AuthError as exc:
-        if exc.kind in ("already_registered", "recently_sent"):
-            # Same answer as success, so nobody can tell this address has an account.
-            # already_registered: only when "Confirm email" is off in Supabase.
-            # recently_sent: the address signed up under a minute ago; its email has gone.
+        if exc.kind == "already_registered":
+            raise HTTPException(409, {"field": "email", "message": EMAIL_TAKEN}) from exc
+        if exc.kind == "recently_sent":
+            # The address signed up under a minute ago and its email has gone: the same
+            # answer as then.
             return {"confirm_email": True, "message": CHECK_EMAIL}
         if exc.kind == "rate_limited":
             raise HTTPException(429, "Too many sign-up attempts. Please wait a few minutes "
@@ -248,6 +251,78 @@ def logout(request: Request, response: Response) -> dict:
         auth.logout(token)
     security.clear_session(response)
     return {"ok": True}
+
+
+# --- Forgotten password -----------------------------------------------------------------
+# Two steps. The forgot-password page asks Supabase to email a link; the link opens the
+# reset-password page with a short-lived sign-in for that account after the # in the
+# address, and the page sends it here with the new password. Nobody is logged in at the
+# end: every session of the account is ended, and the person logs in with the new password.
+
+# Supabase doesn't say whether the address has an account, so neither can we.
+RESET_SENT = "If an account uses this email, we've sent it a link to choose a new password."
+LINK_EXPIRED = "This link has expired or has already been used. Ask for a new one."
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    # The sign-in from the emailed link. A Supabase token is around a thousand characters.
+    token: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+    password: Annotated[str, StringConstraints(min_length=8), AfterValidator(_password_fits)]
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(body: ForgotPasswordIn) -> dict:
+    """Email a link to choose a new password."""
+    if not auth.is_configured():
+        raise HTTPException(503, "Accounts are not set up on this server yet.")
+    try:
+        auth.send_password_reset(body.email)
+    except auth.AuthError as exc:
+        if exc.kind == "recently_sent":
+            # A link went to this address under a minute ago: the same answer as then.
+            return {"message": RESET_SENT}
+        if exc.kind == "rate_limited":
+            raise HTTPException(429, "Too many emails sent. Please wait a few minutes and "
+                                     "try again.") from exc
+        if exc.kind == "unavailable":
+            log.error("password reset email failed: auth service unavailable: %s", exc)
+            raise HTTPException(503, "We couldn't reach our accounts service. Please try "
+                                     "again in a minute.") from exc
+        log.warning("password reset email refused by the auth service: %s", exc)
+        raise HTTPException(400, "We couldn't send the email. Check the address and try "
+                                 "again.") from exc
+    return {"message": RESET_SENT}
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: ResetPasswordIn, response: Response) -> dict:
+    """Set a new password with the sign-in from the emailed link, then end every session
+    of the account, so anyone else who was logged in (or holds the link) is out."""
+    if not auth.is_configured():
+        raise HTTPException(503, "Accounts are not set up on this server yet.")
+    try:
+        auth.set_password(body.token, body.password)
+    except auth.AuthError as exc:
+        if exc.kind == "weak_password":
+            # Supabase's own rule, or the new password is the same as the old one; its
+            # message says which, and is about the password only.
+            raise HTTPException(400, {"field": "password", "message": str(exc)}) from exc
+        if exc.kind == "rate_limited":
+            raise HTTPException(429, "Too many attempts. Please wait a few minutes and "
+                                     "try again.") from exc
+        if exc.kind == "unavailable":
+            log.error("password reset failed: auth service unavailable: %s", exc)
+            raise HTTPException(503, "We couldn't reach our accounts service. Please try "
+                                     "again in a minute.") from exc
+        log.warning("password reset refused by the auth service: %s", exc)
+        raise HTTPException(400, LINK_EXPIRED) from exc
+    auth.logout(body.token, everywhere=True)
+    security.clear_session(response)          # this browser's old session, if it had one
+    return {"message": "Your password is changed. Log in with your new password."}
 
 
 # --- Your business (Business set-up) ----------------------------------------------------
@@ -1396,6 +1471,8 @@ def _app_built() -> bool:
 @app.get("/loss-calculator")
 @app.get("/signup")
 @app.get("/login")
+@app.get("/forgot-password")
+@app.get("/reset-password")
 @app.get("/setup")
 @app.get("/settings/connections")
 @app.get("/home")

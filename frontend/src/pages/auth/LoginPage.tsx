@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +8,9 @@ import { brand } from '@/config/brand'
 import { APP_HOME } from '@/config/nav'
 import { ApiError, api } from '@/lib/api'
 import { myBusiness } from '@/lib/businessSetup'
-import { safeNext, validateLogin, type LoginField, type LoginValues } from '@/lib/loginForm'
+import {
+  emailFromState, safeNext, validateLogin, type LoginField, type LoginValues,
+} from '@/lib/loginForm'
 import { AuthFrame, FormError, textLink } from './AuthFrame'
 
 // Log in (FIGG-6). The server sets the session in httpOnly cookies; this page never sees a
@@ -18,7 +20,10 @@ const FIELD_ORDER: LoginField[] = ['email', 'password']
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const [values, setValues] = useState<LoginValues>({ email: '', password: '' })
+  const location = useLocation()
+  // The email already typed on the sign-up or forgotten-password page, if they came from there.
+  const [values, setValues] = useState<LoginValues>(
+    () => ({ email: emailFromState(location.state), password: '' }))
   // Messages show once the person has pressed the button, not while they type.
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -78,7 +83,10 @@ export function LoginPage() {
             aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-error' : undefined} />
         </Field>
 
-        <Field id="password" label="Password" error={shown('password')}>
+        <Field id="password" label="Password" error={shown('password')}
+          aside={<Link to="/forgot-password" state={{ email: values.email.trim() }} className={textLink}>
+            Forgot your password?
+          </Link>}>
           <PasswordInput id="password" name="password" autoComplete="current-password"
             ref={el => { inputs.current.password = el }}
             shown={passwordShown} onShownChange={setPasswordShown}
@@ -95,13 +103,15 @@ export function LoginPage() {
   )
 }
 
-function Field({ id, label, error, children }:
-  { id: string; label: string; error?: string; children: ReactNode }) {
+function Field({ id, label, error, aside, children }:
+  { id: string; label: string; error?: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
       {children}
       {error && <p id={`${id}-error`} className="text-sm text-destructive">{error}</p>}
+      {/* After the field, so Tab goes from the email straight to the password. */}
+      {aside && <p className="text-right text-sm">{aside}</p>}
     </div>
   )
 }

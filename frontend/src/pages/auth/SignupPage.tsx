@@ -28,6 +28,8 @@ export function SignupPage() {
   const [busy, setBusy] = useState(false)
   const [passwordsShown, setPasswordsShown] = useState(false)
   const [done, setDone] = useState<{ result: SignupResult; email: string } | null>(null)
+  // The server said this email already has an account: offer logging in or a reset.
+  const [emailTaken, setEmailTaken] = useState(false)
   const inputs = useRef<Partial<Record<SignupField, HTMLInputElement | null>>>({})
 
   const errors = validateSignup(values)
@@ -38,6 +40,7 @@ export function SignupPage() {
     setValues(v => ({ ...v, [field]: e.target.value }))
     // A server message was about the old value; editing the field clears it.
     setServerErrors(s => ({ ...s, [field]: undefined }))
+    if (field === 'email') setEmailTaken(false)
   }
   const leave = (field: SignupField) => () => setTouched(t => ({ ...t, [field]: true }))
 
@@ -63,6 +66,7 @@ export function SignupPage() {
       if (err instanceof ApiError) {
         const fields = serverFieldErrors(err.detail)
         setServerErrors(fields)
+        setEmailTaken(err.status === 409)
         const first = FIELD_ORDER.find(f => fields[f])
         if (first) inputs.current[first]?.focus()
         else setFormError(err.message)
@@ -93,7 +97,15 @@ export function SignupPage() {
             aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-error' : undefined} />
         </Field>
 
-        <Field id="email" label="Email" error={shown('email')}>
+        <Field id="email" label="Email" error={shown('email')}
+          after={emailTaken && serverErrors.email && (
+            <p className="text-sm text-muted-foreground">
+              <Link to="/login" state={{ email: values.email.trim() }} className={textLink}>Log in</Link>
+              {' '}instead, or{' '}
+              <Link to="/forgot-password" state={{ email: values.email.trim() }} className={textLink}>reset your password</Link>
+              {' '}if you've forgotten it.
+            </p>
+          )}>
           <Input id="email" name="email" type="email" autoComplete="email" inputMode="email"
             ref={el => { inputs.current.email = el }}
             value={values.email} onChange={change('email')} onBlur={leave('email')}
@@ -127,8 +139,8 @@ export function SignupPage() {
   )
 }
 
-function Field({ id, label, error, hint, children }:
-  { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
+function Field({ id, label, error, hint, after, children }:
+  { id: string; label: string; error?: string; hint?: string; after?: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -136,6 +148,7 @@ function Field({ id, label, error, hint, children }:
       {error
         ? <p id={`${id}-error`} className="text-sm text-destructive">{error}</p>
         : hint && <p id={`${id}-hint`} className="text-sm text-muted-foreground">{hint}</p>}
+      {after}
     </div>
   )
 }
